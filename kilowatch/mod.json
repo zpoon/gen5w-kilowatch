@@ -6,7 +6,7 @@
   "authors": [
     "zpoon"
   ],
-  "license": "MIT",
+  "license": "AGPL-3.0",
   "repo": "https://github.com/zpoon/gen5w-Kilowatch",
   "description": "EV charging dashboard: charging power, time left, limits, range and V2L on the car's screen, every charging session with its cost, and what charged while the car was off. Read-only in this version: it never sends anything to the car.",
   "live": true,

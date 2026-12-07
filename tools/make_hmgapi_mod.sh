@@ -9,7 +9,7 @@
 # curl and python3. The SDK's tools check the scripts (bin/check-scripts.sh) and the
 # "hmgapi" floor (bin/check-points.py), sign (bin/mkmodpkg.sh) and wrap
 # (bin/mknemesismod.sh). Nothing from HMG-API is copied into the mod: Kilowatch
-# stays MIT and talks to HMG-API only through the hmgapid command.
+# talks to HMG-API only through the hmgapid command.
 #
 # The key is the mod's identity: HMG-API derives the mod's UUID from it and only
 # installs updates signed with the same key. CI reads it from the
