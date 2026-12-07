@@ -30,6 +30,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 
 ## Open
 
-- Calibrate the decoder from real logs (parked, AC, DC). AC charging power signal unknown.
+- Calibrate the decoder from real logs. Done for driving and Level 2 AC (Ioniq 5 US 260903,
+  2026-12-07: plug `STD_CHA`, charging `CHG_STS`, AC power `OBC_ACPWRDIS` 0.1 kW; `VCMS_V2LMODE`,
+  `CHARGE_STATE` and the inlet types don't change). Still needed: DC, V2L, parked with climate.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.
