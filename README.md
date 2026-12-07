@@ -47,4 +47,4 @@ tools/make_hmgapi_mod.sh "$(tools/get_hmgapi_sdk.sh /tmp/sdk)" <mod key>
 sh tests/run.sh                             # off-car tests only
 ```
 
-MIT licence. The car drawing is our own; no manufacturer files are in this repo.
+Copyright (C) 2026 Nicholas Torkos. AGPL-3.0 (see `LICENSE`), the same licence as HMG-API. The car drawing is our own; no manufacturer files are in this repo.

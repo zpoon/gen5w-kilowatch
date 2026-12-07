@@ -6,7 +6,7 @@
 #
 # Bumping the SDK is a change to hmgapi-sdk.json: the version and the zip's sha256
 # (from that release's SHA256SUMS). The SDK is AGPL-3.0; it builds and signs the mod
-# but none of it goes into the mod (Kilowatch stays MIT).
+# but none of it goes into the mod.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 D=${1:?usage: get_hmgapi_sdk.sh <dir>}
