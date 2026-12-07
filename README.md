@@ -7,6 +7,13 @@ installed as a NEMESIS package or as an HMG-API mod. Built for the Ioniq 5 first
 Changing charge limits, current, off-peak hours and departure times comes later, one
 reviewed setting at a time.
 
+![Charging screen (mockup)](docs/mockups/charging.png)
+
+![Places and schedules (mockup)](docs/mockups/places.png)
+
+Mockups of where the app is going: the charging screen, and the planned places and
+schedules editor with 1% charge-limit steps (not in 0.1.0, which is read-only).
+
 ## What it shows
 
 - **Charging:** battery ring with your limit, charging power, time left and when it'll be
