@@ -1,0 +1,19 @@
+[nemesis]
+version=1.1
+id=kilowatch
+name=Kilowatch
+type=application
+package-version=0.0.0
+short-desc=EV charging dashboard: live charging, sessions and costs
+detailed-desc=Shows charging power, time left, limits, range and V2L on the head unit, logs every charging session with its cost, and works out what charged while the car was off. Read-only in this version: it never sends anything to the car.
+os=CVEV.*,NEEV.*,NEEV23.*,NEEV23SE.*,CEEV.*
+models=any
+repository=https://github.com/zpoon/gen5w-Kilowatch
+preinstall=scripts/pre.sh
+postinstall=scripts/post.sh
+
+[app.0]
+kind=apk
+path=app/kilowatch.apk
+package=com.nemesis.kilowatch
+component=com.nemesis.kilowatch/.MainActivity

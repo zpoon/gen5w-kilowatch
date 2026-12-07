@@ -1,0 +1,39 @@
+package com.nemesis.kilowatch.core;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * One reading of the car, decoded. A field the car didn't give (or gave out of range)
+ * is NaN / -1 / null, and the screens show a dash for it: never a made-up 0.
+ */
+public final class Snapshot {
+    public enum State { AC, DC, WAITING, DONE, STOPPED, V2L, IDLE, UNPLUGGED, UNKNOWN }
+
+    public long time;
+    public State state = State.UNKNOWN;
+
+    public float soc = Float.NaN;          // %
+    public int targetAc = -1, targetDc = -1; // %
+    public boolean plugged, charging, fast, carOn;
+    public float powerKw = Float.NaN;      // charging (or V2L output) power
+    public int minutesLeft = -1;           // to the target
+    public float rangeKm = Float.NaN;      // now
+    public float rangeAtTargetKm = Float.NaN;
+    public boolean miles;                  // the car shows miles
+    public float capacityKwh = Float.NaN;  // usable pack size, if the car says
+    public int v2lStopSoc = -1;
+    public int v2lMinutesLeft = -1;
+    public float climateW = Float.NaN, heaterW = Float.NaN, lowVoltW = Float.NaN;
+    public boolean conditioning;
+    public int stopCode, alarmCode;
+
+    /** every raw signal as read, for the Signals page and the log */
+    public final Map<String, Integer> raw = new LinkedHashMap<String, Integer>();
+    public final Map<String, int[]> groups = new LinkedHashMap<String, int[]>();
+
+    public float targetForState() {
+        if (state == State.V2L) return v2lStopSoc;
+        return fast ? targetDc : targetAc;
+    }
+}

@@ -1,0 +1,47 @@
+package com.nemesis.kilowatch.core;
+
+/**
+ * Every EV signal and group Kilowatch reads, by the names the car's framework uses
+ * (HEVManager$HEVFlag and IHEVService). One place, so the raw page, the log and the
+ * decoder all agree. Plug & Charge contract ids (CCM_*PCID*) are never read.
+ */
+public final class Signals {
+    private Signals() {}
+
+    public static final String[] FLAGS = {
+        // battery and limits
+        "DISPLAY_SOC", "TARGET_SOC_SLOW", "TARGET_SOC_QUICK", "BMS_EVENERGYCAPA",
+        // plug and charge state
+        "CHARGE_STATE", "CHARGE_STATE_SOC_PC", "CHG_STS", "FAST_CHARGING", "STD_CHA", "STD_CHA_120V",
+        "OBC_CHRGINLETTYP", "VCMS_CHRGINLETTYP", "OBC_CHG_FINISHED", "PNC_MODE_STA",
+        // stops and alarms
+        "VCMS_CHGSTOP_STA", "VCMS_CHGALARM_STA", "VCMS_CHGALARM_SUBCODE", "ALRAM_QUCKCHAR_FAIL",
+        // time and power
+        "CHARGING_INTEGRATED_REM_TIME", "VCRM_QCHCHRGRMNTIMEVALCUSTOM", "NOT_CHAR_QUICK_REM_TIME_EV",
+        "NOT_CHAR_EVSE_REM_TIME_EV", "NOT_CHAR_ICCB_REM_TIME_US", "VCRM_QCKCHRGPWR_CUSTOM",
+        "UNIFICATION_CHARGING_CURRENT", "VCMS_CHGINCURRMODSTA",
+        // range
+        "ELECTRIC_DTE", "DTE_SLOW_CHARGER_SOC", "DTE_QUICK_CHARGER_SOC", "TOTAL_DTE", "TRIP_UNIT",
+        // car on
+        "EV_RDY", "VCU_RDY", "VCMS_RDY",
+        // V2L
+        "VCMS_V2LMODE", "VCMS_V2L_EST_DISCHG_RMNTIME", "VCU_DTE_V2L_VAL", "CHRG_V2XDISCHRGLIMSOCVAL_SYNC",
+        "VCMS_PWRDIS", "OBC_ACPWRDIS",
+        // where the energy goes
+        "EV_BATTERYCONDITIONING", "XEV_BATHEATPWRMONCON_W", "XEV_BATHEATPWRSUM_WH", "XEV_BATPWRSUM_KWH",
+        "DATC_CLMTPWRCNSMPTN_W", "DATC_CLMTPWRSUM_W", "LDC_LOADPWRSUMVAL", "CF_LDC_12VCHARGE",
+        // efficiency
+        "AVG_FCI", "TERM_AVG_FCI",
+    };
+
+    /** read-only group getters (no arguments); nothing named set*, req*, reset* is ever called */
+    public static final String[] GROUPS = {
+        "getLastOBCCurrentInfo", "getLastEconomicChargeTime", "getLastDepartTimeNClimateSet",
+        "getRealSchedInfo", "getChargingInfoGen4",
+    };
+
+    /** true for a name Kilowatch may never read (charging contract ids) */
+    public static boolean forbidden(String name) {
+        return name == null || name.contains("PCID");
+    }
+}

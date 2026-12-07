@@ -1,0 +1,150 @@
+package com.nemesis.kilowatch.core;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Charging sessions, from the snapshots the app sees while the head unit is on, plus a
+ * "while the car was off" summary worked out from the battery level before and after.
+ *
+ * The head unit is suspended once the ignition is off, so a session that runs with the
+ * car off is never seen live: on the next start, a battery rise of at least 1 % since
+ * the last snapshot becomes an "away" session, its energy estimated from the change.
+ */
+public final class Sessions {
+
+    public static final class Session {
+        public long start, end;
+        public String kind;            // ac, dc, away
+        public float soc0, soc1, kwh, cost, peakKw = Float.NaN;
+        public boolean estimated;      // from the battery level change, not watched live
+
+        public String csv() {
+            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d",
+                start, end, kind, soc0, soc1, kwh, cost, Float.isNaN(peakKw) ? "" : String.format(Locale.US, "%.1f", peakKw),
+                estimated ? 1 : 0);
+        }
+
+        public static Session parse(String line) {
+            String[] p = line.split(",", -1);
+            if (p.length < 9) return null;
+            try {
+                Session s = new Session();
+                s.start = Long.parseLong(p[0]); s.end = Long.parseLong(p[1]); s.kind = p[2];
+                s.soc0 = Float.parseFloat(p[3]); s.soc1 = Float.parseFloat(p[4]);
+                s.kwh = Float.parseFloat(p[5]); s.cost = Float.parseFloat(p[6]);
+                s.peakKw = p[7].isEmpty() ? Float.NaN : Float.parseFloat(p[7]);
+                s.estimated = "1".equals(p[8]);
+                return s;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+    }
+
+    /** where the tracker keeps its last snapshot and appends sessions (the app: files in its data folder) */
+    public interface Store {
+        String read(String name);
+        void write(String name, String text);
+        void append(String name, String line);
+    }
+
+    public static final String LAST = "last.txt", LOG = "sessions.csv";
+
+    private final Store store;
+    public float homeRate = 0.17f, publicRate = 0.48f;   // $/kWh, from the settings
+    private Session open;
+
+    public Sessions(Store store) {
+        this.store = store;
+    }
+
+    public Session current() {
+        return open;
+    }
+
+    /**
+     * Called with every snapshot while the app runs. Returns a session that just ended
+     * (to show or log), or null.
+     */
+    public Session update(Snapshot s) {
+        Session ended = null;
+        boolean live = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC;
+        if (live && !Float.isNaN(s.soc)) {
+            if (open == null) {
+                open = new Session();
+                open.start = s.time;
+                open.kind = s.state == Snapshot.State.DC ? "dc" : "ac";
+                open.soc0 = s.soc;
+            }
+            open.end = s.time;
+            open.soc1 = s.soc;
+            if (!Float.isNaN(s.powerKw) && (Float.isNaN(open.peakKw) || s.powerKw > open.peakKw)) open.peakKw = s.powerKw;
+            finish(open, capacity(s));
+        } else if (open != null) {
+            ended = close();
+        }
+        if (!Float.isNaN(s.soc)) {
+            store.write(LAST, s.time + "," + s.soc + "," + (s.plugged ? 1 : 0) + "," + capacity(s));
+        }
+        return ended;
+    }
+
+    /** ends an open session (the app is stopping, or charging stopped) and logs it */
+    public Session close() {
+        Session s = open;
+        open = null;
+        if (s != null && s.soc1 - s.soc0 >= 0.5f) {
+            store.append(LOG, s.csv());
+            return s;
+        }
+        return null;
+    }
+
+    /**
+     * On start-up, before the first update: if the battery rose by 1 % or more since the
+     * last snapshot (the car charged while it was off), log and return that as an "away"
+     * session. Otherwise null.
+     */
+    public Session away(Snapshot now) {
+        String last = store.read(LAST);
+        if (last == null || Float.isNaN(now.soc)) return null;
+        String[] p = last.trim().split(",");
+        if (p.length < 4) return null;
+        try {
+            long t = Long.parseLong(p[0]);
+            float soc = Float.parseFloat(p[1]);
+            float cap = Float.parseFloat(p[3]);
+            if (now.soc - soc < 1f || now.time - t < 10 * 60 * 1000L) return null;
+            Session s = new Session();
+            s.start = t; s.end = now.time; s.kind = "away"; s.estimated = true;
+            s.soc0 = soc; s.soc1 = now.soc;
+            finish(s, Float.isNaN(cap) ? Decoder.DEFAULT_CAPACITY_KWH : cap);
+            store.append(LOG, s.csv());
+            return s;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    public List<Session> history() {
+        List<Session> out = new ArrayList<Session>();
+        String all = store.read(LOG);
+        if (all == null) return out;
+        for (String l : all.split("\n")) {
+            Session s = Session.parse(l.trim());
+            if (s != null) out.add(s);
+        }
+        return out;
+    }
+
+    private void finish(Session s, float cap) {
+        s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
+        s.cost = s.kwh * ("dc".equals(s.kind) ? publicRate : homeRate);
+    }
+
+    private static float capacity(Snapshot s) {
+        return Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+    }
+}

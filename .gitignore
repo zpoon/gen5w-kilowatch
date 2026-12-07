@@ -1,0 +1,7 @@
+/app/build/
+/app/*.apk
+/app/*.jks
+/dist/
+/package/app/*.apk
+/tests/out/
+/app/*.idsig
