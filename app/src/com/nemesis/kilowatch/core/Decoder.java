@@ -4,6 +4,8 @@ package com.nemesis.kilowatch.core;
  * Raw EV signals to numbers a person reads.
  *
  * KNOWN (from HMG-API's map and the stock apps): DISPLAY_SOC is half-percent steps.
+ * SEEN on a car (Ioniq 5 US 260903, driving then Level 2 AC, 2026-12-07): the plug, charging,
+ * AC power, time left, limits, unit and V2L rules below say what changed in that log.
  * PROVISIONAL (marked "TO CHECK"): every other scaling and every state rule below is a
  * best guess from the signal names and the stock EV app's code, until the EV data dump
  * from a parked, an AC-charging and a DC-charging car confirms it. The Signals page
@@ -31,45 +33,65 @@ public final class Decoder {
         int soc2 = get(s, "DISPLAY_SOC");
         if (soc2 >= 0 && soc2 <= 200) s.soc = soc2 / 2f;
 
-        s.targetAc = percent(get(s, "TARGET_SOC_SLOW"));      // TO CHECK: % or half-%
-        s.targetDc = percent(get(s, "TARGET_SOC_QUICK"));     // TO CHECK
+        s.targetAc = percent(get(s, "TARGET_SOC_SLOW"));      // 200 on a car set to 100 %: half steps
+        s.targetDc = percent(get(s, "TARGET_SOC_QUICK"));
 
-        int cap = get(s, "BMS_EVENERGYCAPA");                 // TO CHECK: kWh, 0.1 kWh or Wh
-        s.capacityKwh = sane(cap, 30, 130) ? cap : sane(cap, 300, 1300) ? cap / 10f : Float.NaN;
+        // 38700 on a 77.4 kWh Ioniq 5 (2023 SEL): 2 Wh steps. TO CHECK on a second car.
+        int cap = get(s, "BMS_EVENERGYCAPA");
+        s.capacityKwh = sane(cap, 30, 130) ? cap : sane(cap, 300, 1300) ? cap / 10f
+            : sane(cap, 15000, 65000) ? cap / 500f : Float.NaN;
 
-        int inlet = Math.max(get(s, "OBC_CHRGINLETTYP"), get(s, "VCMS_CHRGINLETTYP")); // TO CHECK: 0 = nothing in
-        s.plugged = inlet > 0;
-        s.fast = get(s, "FAST_CHARGING") > 0;                 // TO CHECK
-        int cs = get(s, "CHARGE_STATE");                      // TO CHECK: non-zero while charging
-        s.charging = s.plugged && cs > 0;
-        s.carOn = get(s, "EV_RDY") > 0 || get(s, "VCU_RDY") > 0;
+        // Plugged in and charging, from an Ioniq 5 US 260903 log (Level 2 AC, 2026-12-07):
+        // at plug-in STD_CHA 0 -> 1, then CHG_STS 0 -> 1 and OBC_ACPWRDIS ramping to 66.
+        // CHARGE_STATE (10) and both inlet types (255, 5) stayed the same driving and charging,
+        // so they say nothing about the plug.
+        s.fast = get(s, "FAST_CHARGING") > 0;                 // TO CHECK on a DC charger
+        s.plugged = get(s, "STD_CHA") > 0 || get(s, "STD_CHA_120V") > 0 || s.fast;
+        int acPower = get(s, "OBC_ACPWRDIS");                 // 0.1 kW: 66 = 6.6 kW on a 6.6 kW wallbox
+        s.charging = get(s, "CHG_STS") > 0 || (s.plugged && sane(acPower, 1, 300));
+        if (s.charging) s.plugged = true;
+        s.carOn = get(s, "EV_RDY") > 0;                       // 1 driving, 0 once charging; VCU_RDY stayed 1
 
-        int mins = get(s, "CHARGING_INTEGRATED_REM_TIME");    // TO CHECK: minutes
+        int mins = get(s, "CHARGING_INTEGRATED_REM_TIME");    // minutes: 45 at 95.5 % -> 100 % on 6.6 kW
         if (s.fast) {
-            int q = get(s, "VCRM_QCHCHRGRMNTIMEVALCUSTOM");
+            int q = get(s, "VCRM_QCHCHRGRMNTIMEVALCUSTOM");   // TO CHECK: also changes while driving
             if (q > 0) mins = q;
         }
-        s.minutesLeft = sane(mins, 1, 6000) ? mins : -1;
+        s.minutesLeft = s.charging && sane(mins, 1, 6000) ? mins : -1;
 
-        int dcPower = get(s, "VCRM_QCKCHRGPWR_CUSTOM");       // TO CHECK: kW or 0.1 kW
-        if (s.fast && dcPower > 0) s.powerKw = dcPower > 400 ? dcPower / 10f : dcPower;
-        // AC power: not known which signal carries it yet (the dump will tell); left as a dash
+        if (s.fast) {
+            int dcPower = get(s, "VCRM_QCKCHRGPWR_CUSTOM");   // TO CHECK: 5 while driving, so maybe a setting
+            if (dcPower > 5 && dcPower < 4000) s.powerKw = dcPower > 400 ? dcPower / 10f : dcPower;
+        } else if (s.charging && sane(acPower, 0, 300)) {
+            s.powerKw = acPower / 10f;
+        }
 
-        s.miles = get(s, "TRIP_UNIT") == 1;                   // TO CHECK: 0 km, 1 mi
+        s.miles = get(s, "TRIP_UNIT") == 2;                   // 2 on a US car showing miles; TO CHECK which is km
         s.rangeKm = range(get(s, "ELECTRIC_DTE"), s.miles);
-        s.rangeAtTargetKm = range(get(s, s.fast ? "DTE_QUICK_CHARGER_SOC" : "DTE_SLOW_CHARGER_SOC"), s.miles);
+        // ELECTRIC_DTE read 0 for 3 s at 95 % (17:14:13 in the log): a blip, not an empty battery
+        if (s.rangeKm == 0 && !(s.soc < 5)) s.rangeKm = Float.NaN;
+        // 460 at 100 % while ELECTRIC_DTE said 270 mi at 97 %: km whatever the unit. TO CHECK
+        s.rangeAtTargetKm = range(get(s, s.fast ? "DTE_QUICK_CHARGER_SOC" : "DTE_SLOW_CHARGER_SOC"), false);
 
-        boolean v2l = get(s, "VCMS_V2LMODE") > 0;             // TO CHECK
-        s.v2lStopSoc = percent(get(s, "CHRG_V2XDISCHRGLIMSOCVAL_SYNC"));
+        // VCMS_V2LMODE was 1 the whole time (driving and charging), so it isn't "V2L on".
+        // The V2L estimates are 65535 (no value) unless V2L runs: use those. TO CHECK with V2L on.
         int vm = get(s, "VCMS_V2L_EST_DISCHG_RMNTIME");
+        int vr = get(s, "VCU_DTE_V2L_VAL");
+        boolean v2l = !s.charging && (sane(vm, 1, 6000) || sane(vr, 1, 1500));
+        // 40 on a car whose other limits come in half steps: 20 % (the car's lowest V2L limit). TO CHECK
+        int vs = get(s, "CHRG_V2XDISCHRGLIMSOCVAL_SYNC");
+        s.v2lStopSoc = sane(vs, 2, 200) && vs % 2 == 0 ? vs / 2 : -1;
         s.v2lMinutesLeft = sane(vm, 1, 6000) ? vm : -1;
 
-        s.climateW = watts(get(s, "DATC_CLMTPWRCNSMPTN_W"));
+        int clim = get(s, "DATC_CLMTPWRCNSMPTN_W");           // 0..80 driving: 100 W steps? TO CHECK
+        s.climateW = sane(clim, 0, 200) ? clim * 100f : Float.NaN;
         s.heaterW = watts(get(s, "XEV_BATHEATPWRMONCON_W"));
-        s.lowVoltW = watts(get(s, "LDC_LOADPWRSUMVAL"));
+        s.lowVoltW = Float.NaN;  // LDC_LOADPWRSUMVAL only counts up (an energy total), not watts
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
-        s.stopCode = Math.max(0, get(s, "VCMS_CHGSTOP_STA"));
-        s.alarmCode = Math.max(0, get(s, "VCMS_CHGALARM_STA"));
+        int stop = get(s, "VCMS_CHGSTOP_STA");                // 255 = no value
+        s.stopCode = sane(stop, 1, 254) ? stop : 0;
+        // VCMS_CHGALARM_STA went 0 -> 2 -> 8 on a normal AC start: a status, not a fault. Shown raw only.
+        s.alarmCode = get(s, "ALRAM_QUCKCHAR_FAIL") > 0 ? get(s, "ALRAM_QUCKCHAR_FAIL") : 0;
 
         s.state = classify(s, v2l, get(s, "OBC_CHG_FINISHED") > 0);
         return s;
@@ -84,7 +106,8 @@ public final class Decoder {
             if (s.stopCode > 0 || s.alarmCode > 0) return Snapshot.State.STOPPED;
             return Snapshot.State.WAITING;
         }
-        if (!Float.isNaN(s.climateW) && s.climateW >= 500) return Snapshot.State.IDLE;
+        // "using power while parked": not while the car is ready to drive (the log's driving part). TO CHECK
+        if (!s.carOn && !Float.isNaN(s.climateW) && s.climateW >= 500) return Snapshot.State.IDLE;
         return Snapshot.State.UNPLUGGED;
     }
 
