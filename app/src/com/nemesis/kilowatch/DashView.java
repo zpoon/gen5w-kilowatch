@@ -354,18 +354,16 @@ final class DashView extends View {
             if (s.battTempC != Integer.MIN_VALUE) text("Battery " + Format.temp(s, s.battTempC), cx, 530, 20, TEXT, regular, Paint.Align.CENTER);
             text(bc[0], cx, 560, 16, bc[1] != null ? (heat ? AMBER : A) : GREY, medium, Paint.Align.CENTER);
         }
-        p.setColor(LINE); c.drawRect(154, 584, 502, 585, p);
 
-        // Precondition battery: the switch (core/Precondition; starting isn't wired yet)
+        // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
         final Precondition pc = PrecondControl.state;
         boolean shown = pc.shownOn(s);
-        text("Precondition", 154, 628, 22, TEXT, regular, Paint.Align.LEFT);
+        final Snapshot snap = s;
+        precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
         String ps = pc.status(s, System.currentTimeMillis());
         p.setTextSize(15); p.setTypeface(regular);
-        while (ps.length() > 4 && p.measureText(ps) > 270) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
-        text(ps, 154, 658, 15, shown ? AMBER : GREY, regular, Paint.Align.LEFT);
-        final Snapshot snap = s;
-        toggle(446, 608, shown, AMBER, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
+        while (ps.length() > 4 && p.measureText(ps) > 348) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
+        text(ps, cx, 680, 15, shown ? tint(AMBER, 0xD0) : GREY, regular, Paint.Align.CENTER);
 
         // centre: title, line, status, car
         String[] t = titles(s);
@@ -578,6 +576,43 @@ final class DashView extends View {
         int m = pc.minutesLeft();
         String eta = f >= 1 ? " · warm" : m > 0 ? " · about " + Format.duration(m) : "";
         text(what + eta, l, 570, 15, tint(AMBER, 0xD0), regular, Paint.Align.LEFT);
+    }
+
+    /** the Precondition button: dark when off, amber when on, a heat icon before the word */
+    private void precondButton(float l, float t, float rr, float b, boolean on, Runnable run) {
+        r.set(l, t, rr, b);
+        float rad = (b - t) / 2;
+        if (on) {
+            p.setColor(AMBER); c.drawRoundRect(r, rad, rad, p);
+        } else {
+            p.setColor(0xFF233040); c.drawRoundRect(r, rad, rad, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(AMBER, 0x70));
+            c.drawRoundRect(r, rad, rad, p); p.setStyle(Paint.Style.FILL);
+        }
+        String label = on ? "Preconditioning" : "Precondition";
+        int fg = on ? 0xFF1A1206 : TEXT;
+        p.setTextSize(22); p.setTypeface(medium);
+        float tw = p.measureText(label), iw = 22, gap = 12;
+        float x = (l + rr) / 2 - (tw + iw + gap) / 2, cy = (t + b) / 2;
+        heatIcon(x, cy, iw, on ? fg : AMBER);
+        text(label, x + iw + gap, cy + 8, 22, fg, medium, Paint.Align.LEFT);
+        hit(l, t, rr, b, run);
+    }
+
+    /** three short wavy lines rising: heat */
+    private void heatIcon(float x, float cy, float w, int color) {
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(color);
+        for (int k = 0; k < 3; k++) {
+            float xx = x + 3 + k * (w - 6) / 2f;
+            path.reset();
+            for (int i = 0; i <= 8; i++) {
+                float yy = cy + 10 - 20 * i / 8f;
+                float dx = 2.6f * (float) Math.sin(i / 8.0 * 2 * Math.PI);
+                if (i == 0) path.moveTo(xx + dx, yy); else path.lineTo(xx + dx, yy);
+            }
+            c.drawPath(path, p);
+        }
+        p.setStyle(Paint.Style.FILL);
     }
 
     /** an amber ring of short dashes, turning slowly, breathing */
