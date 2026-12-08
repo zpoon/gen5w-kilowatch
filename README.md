@@ -39,6 +39,25 @@ steps.
 - **Signals:** every raw value the car reports, with **Save to USB**, for checking the
   readings.
 
+## Kilowatch Cloud
+
+See the car's charging from anywhere and stop or resume a charge, even after the head unit
+has gone to sleep (it shows the last values the car sent, and a stop waits for the car's
+next check-in). Two ways:
+
+- **Kilowatch Cloud:** sign up, subscribe ($15 a year), press **Link a car**, type the code
+  on the car (Remote › Kilowatch Cloud › Link). Nothing to run.
+- **Self-hosted, free:** run `server/` on your own machine (Docker); see `server/README.md`.
+
+The car needs internet while it's awake (the head unit's Wi-Fi client). The server never
+gets the car's position, VIN or raw signals.
+
+## Places by position
+
+Save a spot for Home or Work (park there, **Save this spot**, pick a radius). Arriving there
+sends that place's charge settings automatically (with changing settings switched on);
+**Anywhere else** is sent when you plug in away from your spots. The position stays on the car.
+
 ## Install
 
 - **NEMESIS:** extract `gen5w-Kilowatch-USB.zip` to the top of a FAT32/exFAT USB drive and

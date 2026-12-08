@@ -164,7 +164,7 @@ final class Remote implements Runnable {
                 else send(out, 200, "text/html; charset=utf-8", Pages.pin(null), null);
             } else if (path.startsWith("/api/status")) {
                 lastViewed = System.currentTimeMillis();
-                send(out, 200, "application/json", pageStatus(), "Cache-Control: no-store");
+                send(out, 200, "application/json", pageStatus(app), "Cache-Control: no-store");
             } else {
                 lastViewed = System.currentTimeMillis();
                 send(out, 200, "text/html; charset=utf-8", Pages.status(), "Cache-Control: no-store");
@@ -184,13 +184,14 @@ final class Remote implements Runnable {
         return StatusJson.of(Monitor.latest, Monitor.sessions == null ? null : Monitor.sessions.current(), last);
     }
 
-    /** the status plus what the page may offer: stop or resume (only with its switch on) */
-    String pageStatus() {
+    /** the status plus what a remote page may offer: stop or resume (only with its switch on) */
+    static String pageStatus(Context app) {
         String j = status();
         boolean control = CarWriter.remoteStopAllowed(app);
         String why = Stop.why(Monitor.latest);
         String extra = ",\"control\":" + control + ",\"stopped\":" + CarWriter.stopped(app)
-            + ",\"can_stop\":" + (control && why == null) + (control && why != null ? ",\"stop_note\":\"" + why + "\"" : "");
+            + ",\"can_stop\":" + (control && why == null) + (control && why != null ? ",\"stop_note\":\"" + why + "\"" : "")
+            + ",\"place\":\"" + Monitor.place.replace("\\", "").replace("\"", "") + "\"";
         return j.substring(0, j.length() - 1) + extra + "}";
     }
 

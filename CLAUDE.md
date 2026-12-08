@@ -19,8 +19,17 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   switch (`remoteStop`) and "allow changes" both on (off by default). It stops by lowering
   the limit in use with the reviewed `setTargetSOC` (`core/Stop`), not `setChgStopSta`
   (argument unknown). Home Assistant (MQTT) only publishes. Both off by default.
-- Never read the Plug & Charge contract ids (`CCM_*PCID*`, `Signals.forbidden`), VIN,
-  serials or location (places are picked by hand). No manufacturer files or images in the repo.
+- Kilowatch Cloud (`server/`, owner's call 2026-12-07): self-hosted (Docker, free) or hosted
+  on Fly.io behind a Lemon Squeezy yearly subscription ($15). The car sends decoded status and
+  sessions and runs queued stop/resume only under the same two switches; the server keeps
+  only known status keys. Off until the owner links a car.
+- Location (owner's call 2026-12-07): read for geofenced places only (`core/Geofence`,
+  `Monitor`); kept in memory, never logged, exported or sent (the cloud gets the place name).
+  Arriving at a saved spot sends that place's settings automatically (owner's choice), only
+  with "allow changes" on. Waking the head unit by SMS is allowed in principle by the owner;
+  not built (needs the car's number and a test that an SMS wakes it).
+- Never read the Plug & Charge contract ids (`CCM_*PCID*`, `Signals.forbidden`), VIN or
+  serials. No manufacturer files or images in the repo.
 - Commits authored as Nick; Claude only as co-author; no links to Claude sessions.
 
 ## Layout
@@ -39,6 +48,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
   writer. `Plans`: presets and places. `DashView`: the whole UI drawn at 1920x720 (pages:
   Charging, Plan + places editor, History + session, Remote, Signals).
+- `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
+  (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
+  switched on and ISRG roots bundled for Android 4.4).
+- `server/kilowatch_cloud.py`: Python standard library only (sqlite, scrypt); `KW_MODE=self`
+  (one owner, no billing) or `hosted` (sign-up, Lemon Squeezy webhook); `Dockerfile`,
+  `fly.toml`, `docker-compose.yml`; tests `python3 -I server/test_cloud.py`.
 - `tools/preview/run.sh`: draws every screen off-car to PNGs (Java2D stand-ins for
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
@@ -57,5 +72,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - Setters on the car (0.2.0): whether 1 % limits stick, the read-back of the current, the
   10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
   temperature values mean (kept as read until then).
+- On the car: does the head unit's Android 4.4 reach the hosted service over HTTPS (TLS 1.2
+  ciphers on Fly's proxy), does the nav GPS reach `LocationManager.GPS_PROVIDER`.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

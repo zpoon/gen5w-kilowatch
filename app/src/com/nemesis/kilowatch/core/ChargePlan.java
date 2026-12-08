@@ -59,6 +59,8 @@ public final class ChargePlan {
     public int offPeakMode = -1;               // CR_EV_ChgCtrMode as the car gives it (not decoded yet)
     public final Departure[] deps = { new Departure(), new Departure() };
     int[] econRaw, departRaw;                  // as read, carried into what is sent
+    public double lat = Double.NaN, lon = Double.NaN;   // a place's spot (geofence), on the car only
+    public int radius = 150;                   // metres
 
     /** what the car has now; fields it doesn't report stay unset */
     public static ChargePlan fromCar(Snapshot s) {
@@ -126,6 +128,7 @@ public final class ChargePlan {
         p.weekend = weekend == null ? null : weekend.clone();
         p.offPeakMode = offPeakMode;
         for (int k = 0; k < 2; k++) p.deps[k] = deps[k].copy();
+        p.lat = lat; p.lon = lon; p.radius = radius;
         p.econRaw = econRaw == null ? null : econRaw.clone();
         p.departRaw = departRaw == null ? null : departRaw.clone();
         return p;
@@ -164,7 +167,7 @@ public final class ChargePlan {
 
     // ------------------------------------------------------------ saving presets and places
 
-    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1 (dep: set,min,days,on,climate,defrost) */
+    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1|lat,lon,radius (dep: set,min,days,on,climate,defrost) */
     public String encode() {
         StringBuilder b = new StringBuilder();
         b.append(name.replace('|', '/')).append('|').append(acLimit).append('|').append(dcLimit).append('|').append(current).append('|');
@@ -175,6 +178,8 @@ public final class ChargePlan {
             b.append('|').append(x.set ? 1 : 0).append(',').append(x.minutes).append(',').append(days).append(',')
                 .append(x.on ? 1 : 0).append(',').append(x.climate ? 1 : 0).append(',').append(x.defrost ? 1 : 0);
         }
+        b.append('|').append(Double.isNaN(lat) ? "" : String.valueOf(lat)).append(',')
+            .append(Double.isNaN(lon) ? "" : String.valueOf(lon)).append(',').append(radius);
         return b.toString();
     }
 
@@ -192,6 +197,12 @@ public final class ChargePlan {
                 int days = Integer.parseInt(d[2]);
                 for (int i = 0; i < 7; i++) x.days[i] = (days >> i & 1) == 1;
                 x.on = "1".equals(d[3]); x.climate = "1".equals(d[4]); x.defrost = "1".equals(d[5]);
+            }
+            if (p.length > 8) {
+                String[] g = p[8].split(",", -1);
+                if (!g[0].isEmpty()) c.lat = Double.parseDouble(g[0]);
+                if (!g[1].isEmpty()) c.lon = Double.parseDouble(g[1]);
+                c.radius = Integer.parseInt(g[2]);
             }
             return c;
         } catch (RuntimeException e) {
