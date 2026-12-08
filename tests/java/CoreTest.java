@@ -194,6 +194,11 @@ public class CoreTest {
         Snapshot off = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
         check(new Precondition().toggle(off, st, 0) == 0, "precondition: setting off: nothing sent");
         check(new Precondition().shownOn(warming), "precondition: switch shows on while the car conditions on its own");
+        check(new Precondition().offered(cold), "precondition: offered while driving");
+        Snapshot acOff = Decoder.decode(ac(), 0);
+        check(acOff.charging && !acOff.carOn && !new Precondition().offered(acOff), "precondition: not offered while AC charging with the car off");
+        Precondition mine = new Precondition(); mine.phase = Precondition.Phase.ON;
+        check(mine.offered(acOff), "precondition: still offered while our own request runs, so it can be stopped");
         pc = new Precondition();
         pc.step(warming, 0);
         check(pc.progress(warming) == 0f && pc.minutesLeft() == -1, "precondition: warming from 2 C: bar empty, no estimate yet");

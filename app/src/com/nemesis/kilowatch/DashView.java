@@ -357,13 +357,19 @@ final class DashView extends View {
 
         // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
         final Precondition pc = PrecondControl.state;
-        boolean shown = pc.shownOn(s);
-        final Snapshot snap = s;
-        precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
-        String ps = pc.status(s, System.currentTimeMillis());
-        p.setTextSize(15); p.setTypeface(regular);
-        while (ps.length() > 4 && p.measureText(ps) > 348) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
-        text(ps, cx, 680, 15, shown ? tint(AMBER, 0xD0) : GREY, regular, Paint.Align.CENTER);
+        if (pc.offered(s)) {
+            boolean shown = pc.shownOn(s);
+            final Snapshot snap = s;
+            precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
+            String ps = pc.status(s, System.currentTimeMillis());
+            p.setTextSize(15); p.setTypeface(regular);
+            while (ps.length() > 4 && p.measureText(ps) > 348) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
+            text(ps, cx, 680, 15, shown ? tint(AMBER, 0xD0) : GREY, regular, Paint.Align.CENTER);
+        } else {
+            // charging: no button (fast charging looks after the battery itself; starting needs READY)
+            p.setColor(LINE); c.drawRect(154, 612, 502, 613, p);
+            text(s.fast ? "Fast charging" : "Charging", cx, 660, 22, A, regular, Paint.Align.CENTER);
+        }
 
         // centre: title, line, status, car
         String[] t = titles(s);

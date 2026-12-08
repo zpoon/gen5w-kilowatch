@@ -50,6 +50,17 @@ public final class Precondition {
         return null;
     }
 
+    /**
+     * Whether the button is offered: not while fast charging (the car looks after the battery's
+     * temperature itself), not while AC charging unless the car is READY (starting needs READY),
+     * but always while a request of ours is under way, so it can be switched off.
+     */
+    public boolean offered(Snapshot s) {
+        if (phase != Phase.OFF) return true;
+        if (s == null || !s.charging) return true;
+        return s.carOn && !s.fast;
+    }
+
     /** the switch's position: on while asked for or while the car conditions */
     public boolean shownOn(Snapshot s) {
         return phase == Phase.STARTING || phase == Phase.ON || (phase == Phase.OFF && running(s));
