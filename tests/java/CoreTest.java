@@ -194,6 +194,12 @@ public class CoreTest {
         Snapshot off = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
         check(new Precondition().toggle(off, st, 0) == 0, "precondition: setting off: nothing sent");
         check(new Precondition().shownOn(warming), "precondition: switch shows on while the car conditions on its own");
+        pc = new Precondition();
+        pc.step(warming, 0);
+        check(pc.progress(warming) == 0f && pc.minutesLeft() == -1, "precondition: warming from 2 C: bar empty, no estimate yet");
+        Snapshot w6 = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 6), 0);
+        pc.step(w6, 8 * 60000);
+        check(Math.abs(pc.progress(w6) - 4 / 19f) < 0.001 && pc.minutesLeft() == 30, "precondition: 2 -> 6 C in 8 min: 21% there, about 30 min left");
     }
 
     static void mqtt() {

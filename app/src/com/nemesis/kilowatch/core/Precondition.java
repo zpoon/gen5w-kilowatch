@@ -25,6 +25,10 @@ public final class Precondition {
     /** a request the car hasn't confirmed by then is given up (the indicator didn't come on) */
     public static final long CONFIRM_MS = 2 * 60000L;
 
+    /** while warming: the battery temperature it started at, and the latest change (whole C) */
+    public int startC = Integer.MIN_VALUE, lastC = Integer.MIN_VALUE;
+    public long startAt, lastAt;
+
     public Phase phase = Phase.OFF;
     public long since;            // when phase last changed
     public String note = "";      // the last thing worth telling the owner, or ""
@@ -53,6 +57,7 @@ public final class Precondition {
 
     /** one step with a new reading; returns what to send next: 's'tart, 'k'eep alive, 'x' stop, or 0 */
     public char step(Snapshot s, long now) {
+        track(s, now);
         boolean on = running(s);
         switch (phase) {
             case STARTING:
@@ -84,6 +89,34 @@ public final class Precondition {
         phase = p;
         since = now;
         note = n;
+    }
+
+    /** follows the battery temperature while it warms, for the progress bar */
+    public void track(Snapshot s, long now) {
+        boolean warming = running(s) || phase == Phase.STARTING || phase == Phase.ON;
+        if (!warming) { startC = lastC = Integer.MIN_VALUE; return; }
+        int t = s == null ? Integer.MIN_VALUE : s.battTempC;
+        if (t == Integer.MIN_VALUE) return;
+        if (startC == Integer.MIN_VALUE) { startC = lastC = t; startAt = lastAt = now; }
+        else if (t != lastC) { lastC = t; lastAt = now; }
+    }
+
+    /** 0..1 from where the warming started to WARM_C, or -1 if no temperature yet */
+    public float progress(Snapshot s) {
+        int t = s == null ? Integer.MIN_VALUE : s.battTempC;
+        if (t == Integer.MIN_VALUE) return -1;
+        int from = startC == Integer.MIN_VALUE ? t : Math.min(startC, t);
+        if (t >= WARM_C) return 1;
+        if (from >= WARM_C) return 1;
+        return Math.max(0, Math.min(1, (t - from) / (float) (WARM_C - from)));
+    }
+
+    /** minutes until WARM_C at the rate seen so far, or -1 before it has risen a degree */
+    public int minutesLeft() {
+        if (startC == Integer.MIN_VALUE || lastC <= startC || lastAt <= startAt) return -1;
+        if (lastC >= WARM_C) return 0;
+        double perMs = (lastC - startC) / (double) (lastAt - startAt);
+        return (int) Math.ceil((WARM_C - lastC) / perMs / 60000.0);
     }
 
     /** the line under the switch */

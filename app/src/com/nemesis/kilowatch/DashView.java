@@ -348,8 +348,12 @@ final class DashView extends View {
 
         // battery temperature and conditioning (read only; BatteryInfo)
         String[] bc = conditioningLine(s);
-        if (s.battTempC != Integer.MIN_VALUE) text("Battery " + Format.temp(s, s.battTempC), cx, 530, 20, TEXT, regular, Paint.Align.CENTER);
-        text(bc[0], cx, 560, 16, bc[1] != null ? (heat ? AMBER : A) : GREY, medium, Paint.Align.CENTER);
+        if (heat && s.battTempC != Integer.MIN_VALUE) {
+            warmBar(s, PrecondControl.state, bc[0], now);
+        } else {
+            if (s.battTempC != Integer.MIN_VALUE) text("Battery " + Format.temp(s, s.battTempC), cx, 530, 20, TEXT, regular, Paint.Align.CENTER);
+            text(bc[0], cx, 560, 16, bc[1] != null ? (heat ? AMBER : A) : GREY, medium, Paint.Align.CENTER);
+        }
         p.setColor(LINE); c.drawRect(154, 584, 502, 585, p);
 
         // Precondition battery: the switch (core/Precondition; starting isn't wired yet)
@@ -555,6 +559,35 @@ final class DashView extends View {
     static boolean heating(Snapshot s) {
         Precondition.Phase ph = PrecondControl.state.phase;
         return Precondition.running(s) || ph == Precondition.Phase.STARTING || ph == Precondition.Phase.ON;
+    }
+
+    /**
+     * While warming: the battery temperature on a bar from where it started to the
+     * temperature the car stops heating at (Precondition.WARM_C), with the time left at the
+     * rate seen so far, and a light running along the filled part.
+     */
+    private void warmBar(Snapshot s, Precondition pc, String what, long now) {
+        float l = 154, rr = 502, y = 540, h = 10;
+        text("Battery " + Format.temp(s, s.battTempC), l, 526, 18, TEXT, regular, Paint.Align.LEFT);
+        text("target " + Format.temp(s, Precondition.WARM_C), rr, 526, 15, GREY, regular, Paint.Align.RIGHT);
+        r.set(l, y, rr, y + h);
+        p.setColor(0xFF1E2C38); c.drawRoundRect(r, h / 2, h / 2, p);
+        float f = Math.max(0, pc.progress(s));
+        float x = l + Math.max(h, (rr - l) * f);
+        r.set(l, y, x, y + h);
+        p.setShader(new LinearGradient(l, 0, rr, 0, 0xFF4FA3D9, AMBER, Shader.TileMode.CLAMP));
+        p.setShadowLayer(8, 0, 0, tint(AMBER, 0x88));
+        c.drawRoundRect(r, h / 2, h / 2, p);
+        p.setShader(null); p.clearShadowLayer();
+        // a soft light running along what's filled
+        float run = (now % 2400) / 2400f, lx = l + (x - l) * run;
+        p.setShader(new LinearGradient(lx - 30, 0, lx + 30, 0, new int[] { 0x00FFFFFF, 0x88FFF1D6, 0x00FFFFFF }, null, Shader.TileMode.CLAMP));
+        c.drawRoundRect(r, h / 2, h / 2, p);
+        p.setShader(null);
+        p.setColor(0xFFFFF1D6); c.drawCircle(x - h / 2, y + h / 2, h / 2 + 2, p);
+        int m = pc.minutesLeft();
+        String eta = f >= 1 ? " · warm" : m > 0 ? " · about " + Format.duration(m) : " · estimating";
+        text(what + eta, l, 572, 15, AMBER, medium, Paint.Align.LEFT);
     }
 
     /** an amber ring of short dashes, turning slowly, breathing */

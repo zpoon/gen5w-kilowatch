@@ -81,6 +81,8 @@ public final class Preview {
         // parked on a cold morning, the car conditioning the battery (its indicator on)
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
             .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 4200), now);
+        PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
+        PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = 9 * 60000;
         shot(v, out, "12-conditioning");
         if (System.getProperty("kw.anim") != null) {   // frames of the warming animation (tools/preview/run.sh anim)
             File fr = new File(out, "anim");

@@ -30,7 +30,8 @@ Screens drawn off-car by `tools/preview` with made-up car data.
   done, range now and at the limit, and V2L output. The battery inside the car drawing
   lights to the charge level and pulses slowly while energy flows. Under the battery: its
   temperature (lowest cell) and whether the car is conditioning it, with heater power. While
-  it warms, the pack glows amber. A **Precondition** switch sits there too (starting
+  it warms, the pack glows amber and a bar shows the battery temperature rising to about
+  70°F (21°C, where the car stops heating), with the time left at the rate so far. A **Precondition** switch sits there too (starting
   conditioning from Kilowatch isn't wired up yet: for now it shows what the car is doing).
 - **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
