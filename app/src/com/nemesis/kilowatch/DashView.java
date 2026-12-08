@@ -567,27 +567,17 @@ final class DashView extends View {
      * rate seen so far, and a light running along the filled part.
      */
     private void warmBar(Snapshot s, Precondition pc, String what, long now) {
-        float l = 154, rr = 502, y = 540, h = 10;
-        text("Battery " + Format.temp(s, s.battTempC), l, 526, 18, TEXT, regular, Paint.Align.LEFT);
-        text("target " + Format.temp(s, Precondition.WARM_C), rr, 526, 15, GREY, regular, Paint.Align.RIGHT);
+        float l = 154, rr = 502, y = 541, h = 4;
+        text("Battery " + Format.temp(s, s.battTempC), l, 528, 17, TEXT, regular, Paint.Align.LEFT);
+        text(Format.temp(s, Precondition.WARM_C), rr, 528, 15, GREY, regular, Paint.Align.RIGHT);
         r.set(l, y, rr, y + h);
-        p.setColor(0xFF1E2C38); c.drawRoundRect(r, h / 2, h / 2, p);
+        p.setColor(0xFF1C2833); c.drawRoundRect(r, h / 2, h / 2, p);
         float f = Math.max(0, pc.progress(s));
-        float x = l + Math.max(h, (rr - l) * f);
-        r.set(l, y, x, y + h);
-        p.setShader(new LinearGradient(l, 0, rr, 0, 0xFF4FA3D9, AMBER, Shader.TileMode.CLAMP));
-        p.setShadowLayer(8, 0, 0, tint(AMBER, 0x88));
-        c.drawRoundRect(r, h / 2, h / 2, p);
-        p.setShader(null); p.clearShadowLayer();
-        // a soft light running along what's filled
-        float run = (now % 2400) / 2400f, lx = l + (x - l) * run;
-        p.setShader(new LinearGradient(lx - 30, 0, lx + 30, 0, new int[] { 0x00FFFFFF, 0x88FFF1D6, 0x00FFFFFF }, null, Shader.TileMode.CLAMP));
-        c.drawRoundRect(r, h / 2, h / 2, p);
-        p.setShader(null);
-        p.setColor(0xFFFFF1D6); c.drawCircle(x - h / 2, y + h / 2, h / 2 + 2, p);
+        r.set(l, y, l + Math.max(h, (rr - l) * f), y + h);
+        p.setColor(tint(AMBER, 0xB0)); c.drawRoundRect(r, h / 2, h / 2, p);
         int m = pc.minutesLeft();
-        String eta = f >= 1 ? " · warm" : m > 0 ? " · about " + Format.duration(m) : " · estimating";
-        text(what + eta, l, 572, 15, AMBER, medium, Paint.Align.LEFT);
+        String eta = f >= 1 ? " · warm" : m > 0 ? " · about " + Format.duration(m) : "";
+        text(what + eta, l, 570, 15, tint(AMBER, 0xD0), regular, Paint.Align.LEFT);
     }
 
     /** an amber ring of short dashes, turning slowly, breathing */
