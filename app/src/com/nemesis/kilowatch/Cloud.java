@@ -33,7 +33,7 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
 /**
- * Kilowatch Cloud (server/): the hosted service, or the owner's own server. Off until a car
+ * The owner's own Kilowatch server (server/, self-hosted; the paid hosted service is shelved). Off until a car
  * is linked. While the head unit is awake and online it sends the status every minute (every
  * 20 s while charging) and each finished session, and runs the stop/resume requests the
  * server hands back, only if the owner allowed that on the car (CarWriter.remoteStopAllowed).
@@ -44,9 +44,6 @@ import javax.net.ssl.X509TrustManager;
  * certificate store), added here next to the system's own.
  */
 final class Cloud implements Runnable {
-    /** the hosted service; change if the Fly.io app gets another name */
-    static final String HOSTED = "https://kilowatch-cloud.fly.dev";
-
     private static Cloud running;
     private final Context app;
     private volatile boolean stop;
@@ -64,7 +61,7 @@ final class Cloud implements Runnable {
     }
 
     static String server(Context c) {
-        return prefs(c).getString("cloudUrl", HOSTED);
+        return prefs(c).getString("cloudUrl", "");
     }
 
     static synchronized void apply(Context c) {
@@ -89,7 +86,7 @@ final class Cloud implements Runnable {
     /** links this car with a code from the web page; runs on a worker thread; one line back */
     static String link(Context c, String url, String code) {
         url = url.trim();
-        if (url.isEmpty()) url = HOSTED;
+        if (url.isEmpty()) return "Not linked: type your server's address";
         if (!url.startsWith("http://") && !url.startsWith("https://")) url = "http://" + url;
         while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
         try {

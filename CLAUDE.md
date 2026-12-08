@@ -18,10 +18,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Its one action is stop/resume a charge (owner's call, 2026-12-07): POST `/api/stop` and
   `/api/resume`, logged in, with our `X-Kilowatch` header and same origin, only with its own
   switch (`remoteStop`) and "allow changes" both on (off by default). It stops by lowering
-  the limit in use with the reviewed `setTargetSOC` (`core/Stop`), not `setChgStopSta`
-  (argument unknown). Home Assistant (MQTT) only publishes. Both off by default.
-- Kilowatch Cloud (`server/`, owner's call 2026-12-07): self-hosted (Docker, free) or hosted
-  on Fly.io behind a Lemon Squeezy yearly subscription ($15). The car sends decoded status and
+  the limit in use with the reviewed `setTargetSOC` (`core/Stop`), not `setChgStopSta(1)`
+  (offered by the car only while `VCMS_CHGSTOP_STA` is 1, not yet seen). Home Assistant (MQTT) only publishes. Both off by default.
+- Kilowatch server (`server/`, owner's call 2026-12-07): self-hosted (Docker, free). The paid
+  hosted option (Fly.io, Lemon Squeezy, $15 a year) is shelved (2026-12-08): core app and
+  self-hosting first. Its server code stays and is tested, but the app has no hosted default
+  and nothing advertises it. The car sends decoded status and
   sessions and runs queued stop/resume only under the same two switches; the server keeps
   only known status keys. Off until the owner links a car.
 - Location (owner's call 2026-12-07): read for geofenced places only (`core/Geofence`,
@@ -79,7 +81,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - Setters on the car: whether 1 % limits stick, the read-back of the current, the
   10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
   temperature values mean (kept as read until then).
-- On the car: does the head unit's Android 4.4 reach the hosted service over HTTPS (TLS 1.2
-  ciphers on Fly's proxy), does the nav GPS reach `LocationManager.GPS_PROVIDER`.
+- On the car: does the head unit's Android 4.4 reach a self-hosted server (HTTP on the LAN,
+  or HTTPS through the bundled roots), does the nav GPS reach `LocationManager.GPS_PROVIDER`.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

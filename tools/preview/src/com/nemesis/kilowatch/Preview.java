@@ -97,7 +97,7 @@ public final class Preview {
         v.session = null;
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
-            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").apply();
+            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8090").apply();
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         shot(v, out, "8-remote");
         v.page = 4; shot(v, out, "9-signals");

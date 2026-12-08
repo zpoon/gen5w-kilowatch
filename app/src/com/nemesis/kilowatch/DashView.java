@@ -973,17 +973,17 @@ final class DashView extends View {
         } });
         text("Tap a rate to change it. Used for new sessions.", 160, 540, 16, GREY, regular, Paint.Align.LEFT);
 
-        // Kilowatch Cloud
+        // the owner's own server (server/)
         p.setColor(0xFF1E2731); c.drawRect(160, 566, 608, 567, p);
-        label("Kilowatch Cloud", 160, 600);
+        label("Your server", 160, 600);
         if (Cloud.linked(ctx)) {
             String srv = Cloud.server(ctx);
-            text(Cloud.HOSTED.equals(srv) ? "Kilowatch Cloud" : srv.replaceFirst("^https?://", ""), 160, 634, 18, TEXT, regular, Paint.Align.LEFT);
+            text(srv.replaceFirst("^https?://", ""), 160, 634, 18, TEXT, regular, Paint.Align.LEFT);
             text(Cloud.state + (Cloud.lastSent > 0 ? " · " + Format.clock(Cloud.lastSent) : ""), 160, 664, 16,
                 Cloud.state.startsWith("connected") ? CYAN : AMBER, regular, Paint.Align.LEFT);
             button("Unlink", 480, 618, 608, 666, false, true, new Runnable() { public void run() { Cloud.unlink(ctx); } });
         } else {
-            wrap("Status and stop/resume while you're away. Hosted or your own server.", 160, 632, 300, 16, GREY);
+            wrap("Status and stop/resume while you're away, through a server you run.", 160, 632, 300, 16, GREY);
             button("Link", 480, 610, 608, 658, true, true, new Runnable() { public void run() { linkCloud(); } });
         }
 
@@ -1075,7 +1075,7 @@ final class DashView extends View {
 
     private void linkCloud() {
         final Context ctx = getContext();
-        ask("Server (leave empty for Kilowatch Cloud)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
+        ask("Your server's address (e.g. 192.168.1.20:8080)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
             public void got(final String url) {
                 ask("Code from the web page (Link a car)", "", InputType.TYPE_CLASS_NUMBER, new Answer() {
                     public void got(final String code) {

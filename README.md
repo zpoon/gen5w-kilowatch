@@ -18,9 +18,9 @@ it back. Each of these five was reviewed on its own (`notes/vehicle-commands.md`
 |---|---|
 | ![Charge plan](docs/mockups/plan.png) | ![Places editor](docs/mockups/places.png) |
 
-| Remote page on your phone | Kilowatch Cloud |
-|---|---|
-| ![Remote page](docs/mockups/remote-page.png) | ![Kilowatch Cloud](docs/mockups/cloud.png) |
+| Remote page on your phone |
+|---|
+| ![Remote page](docs/mockups/remote-page.png) |
 
 Screens drawn off-car by `tools/preview` with made-up car data.
 
@@ -46,15 +46,13 @@ Screens drawn off-car by `tools/preview` with made-up car data.
 - **Signals:** every raw value the car reports, with **Save to USB**, for checking the
   readings.
 
-## Kilowatch Cloud
+## Your own server
 
 See the car's charging from anywhere and stop or resume a charge, even after the head unit
 has gone to sleep (it shows the last values the car sent, and a stop waits for the car's
-next check-in). Two ways:
-
-- **Kilowatch Cloud:** sign up, subscribe ($15 a year), press **Link a car**, type the code
-  on the car (Remote › Kilowatch Cloud › Link). Nothing to run.
-- **Self-hosted, free:** run `server/` on your own machine (Docker); see `server/README.md`.
+next check-in). Run `server/` on your own machine (Docker, a Raspberry Pi, a NAS; free),
+press **Link a car** on its page and type the code on the car (Remote › Your server ›
+Link). See `server/README.md`. A hosted option may come later.
 
 The car needs internet while it's awake (the head unit's Wi-Fi client). The server never
 gets the car's position, VIN or raw signals.
