@@ -8,14 +8,21 @@ installed as a NEMESIS package or as an HMG-API mod. Built for the Ioniq 5 first
 **Changing settings is off by default.** Switched on (Remote page), Kilowatch can send charge
 limits, AC current, off-peak hours and departure times to the car through the car's own
 settings service: it shows every change first, logs it and reads it back. Each of these
-four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent.
+four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent to the car.
 
-![Charging screen (mockup)](docs/mockups/charging.png)
+![Charging](docs/mockups/charging.png)
 
-![Places and schedules (mockup)](docs/mockups/places.png)
+| | |
+|---|---|
+| ![Charge plan](docs/mockups/plan.png) | ![Places editor](docs/mockups/places.png) |
+| ![Send to car](docs/mockups/send-to-car.png) | ![History](docs/mockups/history.png) |
+| ![Session graph](docs/mockups/session.png) | ![Remote and settings](docs/mockups/remote-settings.png) |
 
-Mockups: the charging screen, and the places and schedules editor with 1% charge-limit
-steps.
+| Remote page on your phone | Kilowatch Cloud |
+|---|---|
+| ![Remote page](docs/mockups/remote-page.png) | ![Kilowatch Cloud](docs/mockups/cloud.png) |
+
+Screens of 0.3.0, drawn off-car by `tools/preview` with made-up car data.
 
 ## What it shows
 
@@ -38,6 +45,25 @@ steps.
   client, and while that's connected wireless CarPlay can drop every 1–2 minutes.
 - **Signals:** every raw value the car reports, with **Save to USB**, for checking the
   readings.
+
+## Kilowatch Cloud
+
+See the car's charging from anywhere and stop or resume a charge, even after the head unit
+has gone to sleep (it shows the last values the car sent, and a stop waits for the car's
+next check-in). Two ways:
+
+- **Kilowatch Cloud:** sign up, subscribe ($15 a year), press **Link a car**, type the code
+  on the car (Remote › Kilowatch Cloud › Link). Nothing to run.
+- **Self-hosted, free:** run `server/` on your own machine (Docker); see `server/README.md`.
+
+The car needs internet while it's awake (the head unit's Wi-Fi client). The server never
+gets the car's position, VIN or raw signals.
+
+## Places by position
+
+Save a spot for Home or Work (park there, **Save this spot**, pick a radius). Arriving there
+sends that place's charge settings automatically (with changing settings switched on);
+**Anywhere else** is sent when you plug in away from your spots. The position stays on the car.
 
 ## Install
 
@@ -68,4 +94,4 @@ tools/preview/run.sh build/preview          # every screen drawn off-car, as PNG
 tools/make_icons.sh                         # every icon, from docs/assets/*.svg
 ```
 
-Copyright (C) 2026 Nicholas Torkos. AGPL-3.0 (see `LICENSE`), the same licence as HMG-API. The car drawing is our own; no manufacturer files are in this repo.
+Copyright (C) 2026 Nicholas Torkos. AGPL-3.0 (see `LICENSE`), the same licence as HMG-API. The Ioniq 5 render on the charging screen (`app/assets/car_top.png`) is used under a license held by the maintainer and isn't covered by the AGPL; see `app/assets/NOTICE.md`. No other manufacturer files are in this repo.

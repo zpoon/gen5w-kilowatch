@@ -29,6 +29,7 @@ public class Paint {
     public Shader setShader(Shader s) { shader = s; return s; }
     public void setShadowLayer(float r, float dx, float dy, int c) { }
     public void clearShadowLayer() { }
+    public void setFilterBitmap(boolean f) { }
     Font font() { return new Font(tf.family, tf.weight, 1).deriveFont(size); }
     public float measureText(String s) { M.setFont(font()); return (float) M.getFontMetrics().getStringBounds(s, M).getWidth(); }
 

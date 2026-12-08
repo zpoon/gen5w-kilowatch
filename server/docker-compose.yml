@@ -1,0 +1,11 @@
+# Self-hosted Kilowatch Cloud: docker compose up -d, then open http://<this machine>:8080
+# and create the owner account. Put it behind HTTPS (Caddy, a reverse proxy, or Tailscale)
+# if you reach it from outside your home network.
+services:
+  kilowatch:
+    build: .
+    ports: ["8080:8080"]
+    volumes: ["./data:/data"]
+    environment:
+      KW_MODE: self
+    restart: unless-stopped

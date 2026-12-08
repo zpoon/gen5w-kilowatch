@@ -103,6 +103,32 @@ public class CoreTest {
         check(b2 != null && b2.deps[0].same(car.deps[0]) && b2.deps[1].same(car.deps[1]) && "Home".equals(b2.name), "plan: departures saved and read back");
     }
 
+    static void geofence() {
+        ChargePlan home = new ChargePlan(), work = new ChargePlan(), away = new ChargePlan();
+        home.name = "Home"; home.lat = 40.7128; home.lon = -74.0060; home.radius = 150;
+        work.name = "Work"; work.lat = 40.7580; work.lon = -73.9855; work.radius = 200;
+        away.name = "Anywhere else";
+        ChargePlan[] pl = { home, work, away };
+        double m = Geofence.meters(40.7128, -74.0060, 40.7580, -73.9855);
+        check(Math.abs(m - 5300) < 150, "geofence: distance ~5.3 km (" + (int) m + " m)");
+        Geofence g = new Geofence();
+        check(g.update(40.80, -74.10, 10, false, pl) == -1 && g.at == -1, "geofence: far away, nothing");
+        check(g.update(40.7129, -74.0061, 10, false, pl) == 0 && g.at == 0, "geofence: arriving home sends Home");
+        check(g.update(40.7130, -74.0062, 10, false, pl) == -1, "geofence: once per arrival");
+        check(g.update(40.7129, -74.0061, 10, true, pl) == -1, "geofence: plugging in after the arrival sends nothing more");
+        check(g.update(40.7139, -74.0060, 10, false, pl) == -1 && g.at == 0, "geofence: 120 m out, still home (no flapping)");
+        check(g.update(40.7146, -74.0060, 10, false, pl) == -1 && g.at == 0, "geofence: 200 m, inside the exit margin");
+        check(g.update(40.7160, -74.0060, 10, false, pl) == -1 && g.at == -1, "geofence: 355 m, left home");
+        check(g.update(40.7128, -74.0060, 400, false, pl) == -1, "geofence: a fix worse than the radius doesn't count");
+        check(g.update(40.80, -74.10, 10, true, pl) == 2, "geofence: plugged in away from every spot sends Anywhere else");
+        check(g.update(40.80, -74.10, 10, true, pl) == -1, "geofence: ... once");
+        Geofence r = new Geofence(0, false);
+        check(r.update(40.7128, -74.0060, 10, false, pl) == -1 && r.at == 0, "geofence: starting the car where it was parked isn't an arrival");
+        ChargePlan back = ChargePlan.decode(home.encode());
+        check(back != null && Math.abs(back.lat - 40.7128) < 1e-9 && back.radius == 150, "geofence: spot saved with the place");
+        check(ChargePlan.decode(away.encode()) != null && Double.isNaN(ChargePlan.decode(away.encode()).lat), "geofence: no spot stays no spot");
+    }
+
     static void stops() {
         Snapshot s = Decoder.decode(realAc().set("DISPLAY_SOC", 127).set("TARGET_SOC_SLOW", 160), 0);   // 63.5 %, AC limit 80
         ChargePlan p = Stop.plan(s);
@@ -221,6 +247,7 @@ public class CoreTest {
 
         plans();
         stops();
+        geofence();
         status();
         mqtt();
         samples();

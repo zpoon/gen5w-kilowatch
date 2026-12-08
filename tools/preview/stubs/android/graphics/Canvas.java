@@ -35,6 +35,10 @@ public class Canvas {
     public void drawArc(RectF r, float start, float sweep, boolean center, Paint p) { paint(new Arc2D.Float(r.left, r.top, r.width(), r.height(), -start, -sweep, center ? Arc2D.PIE : Arc2D.OPEN), p); }
     public void drawLine(float a, float b, float c, float d, Paint p) { p.apply(g); g.draw(new Line2D.Float(a, b, c, d)); }
     public void drawPath(Path path, Paint p) { paint(path.p, p); }
+    public void drawBitmap(Bitmap b, Rect src, RectF dst, Paint p) {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(b.img, Math.round(dst.left), Math.round(dst.top), Math.round(dst.width()), Math.round(dst.height()), null);
+    }
     public void drawText(String s, float x, float y, Paint p) {
         p.apply(g);
         g.setFont(p.font());
