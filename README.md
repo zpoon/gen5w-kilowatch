@@ -17,8 +17,6 @@ four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever
 | | |
 |---|---|
 | ![Charge plan](docs/mockups/plan.png) | ![Places editor](docs/mockups/places.png) |
-| ![Send to car](docs/mockups/send-to-car.png) | ![History](docs/mockups/history.png) |
-| ![Session graph](docs/mockups/session.png) | ![Remote and settings](docs/mockups/remote-settings.png) |
 
 | Remote page on your phone | Kilowatch Cloud |
 |---|---|
