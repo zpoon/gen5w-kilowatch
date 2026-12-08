@@ -12,6 +12,8 @@ four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever
 
 ![Charging](docs/mockups/charging.png)
 
+![Fast charging](docs/mockups/fast-charging.png)
+
 | | |
 |---|---|
 | ![Charge plan](docs/mockups/plan.png) | ![Places editor](docs/mockups/places.png) |

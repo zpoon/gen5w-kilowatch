@@ -71,6 +71,15 @@ public final class Preview {
         Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
         Monitor.notice("At Home: sent Home (AC charge limit 80%). Charge limits set: AC 80%, DC 80%");
         shot(v, out, "1-charging");
+        // fast charging (DC): 231 kW, 38% to an 80% DC limit
+        String keep = Monitor.notice;
+        Monitor.notice = null;
+        Monitor.latest = Decoder.decode(ac().set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0)
+            .set("VCRM_QCKCHRGPWR_CUSTOM", 2310).set("VCRM_QCHCHRGRMNTIMEVALCUSTOM", 14).set("DISPLAY_SOC", 76)
+            .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370), now);
+        shot(v, out, "11-fast-charging");
+        Monitor.latest = Decoder.decode(ac(), now);
+        Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");
         tap(v, 1170, 160);   // first preset
         shot(v, out, "3-send-sheet");
