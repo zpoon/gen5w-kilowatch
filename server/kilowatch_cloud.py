@@ -54,6 +54,7 @@ SESSION_TTL = 30 * 86400
 MAX_BODY = 64 * 1024
 STATUS_KEYS = {"state", "time", "battery", "limit_ac", "limit_dc", "plugged", "charging", "power_kw",
                "minutes_left", "range", "range_unit", "session_kwh", "last_session_end", "last_session_kwh",
+               "battery_temp_c", "conditioning",
                "control", "stopped", "can_stop", "stop_note", "place", "app_version"}
 SESSION_KEYS = {"start", "end", "kind", "soc0", "soc1", "kwh", "cost", "peak_kw", "estimated", "place"}
 
@@ -242,6 +243,11 @@ def car_card(car, csrf):
         rows.append(("Added this session", fmt(s["session_kwh"], 1, " kWh")))
     rows += [("Range", fmt(s.get("range"), 0, " " + s.get("range_unit", ""))),
              ("AC limit", fmt(s.get("limit_ac"), 0, "%")), ("DC limit", fmt(s.get("limit_dc"), 0, "%"))]
+    if isinstance(s.get("battery_temp_c"), (int, float)):
+        t = s["battery_temp_c"]
+        rows.append(("Battery temperature", "%d°F" % round(t * 1.8 + 32) if s.get("range_unit") == "mi" else "%d°C" % round(t)))
+    if isinstance(s.get("conditioning"), bool):
+        rows.append(("Battery conditioning", "Running" if s["conditioning"] else "Not running"))
     if s.get("place"):
         rows.append(("Place", e(s["place"])))
     pend = q("SELECT kind, state, result, created FROM commands WHERE car=? ORDER BY id DESC LIMIT 1", car["id"])

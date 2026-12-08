@@ -163,6 +163,15 @@ public class CoreTest {
         check(!j.contains("VCMS") && !j.contains("PCID"), "status json: no raw signals");
         j = StatusJson.of(Decoder.decode(driving(), 0), null, null);
         check(j.contains("\"power_kw\":null") && j.contains("\"minutes_left\":null") && j.endsWith("}"), "status json: unknowns are null");
+        check(j.contains("\"battery_temp_c\":null") && j.contains("\"conditioning\":null"), "status json: no battery temperature or indicator yet: null");
+
+        Snapshot bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", -5)
+            .set("XEV_BATHEATPWRMONCON_W", 4200), 0);
+        check(bc.condActive == 1 && bc.battTempC == -5 && bc.heaterW == 4200f, "conditioning: indicator on, battery -5 C, heating 4.2 kW");
+        j = StatusJson.of(bc, null, null);
+        check(j.contains("\"battery_temp_c\":-5.0") && j.contains("\"conditioning\":true"), "status json: battery temperature and conditioning");
+        bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 7).set("XEV_MIN_BATT_TEMP", 99), 0);
+        check(bc.condActive == -1 && bc.battTempC == Integer.MIN_VALUE, "conditioning: unknown indicator and 99 C taken as no reading");
     }
 
     static void mqtt() {

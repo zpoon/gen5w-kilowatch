@@ -93,6 +93,35 @@ Added 2026-12-08 (owner's request: "settings the stock screen doesn't make easy"
 - Coordination: the owner's HMG-API battery-conditioning mod turns the setting back on after
   Bluelink turns it off. With both, a Kilowatch "Off" can be undone by that mod.
 
+## Conditioning status: reads only (BatteryInfo)
+
+Not setters: what the Charging page, the remote page, the server and Home Assistant show about
+conditioning. The idea of reading the indicator and the cluster's battery temperature comes
+from paytondev's Launchpad (gen5w-preconditioning, no license, so none of its code is used);
+every call below was read from the car's own framework (260903) and is looked up by name.
+
+- **Indicator:** `IBCMService.getBattCondIndSta()` on the body control service
+  (`com.hkmc.Service.BCM_SERVICE`, transaction `0x6d`): 0 not conditioning, 1 conditioning.
+  A plain getter, read with every sample.
+- **Battery temperature:** the cluster service (`CLUSTER_SERVICE`, `IClusterService`):
+  `addNavigationClusterListener` (`0x25`) with our own listener, `requestBatteryInfoReq()`
+  (`0x6d`), one `onHandleBatteryInfoResp(int[])` callback (`0x10`), then
+  `removeNavigationClusterListener` (`0x26`). The service's side (`ClusterService$NaviCluster`)
+  turns the request into message `0x61` to the MICOM, the same request the car's navigation app
+  makes ("Navigation app has request Battery Info"). The reply's 8 values are named in
+  `Navigation$BATTERY_INFO_RX`: 0 `XEV_SOCDIS`, 1 `XEV_MIN_BATT_TEMP` (a signed byte, whole °C:
+  `getSignedByteToInt`), 2 `EV_AVLBL_ENRG`, 3 `VCRM_SW_VER`, 4 `DATC_OUT_TEMP_SNSR`,
+  5 `VCU_BATT_COND_IND_STA`, 6 `VCU_DTE_BASE`, 7 `VCU_DTE_ADD`. Kilowatch keeps 1 (−40..60 °C,
+  otherwise no reading) and 5 (raw). Asked every 10 s with the screen open, every 60 s while
+  charging, never otherwise; a reading older than 90 s is dropped. The callback also reaches
+  any other listener (the navigation app), as its own requests do.
+- **From the EV service:** `BMS_BATTCONDFAILPOPUP` (failure, kept raw: meanings not known),
+  `XEV_BATHEATPWRMONCON_W` (heater power, already read) and `DATC_BATTERYCOMPPWRCON_W`
+  (cooling power, TO CHECK that it's watts).
+- Shown: battery temperature and "CONDITIONING · HEATING 4.2 kW" / "READY" (setting on, not
+  running) / "OFF" under the battery ring; `battery_temp_c` and `conditioning` in the status
+  JSON, the remote page, the server and Home Assistant.
+
 ## Conditioning for a route (navigation): not called
 
 `setBattCondEvStation(flag, type)` (`0xc68`, two 4-bit values, then 7/7 "Invalid" after

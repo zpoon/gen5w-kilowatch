@@ -53,6 +53,8 @@ final class Pages {
             + "if(j.minutes_left!=null)h+=row('Ready by',new Date(j.time+j.minutes_left*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}"
             + "if(j.session_kwh!=null)h+=row('Added this session',f(j.session_kwh,1)+' kWh');"
             + "h+=row('Range',f(j.range,0)+' '+j.range_unit)+row('AC limit',j.limit_ac==null?'—':j.limit_ac+'%')+row('DC limit',j.limit_dc==null?'—':j.limit_dc+'%');"
+            + "if(j.battery_temp_c!=null)h+=row('Battery temperature',j.range_unit=='mi'?Math.round(j.battery_temp_c*1.8+32)+'°F':j.battery_temp_c+'°C');"
+            + "if(j.conditioning!=null)h+=row('Battery conditioning',j.conditioning?'Running':'Not running');"
             + "if(j.last_session_kwh!=null)h+=row('Last session',f(j.last_session_kwh,1)+' kWh, '+new Date(j.last_session_end).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}));"
             + "document.getElementById('rows').innerHTML=h;"
             + "var c2=document.getElementById('ctl'),ft=document.getElementById('f');"

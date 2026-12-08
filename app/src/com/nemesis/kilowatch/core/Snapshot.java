@@ -25,7 +25,11 @@ public final class Snapshot {
     public int v2lStopSoc = -1;
     public int v2lMinutesLeft = -1;
     public float climateW = Float.NaN, heaterW = Float.NaN, lowVoltW = Float.NaN;
-    public boolean conditioning;
+    public boolean conditioning;           // the setting (EV settings › Battery conditioning)
+    public int condActive = -1;            // the car's indicator: 1 conditioning now, 0 not, -1 unknown
+    public int battTempC = Integer.MIN_VALUE;   // lowest battery cell temperature, whole C; MIN_VALUE unknown
+    public float coolW = Float.NaN;        // battery cooling (climate compressor) power
+    public int condFail = -1;              // BMS_BATTCONDFAILPOPUP as read (meanings not known yet)
     public int stopCode, alarmCode;
 
     /** every raw signal as read, for the Signals page and the log */

@@ -28,7 +28,8 @@ Screens drawn off-car by `tools/preview` with made-up car data.
 
 - **Charging:** battery ring with your limit, charging power, time left and when it'll be
   done, range now and at the limit, and V2L output. The battery inside the car drawing
-  lights to the charge level and pulses slowly while energy flows.
+  lights to the charge level and pulses slowly while energy flows. Under the battery: its
+  temperature (lowest cell) and whether the car is conditioning it, with heater power.
 - **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
   AC current, off-peak hours and two departures with climate and defrost. Tap one to see

@@ -88,6 +88,14 @@ public final class Decoder {
         s.heaterW = watts(get(s, "XEV_BATHEATPWRMONCON_W"));
         s.lowVoltW = Float.NaN;  // LDC_LOADPWRSUMVAL only counts up (an energy total), not watts
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
+        // conditioning status (read only). The indicator: 0 off, 1 active (the car's EV app and
+        // Launchpad's tests). The temperature: the cluster's XEV_MIN_BATT_TEMP, whole C.
+        int ind = get(s, "BCM_BATTCONDINDSTA");
+        s.condActive = ind == 0 || ind == 1 ? ind : -1;
+        int bt = get(s, "XEV_MIN_BATT_TEMP");
+        if (s.raw.containsKey("XEV_MIN_BATT_TEMP") && bt >= -40 && bt <= 60) s.battTempC = bt;
+        s.coolW = watts(get(s, "DATC_BATTERYCOMPPWRCON_W"));   // TO CHECK: watts, as the name says
+        s.condFail = s.raw.containsKey("BMS_BATTCONDFAILPOPUP") ? get(s, "BMS_BATTCONDFAILPOPUP") : -1;
         int stop = get(s, "VCMS_CHGSTOP_STA");                // 255 = no value
         s.stopCode = sane(stop, 1, 254) ? stop : 0;
         // VCMS_CHGALARM_STA went 0 -> 2 -> 8 on a normal AC start: a status, not a fault. Shown raw only.

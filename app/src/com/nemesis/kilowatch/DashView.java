@@ -335,6 +335,10 @@ final class DashView extends View {
         float w = text(Format.pct(s.soc), cx - 14, cy + 30, 96, TEXT, light, Paint.Align.CENTER);
         text("%", cx - 14 + w / 2 + 4, cy + 30, 38, TEXT, light, Paint.Align.LEFT);
         text(target > 0 ? (v2l ? "STOPS AT " : "TARGET ") + (int) target + "%" : "", cx, cy + 70, 17, GREY, medium, Paint.Align.CENTER);
+        // battery temperature and conditioning (read only; BatteryInfo)
+        String[] bc = conditioningLine(s);
+        if (s.battTempC != Integer.MIN_VALUE) text("Battery " + Format.temp(s, s.battTempC), cx, 548, 20, TEXT, regular, Paint.Align.CENTER);
+        text(bc[0], cx, 582, 17, bc[1] != null ? A : GREY, medium, Paint.Align.CENTER);
         p.setColor(LINE); c.drawRect(154, 620, 502, 621, p);
         String note = v2l ? "Discharging" : live ? "Charging" : s.state == Snapshot.State.DONE ? "At your limit"
             : s.state == Snapshot.State.STOPPED ? "Stopped" : "Resting";
@@ -476,6 +480,17 @@ final class DashView extends View {
             case IDLE: return new String[] { "Parked", "Car on · climate running", "NOT PLUGGED IN" };
             default: return new String[] { "Ready to drive", "Not plugged in", "NOT PLUGGED IN" };
         }
+    }
+
+    /** the conditioning line under the battery ring; [1] non-null when something is running */
+    private static String[] conditioningLine(Snapshot s) {
+        String heat = !Float.isNaN(s.heaterW) && s.heaterW >= 100 ? "heating " + Format.num(s.heaterW / 1000f, 1) + " kW" : null;
+        String cool = !Float.isNaN(s.coolW) && s.coolW >= 100 ? "cooling " + Format.num(s.coolW / 1000f, 1) + " kW" : null;
+        String run = heat != null ? heat : cool;
+        if (s.condActive == 1) return new String[] { "CONDITIONING" + (run == null ? "" : " · " + run.toUpperCase(java.util.Locale.US)), "on" };
+        if (run != null) return new String[] { "BATTERY " + run.toUpperCase(java.util.Locale.US), "on" };
+        if (s.condActive == 0) return new String[] { s.conditioning ? "CONDITIONING READY" : "CONDITIONING OFF", null };
+        return new String[] { "", null };
     }
 
     /** label, big number, unit, two lines, two rows (label, value) */

@@ -25,6 +25,9 @@ public final class StatusJson {
         num(b, "range", Float.isNaN(r) ? r : s.miles ? r / 1.609344f : r);
         str(b, "range_unit", s.miles ? "mi" : "km");
         num(b, "session_kwh", open == null ? Float.NaN : open.kwh);
+        num(b, "battery_temp_c", s.battTempC == Integer.MIN_VALUE ? Float.NaN : s.battTempC);
+        if (s.condActive >= 0) bool(b, "conditioning", s.condActive == 1);
+        else b.append("\"conditioning\":null,");
         if (last != null) {
             num(b, "last_session_end", last.end);
             num(b, "last_session_kwh", last.kwh);

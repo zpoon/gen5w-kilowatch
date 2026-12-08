@@ -30,6 +30,11 @@ public final class Signals {
         // where the energy goes
         "EV_BATTERYCONDITIONING", "XEV_BATHEATPWRMONCON_W", "XEV_BATHEATPWRSUM_WH", "XEV_BATPWRSUM_KWH",
         "DATC_CLMTPWRCNSMPTN_W", "DATC_CLMTPWRSUM_W", "LDC_LOADPWRSUMVAL", "CF_LDC_12VCHARGE",
+        // battery conditioning: the EV service's failure flag and cooling power, then three values
+        // from other stock services (BatteryInfo on the car: the body control service's indicator,
+        // the cluster's lowest battery temperature and its indicator)
+        "BMS_BATTCONDFAILPOPUP", "DATC_BATTERYCOMPPWRCON_W",
+        "BCM_BATTCONDINDSTA", "XEV_MIN_BATT_TEMP", "VCU_BATT_COND_IND_STA",
         // efficiency
         "AVG_FCI", "TERM_AVG_FCI",
     };
