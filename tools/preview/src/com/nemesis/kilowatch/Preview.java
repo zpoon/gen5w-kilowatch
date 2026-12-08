@@ -68,6 +68,8 @@ public final class Preview {
         for (int i = 0; i < 20; i++) ss.update(Decoder.decode(ac().set("DISPLAY_SOC", 106 + i), now - (20 - i) * min));
         Monitor.latest = Decoder.decode(ac(), now);
 
+        Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
+        Monitor.notice("At Home: sent Home (AC charge limit 80%). Charge limits set: AC 80%, DC 80%");
         shot(v, out, "1-charging");
         v.page = 1; shot(v, out, "2-plan");
         tap(v, 1170, 160);   // first preset
@@ -83,7 +85,8 @@ public final class Preview {
         v.session = null;
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
-            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").apply();
+            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").apply();
+        Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         shot(v, out, "8-remote");
         v.page = 4; shot(v, out, "9-signals");
         Monitor.awaySession = ss.history().get(0);

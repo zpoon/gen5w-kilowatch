@@ -347,6 +347,12 @@ final class DashView extends View {
         boolean warn = s.state == Snapshot.State.STOPPED;
         text(t[2], 992, 176, 16, warn ? AMBER : A, medium, Paint.Align.CENTER);
         car(s, A, now, live, v2l);
+        String said = Monitor.notice;
+        if (said != null && System.currentTimeMillis() - Monitor.noticeTime < 15 * 60000) {
+            text(said.length() > 110 ? said.substring(0, 108) + "\u2026" : said, 992, 668, 18, CYAN, regular, Paint.Align.CENTER);
+        } else if (!Monitor.place.isEmpty()) {
+            text("At " + Monitor.place, 992, 668, 18, DIM, regular, Paint.Align.CENTER);
+        }
 
         // charging status card
         card(1456, 24, 1896, 428);
@@ -378,7 +384,11 @@ final class DashView extends View {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(A); c.drawPath(path, p); p.setStyle(Paint.Style.FILL);
     }
 
-    /** our own top-down car (front to the left) with the battery lit inside the floor */
+    private android.graphics.Bitmap carImg;
+    private boolean carTried;
+    static final float CAR_L = 612, CAR_T = 222, PORT_X = 1290, PORT_Y = 263;
+
+    /** the top-down car (front to the left) with the battery lit inside the floor */
     private void car(Snapshot s, int A, long now, boolean live, boolean v2l) {
         // platform
         p.setShader(new RadialGradient(992, 560, 380, tint(A, 0x50), tint(A, 0), Shader.TileMode.CLAMP));
@@ -387,32 +397,23 @@ final class DashView extends View {
         float[][] rings = { { 400, 66, 0x30 }, { 320, 52, 0x55 }, { 230, 36, 0x75 } };
         for (float[] g : rings) { p.setColor(tint(A, (int) g[2])); r.set(992 - g[0], 560 - g[1], 992 + g[0], 560 + g[1]); c.drawOval(r, p); }
         p.setStyle(Paint.Style.FILL);
-        // wheels
-        p.setColor(0xFF05080B);
-        float[] wx = { 710, 1170 };
-        for (float x : wx) { r.set(x, 238, x + 96, 262); c.drawRoundRect(r, 8, 8, p); r.set(x, 538, x + 96, 562); c.drawRoundRect(r, 8, 8, p); }
-        // body
-        path.reset();
-        r.set(620, 250, 1370, 550);
-        path.addRoundRect(r, new float[] { 150, 150, 70, 70, 70, 70, 150, 150 }, Path.Direction.CW);
-        p.setShader(new LinearGradient(0, 250, 0, 550, new int[] { 0xFF26313C, 0xFF384654, 0xFF26313C }, null, Shader.TileMode.CLAMP));
-        c.drawPath(path, p); p.setShader(null);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(tint(A, 0x55)); c.drawPath(path, p); p.setStyle(Paint.Style.FILL);
-        // glass and cabin
-        p.setColor(0xFF0A0F14);
-        r.set(770, 280, 1250, 520); c.drawRoundRect(r, 46, 46, p);
-        p.setColor(0x18FFFFFF);
-        r.set(784, 292, 836, 508); c.drawRoundRect(r, 24, 24, p);
-        // mirrors and lights
-        p.setColor(0xFF2C3846);
-        r.set(812, 228, 846, 252); c.drawRoundRect(r, 8, 8, p); r.set(812, 548, 846, 572); c.drawRoundRect(r, 8, 8, p);
-        p.setColor(0xFFE8EDF2);
-        for (int k = 0; k < 4; k++) { c.drawRect(634, 300 + k * 10, 640, 306 + k * 10, p); c.drawRect(634, 466 + k * 10, 640, 472 + k * 10, p); }
-        p.setColor(0xFFE0484A); c.drawRect(1360, 300, 1365, 500, p);
+        // the car: the owner's licensed Ioniq 5 render (app/assets/car_top.png), front to the left, darkened
+        if (carImg == null && !carTried) {
+            carTried = true;
+            try {
+                java.io.InputStream in = getContext().getAssets().open("car_top.png");
+                try { carImg = android.graphics.BitmapFactory.decodeStream(in); } finally { in.close(); }
+            } catch (Exception ignored) { }
+        }
+        if (carImg != null) {
+            r.set(CAR_L, CAR_T, CAR_L + 760, CAR_T + 391);
+            p.setShader(null); p.setColor(0xFFFFFFFF); p.setFilterBitmap(true);
+            c.drawBitmap(carImg, null, r, p);
+        }
 
         // battery cells: 2 rows of 6, lit to the battery level, a slow wave while charging
         int lit = Float.isNaN(s.soc) ? 0 : Math.round(s.soc / 100f * 6);
-        float x0 = 812, y0 = 304, cw = 64, ch = 90, gap = 8;
+        float x0 = 786, y0 = 295, cw = 60, ch = 86, gap = 6;
         for (int row = 0; row < 2; row++) {
             for (int col = 0; col < 6; col++) {
                 boolean on = col < lit;
@@ -438,7 +439,7 @@ final class DashView extends View {
 
         // cable to the charge port (rear right: top edge near the back), pulses while energy flows
         if (s.plugged || v2l) {
-            path.reset(); path.moveTo(1432, 196); path.cubicTo(1400, 196, 1370, 236, 1318, 252);
+            path.reset(); path.moveTo(1432, 196); path.cubicTo(1400, 196, 1360, 226, PORT_X, PORT_Y);
             p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeWidth(12); p.setColor(tint(A, live || v2l ? 0x44 : 0x18)); c.drawPath(path, p);
             p.setStrokeWidth(4); p.setColor(A); c.drawPath(path, p);
@@ -454,7 +455,7 @@ final class DashView extends View {
                     p.setColor(0xE6FFFFFF); c.drawCircle(pos[0], pos[1], 3, p);
                 }
             }
-            p.setColor(A); c.drawCircle(1316, 252, 6, p);
+            p.setColor(A); c.drawCircle(PORT_X, PORT_Y, 6, p);
         }
     }
 
@@ -562,7 +563,8 @@ final class DashView extends View {
             r.set(l, 456, l + 290, 560);
             p.setColor(0xFF1D2733); c.drawRoundRect(r, 16, 16, p);
             text(pl.name, l + 22, 496, 22, TEXT, regular, Paint.Align.LEFT);
-            text("AC " + pct(pl.acLimit) + " · " + cur(pl.current), l + 22, 532, 17, DIM, regular, Paint.Align.LEFT);
+            text("AC " + pct(pl.acLimit) + " · " + cur(pl.current) + (com.nemesis.kilowatch.core.Geofence.hasSpot(pl) ? " · auto" : ""),
+                l + 22, 532, 17, DIM, regular, Paint.Align.LEFT);
             hit(l, 456, l + 290, 560, new Runnable() { public void run() { open(car, pl); } });
         }
         button("Edit places", 956, 600, 1180, 656, false, true, new Runnable() { public void run() { editPlace(0); editing = true; } });
@@ -688,7 +690,7 @@ final class DashView extends View {
             text(pct(pl.acLimit), 512, t + 62, 34, on ? CYAN : TEXT, light, Paint.Align.RIGHT);
             hit(152, t, 536, t + 104, new Runnable() { public void run() { editPlace(k); } });
         }
-        wrap("You pick the place when you send it: Kilowatch never reads the car's location.", 160, 520, 360, 17, GREY);
+        spot();
 
         final ChargePlan e = edit;
         card(584, 24, 1896, 696);
@@ -771,6 +773,31 @@ final class DashView extends View {
         button("Back", 616, 630, 776, 682, false, true, new Runnable() { public void run() { editing = false; } });
         button("Save", 1440, 630, 1640, 682, false, true, new Runnable() { public void run() { Plans.savePlace(getContext(), placeIdx, e); } });
         button("Send to car", 1660, 630, 1864, 682, true, true, new Runnable() { public void run() { Plans.savePlace(getContext(), placeIdx, e); open(car, e); } });
+    }
+
+    /** the selected place's spot (geofence): saved from the car's position, with a radius */
+    private void spot() {
+        final ChargePlan e = edit;
+        label("Spot", 160, 500);
+        if (placeIdx == Plans.PLACES - 1) {
+            wrap("Sent automatically when you plug in away from your other places.", 160, 534, 370, 17, GREY);
+            return;
+        }
+        boolean has = com.nemesis.kilowatch.core.Geofence.hasSpot(e);
+        final boolean fix = System.currentTimeMillis() - Monitor.fixTime < 120000;
+        text(has ? "Saved: sent automatically when you arrive" : fix ? "Not set: park here and save it" : "Not set (no GPS position yet)",
+            160, 532, 17, has ? CYAN : GREY, regular, Paint.Align.LEFT);
+        text("Radius", 160, 584, 18, DIM, regular, Paint.Align.LEFT);
+        stepper(370, 576, e.radius + " m", 90, new Runnable() { public void run() { e.radius = clamp(e.radius - 50, 50, 1000); } },
+            new Runnable() { public void run() { e.radius = clamp(e.radius + 50, 50, 1000); } });
+        button("Save this spot", 152, 626, 400, 678, false, fix, new Runnable() { public void run() {
+            e.lat = Monitor.lat; e.lon = Monitor.lon;
+            Plans.savePlace(getContext(), placeIdx, e);
+        } });
+        button("Clear", 416, 626, 536, 678, false, has, new Runnable() { public void run() {
+            e.lat = Double.NaN; e.lon = Double.NaN;
+            Plans.savePlace(getContext(), placeIdx, e);
+        } });
     }
 
     private static ChargePlan.Departure copyDep(ChargePlan.Departure d) {
@@ -938,6 +965,20 @@ final class DashView extends View {
         } });
         text("Tap a rate to change it. Used for new sessions.", 160, 540, 16, GREY, regular, Paint.Align.LEFT);
 
+        // Kilowatch Cloud
+        p.setColor(0xFF1E2731); c.drawRect(160, 566, 608, 567, p);
+        label("Kilowatch Cloud", 160, 600);
+        if (Cloud.linked(ctx)) {
+            String srv = Cloud.server(ctx);
+            text(Cloud.HOSTED.equals(srv) ? "Kilowatch Cloud" : srv.replaceFirst("^https?://", ""), 160, 634, 18, TEXT, regular, Paint.Align.LEFT);
+            text(Cloud.state + (Cloud.lastSent > 0 ? " · " + Format.clock(Cloud.lastSent) : ""), 160, 664, 16,
+                Cloud.state.startsWith("connected") ? CYAN : AMBER, regular, Paint.Align.LEFT);
+            button("Unlink", 480, 618, 608, 666, false, true, new Runnable() { public void run() { Cloud.unlink(ctx); } });
+        } else {
+            wrap("Status and stop/resume while you're away. Hosted or your own server.", 160, 632, 300, 16, GREY);
+            button("Link", 480, 610, 608, 658, true, true, new Runnable() { public void run() { linkCloud(); } });
+        }
+
         // remote viewing
         card(664, 24, 1280, 696);
         text("Remote viewing", 696, 84, 30, TEXT, regular, Paint.Align.LEFT);
@@ -1022,6 +1063,23 @@ final class DashView extends View {
         if (HomeAssistant.lastSent > 0) text("Last sent " + Format.clock(HomeAssistant.lastSent) + " · " + HomeAssistant.lastCount + " values", 1336, 500, 18, DIM, regular, Paint.Align.LEFT);
         button("Send test", 1704, 450, 1864, 498, false, mq, new Runnable() { public void run() { HomeAssistant.testNow = true; } });
         wrap("Publishes only (MQTT, with discovery: each value becomes a sensor). Home Assistant keeps the last values while the car is off.", 1336, 560, 530, 16, GREY);
+    }
+
+    private void linkCloud() {
+        final Context ctx = getContext();
+        ask("Server (leave empty for Kilowatch Cloud)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
+            public void got(final String url) {
+                ask("Code from the web page (Link a car)", "", InputType.TYPE_CLASS_NUMBER, new Answer() {
+                    public void got(final String code) {
+                        Cloud.state = "linking\u2026";
+                        new Thread(new Runnable() { public void run() {
+                            Cloud.state = Cloud.link(ctx, url, code);
+                            postInvalidate();
+                        } }, "kilowatch-link").start();
+                    }
+                });
+            }
+        });
     }
 
     private Answer rate(final SharedPreferences sp, final String key) {

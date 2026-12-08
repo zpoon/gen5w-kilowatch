@@ -16,4 +16,9 @@ public class Context {
     public File getFilesDir() { files.mkdirs(); return files; }
     public Context getApplicationContext() { return this; }
     public void startService(Intent i) { }
+    public static final String LOCATION_SERVICE = "location";
+    public Object getSystemService(String n) { return new android.location.LocationManager(); }
+    public android.content.pm.PackageManager getPackageManager() { return null; }
+    public android.content.res.AssetManager getAssets() { return new android.content.res.AssetManager(); }
+    public String getPackageName() { return "com.nemesis.kilowatch"; }
 }

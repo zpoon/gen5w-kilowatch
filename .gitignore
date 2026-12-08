@@ -6,3 +6,5 @@
 /tests/out/
 /app/*.idsig
 /build/
+__pycache__/
+*.db

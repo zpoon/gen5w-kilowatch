@@ -5,11 +5,18 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
+import com.nemesis.kilowatch.core.ChargePlan;
+import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Decoder;
+import com.nemesis.kilowatch.core.Geofence;
 import com.nemesis.kilowatch.core.Sessions;
 import com.nemesis.kilowatch.core.Snapshot;
 
@@ -17,6 +24,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -31,6 +39,14 @@ public final class Monitor extends Service {
     static volatile Sessions.Session awaySession;
     static volatile String status = "starting";
     static volatile boolean fast;           // the screen is open
+    // position, for places only: kept in memory, never logged, exported or sent anywhere
+    static volatile double lat = Double.NaN, lon = Double.NaN;
+    static volatile float accuracy = Float.NaN;
+    static volatile long fixTime;
+    static volatile String place = "";      // the saved place the car is at, if any
+    static volatile String notice;          // what an automatic send did, for the Charging page
+    static volatile long noticeTime;
+    private Geofence fence;
     static Sessions sessions;
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -60,6 +76,8 @@ public final class Monitor extends Service {
         sessions(this);
         Remote.apply(this);
         HomeAssistant.apply(this);
+        Cloud.apply(this);
+        startLocation();
         h.post(tick);
     }
 
@@ -90,13 +108,78 @@ public final class Monitor extends Service {
         }
         sessions.update(s);
         latest = s;
+        geofence(s);
         status = "ok";
         logRaw(s);
+    }
+
+    // ------------------------------------------------------------ places by position
+
+    private final LocationListener where = new LocationListener() {
+        public void onLocationChanged(Location l) {
+            lat = l.getLatitude(); lon = l.getLongitude();
+            accuracy = l.hasAccuracy() ? l.getAccuracy() : 50f;
+            fixTime = System.currentTimeMillis();
+        }
+        public void onStatusChanged(String p, int st, Bundle b) { }
+        public void onProviderEnabled(String p) { }
+        public void onProviderDisabled(String p) { }
+    };
+
+    private void startLocation() {
+        try {
+            LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10000, 10, where);
+        } catch (Throwable t) {
+            status = "no GPS: " + HevSource.root(t);
+        }
+    }
+
+    private void geofence(final Snapshot s) {
+        final SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
+        if (fence == null) fence = new Geofence(p.getInt("fenceAt", -1), s.plugged);
+        final ChargePlan[] places = new ChargePlan[Plans.PLACES];
+        for (int i = 0; i < places.length; i++) places[i] = Plans.place(this, i);
+        boolean fresh = System.currentTimeMillis() - fixTime < 120000;
+        int before = fence.at;
+        final int k = fence.update(fresh ? lat : Double.NaN, fresh ? lon : Double.NaN, accuracy, s.plugged, places);
+        if (fence.at != before) p.edit().putInt("fenceAt", fence.at).apply();
+        place = fence.at >= 0 ? places[fence.at].name : "";
+        if (k < 0) return;
+        final ChargePlan want = places[k];
+        final String here = k == places.length - 1 ? "Away from your places" : "At " + want.name;
+        if (!CarWriter.allowed(this)) {
+            notice(here + ": not sent (changing settings is off)");
+            return;
+        }
+        final Changes ch = Changes.between(ChargePlan.fromCar(s), want);
+        if (ch.none()) {
+            notice(here + ": the car already has " + want.name + "'s settings");
+            return;
+        }
+        final Context ctx = this;
+        new Thread(new Runnable() {
+            public void run() {
+                CarWriter.log(ctx, "geofence: " + here + ", sending " + want.name);
+                List<String> r = CarWriter.send(ctx, new HevSource(), ch);
+                p.edit().putString("lastPlan", want.name).apply();
+                if (sessions != null) sessions.place = want.name;
+                StringBuilder b = new StringBuilder(here + ": sent " + want.name + " (");
+                for (int i = 0; i < ch.list.size(); i++) b.append(i > 0 ? ", " : "").append(ch.list.get(i).what).append(' ').append(ch.list.get(i).to);
+                notice(b.append(')').toString() + (r.isEmpty() ? "" : ". " + r.get(r.size() - 1)));
+            }
+        }, "kilowatch-geofence").start();
+    }
+
+    static void notice(String text) {
+        notice = text;
+        noticeTime = System.currentTimeMillis();
     }
 
     @Override
     public void onDestroy() {
         h.removeCallbacks(tick);
+        try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(where); } catch (Throwable ignored) { }
         if (sessions != null) sessions.close();
         super.onDestroy();
     }
