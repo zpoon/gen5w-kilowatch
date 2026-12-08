@@ -76,7 +76,7 @@ public final class Preview {
         Monitor.notice = null;
         Monitor.latest = Decoder.decode(ac().set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0)
             .set("VCRM_QCKCHRGPWR_CUSTOM", 2310).set("VCRM_QCHCHRGRMNTIMEVALCUSTOM", 14).set("DISPLAY_SOC", 76)
-            .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370), now);
+            .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370).set("XEV_MIN_BATT_TEMP", 31), now);
         shot(v, out, "11-fast-charging");
         // parked on a cold morning, the car conditioning the battery (its indicator on)
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)

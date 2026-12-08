@@ -14,6 +14,8 @@ it back. Each of these five was reviewed on its own (`notes/vehicle-commands.md`
 
 ![Fast charging](docs/mockups/fast-charging.png)
 
+![Warming the battery](docs/mockups/conditioning.gif)
+
 | | |
 |---|---|
 | ![Charge plan](docs/mockups/plan.png) | ![Places editor](docs/mockups/places.png) |
