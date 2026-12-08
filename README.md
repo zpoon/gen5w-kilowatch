@@ -32,7 +32,8 @@ steps.
   worked out from the battery level before and after). Tap a session for its power and
   battery graph.
 - **Remote:** the switch for changing settings, your rates, a status page for your phone
-  on the same Wi-Fi as the car (PIN, QR code; status only), and Home Assistant over MQTT
+  on the same Wi-Fi as the car (PIN, QR code), which can also stop and resume a charge if
+  you allow it (it lowers the charge limit; Resume puts it back), and Home Assistant over MQTT
   (publish only, with discovery). Both off by default. Either needs the head unit's Wi-Fi
   client, and while that's connected wireless CarPlay can drop every 1–2 minutes.
 - **Signals:** every raw value the car reports, with **Save to USB**, for checking the

@@ -13,8 +13,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   first, logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
   ...) needs its own review first. With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
-- Remote viewing and Home Assistant are status only: the web server answers GET with a
-  PIN, never on the CarPlay hotspot (192.168.0.1); MQTT only publishes. Both off by default.
+- Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
+  Its one action is stop/resume a charge (owner's call, 2026-12-07): POST `/api/stop` and
+  `/api/resume`, logged in, with our `X-Kilowatch` header and same origin, only with its own
+  switch (`remoteStop`) and "allow changes" both on (off by default). It stops by lowering
+  the limit in use with the reviewed `setTargetSOC` (`core/Stop`), not `setChgStopSta`
+  (argument unknown). Home Assistant (MQTT) only publishes. Both off by default.
 - Never read the Plug & Charge contract ids (`CCM_*PCID*`, `Signals.forbidden`), VIN,
   serials or location (places are picked by hand). No manufacturer files or images in the repo.
 - Commits authored as Nick; Claude only as co-author; no links to Claude sessions.

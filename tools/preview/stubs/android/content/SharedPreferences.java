@@ -15,6 +15,7 @@ public class SharedPreferences {
         public Editor putBoolean(String k, boolean v) { m.put(k, v); return this; }
         public Editor putInt(String k, int v) { m.put(k, v); return this; }
         public Editor putFloat(String k, float v) { m.put(k, v); return this; }
+        public Editor remove(String k) { m.remove(k); return this; }
         public void apply() { }
         public boolean commit() { return true; }
     }

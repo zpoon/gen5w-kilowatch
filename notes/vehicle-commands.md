@@ -68,11 +68,28 @@ to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
   its unit are always sent back as read (not decoded yet). Every bit field checked 0/1,
   temperatures 0–63.
 
+## Stopping a charge from the remote page
+
+Asked for by the owner (2026-12-07). Uses `setTargetSOC` (above), nothing new: the limit of
+the charger in use is lowered to the 10 % step at or below the battery level (63.5 % → 60 %),
+so the car ends the session as it does at any limit; the old limits are kept and Resume
+puts them back. Below 50 % (the car's lowest limit) it can't stop, and says so. Only with
+"allow changes" and its own switch on, from a logged-in page, with our own header and same
+origin (a page on another site can't send it), logged with the sender's address.
+
+`setChgStopSta(int)` (packet `0xc6c`, one byte, then 0 after 120 ms like the other request
+pulses) looks made for this, but what its byte means isn't in the service (the car's EV
+app passes it), so it isn't called. Its read side `VCMS_CHGSTOP_STA` read 255 the whole
+time on our car.
+
+Only works while the head unit is awake: with the car off it is suspended and the page
+doesn't answer.
+
 ## Not called
 
 Everything else, among them `setV2LMode`, `setV2XDischrgLimSocVal`, `setV2XInstantRun`,
 `setBatteryConditioning*`, `setPnCModeSta`, `setQckChrgCustom`, `setMaxPowerModVal`,
-`setSchedUpdate`, `setEVReset`, `setDepartTime` (PHEV), `reqChargingTimeInfo`.
+`setSchedUpdate`, `setChgStopSta`, `setEVReset`, `setDepartTime` (PHEV), `reqChargingTimeInfo`.
 
 ## Off-car test
 

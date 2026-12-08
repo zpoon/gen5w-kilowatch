@@ -567,8 +567,30 @@ final class DashView extends View {
         }
         button("Edit places", 956, 600, 1180, 656, false, true, new Runnable() { public void run() { editPlace(0); editing = true; } });
         boolean ok = CarWriter.allowed(getContext());
-        text(ok ? "Tap a preset or place to see what it would change." : "Sending is off: switch it on in Remote & settings.",
-            1864, 636, 18, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
+        if (CarWriter.stopped(getContext())) {
+            text("Stopped from the remote page: your limits are lowered.", 1210, 612, 18, AMBER, regular, Paint.Align.LEFT);
+            button("Put limits back", 1640, 628, 1864, 680, true, ok, new Runnable() { public void run() { resumeNow(); } });
+        } else {
+            text(ok ? "Tap a preset or place to see what it would change." : "Sending is off: switch it on in Remote & settings.",
+                1864, 636, 18, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
+        }
+    }
+
+    private void resumeNow() {
+        final Context ctx = getContext();
+        sheet = Changes.between(ChargePlan.fromCar(Monitor.latest), com.nemesis.kilowatch.core.Stop.resume(
+            prefs().getInt("stoppedAc", 80), prefs().getInt("stoppedDc", 80)));
+        sending = true;
+        sheetResult = null;
+        new Thread(new Runnable() {
+            public void run() {
+                List<String> r = new ArrayList<String>();
+                r.add(CarWriter.resume(ctx, "the car's screen"));
+                sheetResult = r;
+                sending = false;
+                postInvalidate();
+            }
+        }, "kilowatch-resume").start();
     }
 
     /** a small right arrow (not a font glyph: not every head unit font has one) */
@@ -925,7 +947,7 @@ final class DashView extends View {
             Remote.apply(ctx);
         } });
         if (!on) {
-            y = wrap("A status page for your phone or computer on the same Wi-Fi as the car. Status only: nothing from outside can change the car.", 696, 140, 550, 19, TEXT);
+            y = wrap("A status page for your phone or computer on the same Wi-Fi as the car. It can stop a charge only if you allow that below.", 696, 140, 550, 19, TEXT);
             wrap("Nothing listens while this is off.", 696, y + 6, 550, 18, DIM);
         } else {
             String ip = Remote.address();
@@ -949,11 +971,19 @@ final class DashView extends View {
                 }
                 text("Scan, then enter the PIN", l + size / 2, t + size + 28, 15, GREY, regular, Paint.Align.CENTER);
                 long lv = Remote.lastViewed;
-                text("Last viewed: " + (lv == 0 ? "not yet" : Format.clock(lv)), 696, 420, 18, DIM, regular, Paint.Align.LEFT);
-                if (Remote.lastError != null) text("Error: " + Remote.lastError, 696, 450, 17, AMBER, regular, Paint.Align.LEFT);
+                text("Last viewed: " + (lv == 0 ? "not yet" : Format.clock(lv)), 696, 404, 18, DIM, regular, Paint.Align.LEFT);
+                if (Remote.lastError != null) text("Error: " + Remote.lastError, 696, 428, 17, AMBER, regular, Paint.Align.LEFT);
             }
-            wrap("Uses the head unit's Wi-Fi client: while it's connected, wireless CarPlay can drop every 1–2 minutes. Never answers on the CarPlay hotspot. Works only while the car is on.",
-                696, 520, 550, 16, GREY);
+            boolean stopOn = sp.getBoolean("remoteStop", false);
+            text("Let the page stop a charge", 696, 482, 20, TEXT, regular, Paint.Align.LEFT);
+            toggle(1192, 460, stopOn, new Runnable() { public void run() {
+                sp.edit().putBoolean("remoteStop", !sp.getBoolean("remoteStop", false)).apply();
+                CarWriter.log(ctx, "remote stop " + (sp.getBoolean("remoteStop", false) ? "allowed" : "off"));
+            } });
+            text(!stopOn ? "Off: the page only shows the status." : allow ? "It lowers the charge limit; Resume puts it back."
+                : "Needs Charge settings switched on too.", 696, 512, 16, stopOn && !allow ? AMBER : GREY, regular, Paint.Align.LEFT);
+            wrap("Uses the head unit's Wi-Fi client: while it's connected, wireless CarPlay can drop every 1–2 minutes. Never answers on the CarPlay hotspot. Works only while the head unit is awake.",
+                696, 566, 550, 16, GREY);
         }
 
         // Home Assistant

@@ -7,6 +7,7 @@ import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Decoder;
 import com.nemesis.kilowatch.core.Signals;
 import com.nemesis.kilowatch.core.Snapshot;
+import com.nemesis.kilowatch.core.Stop;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -84,6 +85,56 @@ final class CarWriter {
         }
         log(c, "read back: " + out);
         return out;
+    }
+
+    /** stopping and resuming from the remote page: its own switch, on top of "allow changes" */
+    static boolean remoteStopAllowed(Context c) {
+        return allowed(c) && c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("remoteStop", false);
+    }
+
+    /** true while a remote stop's limits are saved, so the page can offer Resume */
+    static boolean stopped(Context c) {
+        return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("stoppedAc", -1) > 0;
+    }
+
+    /** lowers the limit of the charger in use to stop the charge (Stop); one line for the page */
+    static synchronized String stop(Context c, String who) {
+        if (!remoteStopAllowed(c)) return "Stopping from the remote page is switched off on the car.";
+        HevSource car = new HevSource();
+        if (!car.connect()) return "The EV service isn't answering: nothing sent.";
+        Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        String why = Stop.why(s);
+        if (why != null) return "Can't stop: " + why + ".";
+        ChargePlan now = ChargePlan.fromCar(s);
+        Changes ch = Changes.between(now, Stop.plan(s));
+        if (ch.none()) return "Nothing to change.";
+        if (!stopped(c)) c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+            .putInt("stoppedAc", now.acLimit).putInt("stoppedDc", now.dcLimit).apply();
+        log(c, "remote stop by " + who + ": limit to " + (s.fast ? ch.result.dcLimit : ch.result.acLimit) + "%");
+        List<String> r = send(c, car, ch);
+        return "Limit lowered to " + (s.fast ? ch.result.dcLimit : ch.result.acLimit) + "%, so the car ends the charge. " + join(r);
+    }
+
+    /** puts the limits saved by stop() back */
+    static synchronized String resume(Context c, String who) {
+        if (!allowed(c)) return "Changing settings is switched off on the car.";
+        android.content.SharedPreferences p = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        int ac = p.getInt("stoppedAc", -1), dc = p.getInt("stoppedDc", -1);
+        if (ac <= 0 || dc <= 0) return "Nothing to resume.";
+        HevSource car = new HevSource();
+        if (!car.connect()) return "The EV service isn't answering: nothing sent.";
+        Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        Changes ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(ac, dc));
+        log(c, "remote resume by " + who + ": limits back to AC " + ac + "%, DC " + dc + "%");
+        List<String> r = ch.none() ? new ArrayList<String>() : send(c, car, ch);
+        p.edit().remove("stoppedAc").remove("stoppedDc").apply();
+        return "Limits back to AC " + ac + "%, DC " + dc + "%. " + join(r);
+    }
+
+    private static String join(List<String> l) {
+        StringBuilder b = new StringBuilder();
+        for (String x : l) b.append(b.length() > 0 ? " " : "").append(x).append(x.endsWith(".") ? "" : ".");
+        return b.toString();
     }
 
     private static boolean pct(int p) { return p >= 50 && p <= 100; }

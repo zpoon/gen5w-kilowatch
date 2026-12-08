@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 
 import com.nemesis.kilowatch.core.Sessions;
 import com.nemesis.kilowatch.core.StatusJson;
+import com.nemesis.kilowatch.core.Stop;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -22,12 +23,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Remote viewing: a small web page on the home network, status only. Off by default.
+ * Remote viewing: a small web page on the home network. Off by default.
  *
  * Listens on port 8080 while the head unit is on and its Wi-Fi client is connected.
- * Refuses anything that comes in on the CarPlay hotspot (192.168.0.1), asks for a
- * 6-digit PIN (5 wrong tries lock it for a minute), and only ever answers GET with the
- * status: there is no way to change the car from it.
+ * Refuses anything that comes in on the CarPlay hotspot (192.168.0.1) and asks for a
+ * 6-digit PIN (5 wrong tries lock it for a minute). It shows the status; the one thing it
+ * can do is stop and resume a charge (POST /api/stop, /api/resume), and only when the owner
+ * switched that on in the car (CarWriter.remoteStopAllowed, off by default).
  */
 final class Remote implements Runnable {
     static final int PORT = 8080;
@@ -115,17 +117,35 @@ final class Remote implements Runnable {
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
             String line = in.readLine();
             if (line == null) { s.close(); return; }
-            String cookie = "";
+            String cookie = "", host = "", origin = null;
+            boolean marked = false;
             String h;
             while ((h = in.readLine()) != null && !h.isEmpty()) {
-                if (h.toLowerCase().startsWith("cookie:")) cookie = h.substring(7).trim();
+                String low = h.toLowerCase();
+                if (low.startsWith("cookie:")) cookie = h.substring(7).trim();
+                else if (low.startsWith("host:")) host = h.substring(5).trim();
+                else if (low.startsWith("origin:")) origin = h.substring(7).trim();
+                else if (low.startsWith("x-kilowatch:")) marked = true;
             }
             String[] req = line.split(" ");
             String path = req.length > 1 ? req[1] : "/";
             OutputStream out = s.getOutputStream();
-            if (!"GET".equals(req[0])) { send(out, 405, "text/plain", "GET only", null); s.close(); return; }
             String token = token(cookie);
             boolean ok = token != null && tokens.contains(token);
+            if ("POST".equals(req[0]) && (path.equals("/api/stop") || path.equals("/api/resume"))) {
+                // only from our own page: logged in, our own header (a page elsewhere can't add it
+                // without a CORS check we never answer) and, when the browser sends one, our origin
+                if (!ok || !marked || (origin != null && !origin.equals("http://" + host))) {
+                    send(out, 403, "application/json", "{\"message\":\"Refused.\"}", null);
+                } else {
+                    String who = s.getInetAddress().getHostAddress();
+                    String msg = path.equals("/api/stop") ? CarWriter.stop(app, who) : CarWriter.resume(app, who);
+                    send(out, 200, "application/json", "{\"message\":\"" + msg.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}", "Cache-Control: no-store");
+                }
+                s.close();
+                return;
+            }
+            if (!"GET".equals(req[0])) { send(out, 405, "text/plain", "GET only", null); s.close(); return; }
             if (path.startsWith("/login")) {
                 String pin = query(path, "pin");
                 long now = System.currentTimeMillis();
@@ -144,7 +164,7 @@ final class Remote implements Runnable {
                 else send(out, 200, "text/html; charset=utf-8", Pages.pin(null), null);
             } else if (path.startsWith("/api/status")) {
                 lastViewed = System.currentTimeMillis();
-                send(out, 200, "application/json", status(), "Cache-Control: no-store");
+                send(out, 200, "application/json", pageStatus(), "Cache-Control: no-store");
             } else {
                 lastViewed = System.currentTimeMillis();
                 send(out, 200, "text/html; charset=utf-8", Pages.status(), "Cache-Control: no-store");
@@ -162,6 +182,16 @@ final class Remote implements Runnable {
             if (!h.isEmpty()) last = h.get(h.size() - 1);
         }
         return StatusJson.of(Monitor.latest, Monitor.sessions == null ? null : Monitor.sessions.current(), last);
+    }
+
+    /** the status plus what the page may offer: stop or resume (only with its switch on) */
+    String pageStatus() {
+        String j = status();
+        boolean control = CarWriter.remoteStopAllowed(app);
+        String why = Stop.why(Monitor.latest);
+        String extra = ",\"control\":" + control + ",\"stopped\":" + CarWriter.stopped(app)
+            + ",\"can_stop\":" + (control && why == null) + (control && why != null ? ",\"stop_note\":\"" + why + "\"" : "");
+        return j.substring(0, j.length() - 1) + extra + "}";
     }
 
     private static String token(String cookie) {
@@ -183,7 +213,7 @@ final class Remote implements Runnable {
 
     private static void send(OutputStream out, int code, String type, String body, String extra) throws IOException {
         byte[] b = body.getBytes("UTF-8");
-        String reason = code == 200 ? "OK" : code == 302 ? "Found" : code == 401 ? "Unauthorized" : "Method Not Allowed";
+        String reason = code == 200 ? "OK" : code == 302 ? "Found" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : "Method Not Allowed";
         String head = "HTTP/1.0 " + code + " " + reason + "\r\nContent-Type: " + type + "\r\nContent-Length: " + b.length
             + "\r\nX-Content-Type-Options: nosniff\r\n" + (extra == null ? "" : extra + "\r\n") + "Connection: close\r\n\r\n";
         out.write(head.getBytes("UTF-8"));

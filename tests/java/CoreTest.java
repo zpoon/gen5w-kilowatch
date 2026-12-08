@@ -103,6 +103,22 @@ public class CoreTest {
         check(b2 != null && b2.deps[0].same(car.deps[0]) && b2.deps[1].same(car.deps[1]) && "Home".equals(b2.name), "plan: departures saved and read back");
     }
 
+    static void stops() {
+        Snapshot s = Decoder.decode(realAc().set("DISPLAY_SOC", 127).set("TARGET_SOC_SLOW", 160), 0);   // 63.5 %, AC limit 80
+        ChargePlan p = Stop.plan(s);
+        check(p != null && p.acLimit == 60 && p.dcLimit == -1, "stop: AC limit to 60% at 63.5%, DC left alone");
+        Changes ch = Changes.between(ChargePlan.fromCar(s), p);
+        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 120 && ch.limitsRaw()[1] == 200, "stop: one setTargetSOC (120, 200)");
+        check(Stop.plan(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)) == null
+            && Stop.why(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)).contains("below 50%"), "stop: refused below 50% (the lowest limit)");
+        check(Stop.plan(Decoder.decode(driving(), 0)) == null && Stop.why(Decoder.decode(driving(), 0)).contains("isn't charging"), "stop: refused when not charging");
+        Snapshot dc = Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 150).set("TARGET_SOC_QUICK", 180), 0);
+        p = Stop.plan(dc);
+        check(p != null && p.dcLimit == 70 && p.acLimit == -1, "stop: on DC, the DC limit (75% -> 70%)");
+        ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(80, 100));
+        check(ch.none(), "resume: nothing to send when the limits are already back");
+    }
+
     static void status() {
         Snapshot s = Decoder.decode(realAc(), 0);
         String j = StatusJson.of(s, null, null);
@@ -204,6 +220,7 @@ public class CoreTest {
         check(t3.away(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 0)) == null, "no last snapshot -> no away session");
 
         plans();
+        stops();
         status();
         mqtt();
         samples();
