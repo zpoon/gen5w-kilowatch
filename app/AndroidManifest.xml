@@ -2,9 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.nemesis.kilowatch"
     android:versionCode="1"
-    android:versionName="0.1.1">
+    android:versionName="0.2.0">
   <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- remote viewing (a page on the home network) and Home Assistant (MQTT); both off by default -->
+  <uses-permission android:name="android.permission.INTERNET" />
   <!-- Save to USB: on these head units this permission gives the app the media_rw group -->
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
   <application

@@ -1,0 +1,123 @@
+package com.nemesis.kilowatch;
+
+import android.content.Context;
+
+import com.nemesis.kilowatch.core.ChargePlan;
+import com.nemesis.kilowatch.core.Changes;
+import com.nemesis.kilowatch.core.Decoder;
+import com.nemesis.kilowatch.core.Signals;
+import com.nemesis.kilowatch.core.Snapshot;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Sends a plan to the car through its own EV service, the way the car's settings screens
+ * do: setTargetSOC, setOBCCurrent, setEconomicChargeTime, setDepartTimeNClimateSet
+ * (Signals.SETTERS; each reviewed in notes/vehicle-commands.md). Off unless the owner
+ * switched it on. Every value is range-checked first, each call is logged to
+ * commands.log, and the result is read back from the car a few seconds later.
+ */
+final class CarWriter {
+    private CarWriter() {}
+
+    static boolean allowed(Context c) {
+        return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("allowChanges", false);
+    }
+
+    /** runs on a worker thread; returns one line per change for the screen */
+    static List<String> send(Context c, HevSource car, Changes ch) {
+        List<String> out = new ArrayList<String>();
+        if (!allowed(c)) { out.add("Changing settings is switched off (Remote & settings page)."); return out; }
+        if (!car.connect()) { out.add("The EV service isn't answering: nothing sent."); return out; }
+        ChargePlan to = ch.result;
+        try {
+            if ((ch.commands & Changes.LIMITS) != 0) {
+                int[] l = ch.limitsRaw();
+                if (!pct(to.acLimit) || !pct(to.dcLimit)) throw new IllegalArgumentException("limits must be 50–100%");
+                call(c, car, "setTargetSOC", new Class<?>[] { int.class, int.class }, l[0], l[1]);
+            }
+            if ((ch.commands & Changes.CURRENT) != 0) {
+                if (to.current < 0 || to.current > 2) throw new IllegalArgumentException("current must be 0–2");
+                // a car with one current setting (UNIFICATION_CHARGING_CURRENT 1) takes the first value
+                call(c, car, "setOBCCurrent", new Class<?>[] { int.class, int.class }, to.current, to.current);
+            }
+            if ((ch.commands & Changes.OFFPEAK) != 0) {
+                int[] e = to.econArray();
+                checkEcon(e);
+                call(c, car, "setEconomicChargeTime", new Class<?>[] { int[].class }, (Object) e);
+            }
+            if ((ch.commands & Changes.DEPARTURE) != 0) {
+                int[] d = to.departArray();
+                checkDepart(d);
+                call(c, car, "setDepartTimeNClimateSet", new Class<?>[] { int[].class }, (Object) d);
+            }
+        } catch (Throwable t) {
+            out.add("Stopped: " + HevSource.root(t));
+            log(c, "error " + HevSource.root(t));
+            return out;
+        }
+
+        // read back
+        try { Thread.sleep(4000); } catch (InterruptedException ignored) { }
+        Snapshot now = Decoder.decode(car, System.currentTimeMillis());
+        ChargePlan got = ChargePlan.fromCar(now);
+        if ((ch.commands & Changes.LIMITS) != 0) {
+            out.add(got.acLimit == to.acLimit && got.dcLimit == to.dcLimit ? "Charge limits set: AC " + got.acLimit + "%, DC " + got.dcLimit + "%"
+                : "Sent charge limits AC " + to.acLimit + "%, DC " + to.dcLimit + "%; the car now shows AC " + got.acLimit + "%, DC " + got.dcLimit + "%");
+        }
+        if ((ch.commands & Changes.CURRENT) != 0) {
+            out.add(got.current == to.current ? "Charging current set: " + ChargePlan.CURRENT[to.current]
+                : "Sent charging current " + ChargePlan.CURRENT[to.current] + "; the car shows " + (got.current < 0 ? "nothing yet" : ChargePlan.CURRENT[got.current]));
+        }
+        if ((ch.commands & Changes.OFFPEAK) != 0) {
+            out.add(Arrays.equals(got.weekday, to.weekday) && Arrays.equals(got.weekend, to.weekend) ? "Off-peak hours set"
+                : "Sent off-peak hours; the car shows weekdays " + Changes.window(got.weekday) + ", weekends " + Changes.window(got.weekend));
+        }
+        if ((ch.commands & Changes.DEPARTURE) != 0) {
+            boolean ok = got.deps[0].same(to.deps[0]) && got.deps[1].same(to.deps[1]);
+            out.add(ok ? "Departures set" : "Sent departures; the car shows " + Changes.dep(got.deps[0]) + " / " + Changes.dep(got.deps[1]));
+        }
+        log(c, "read back: " + out);
+        return out;
+    }
+
+    private static boolean pct(int p) { return p >= 50 && p <= 100; }
+
+    private static void checkEcon(int[] e) {
+        if (e == null || e.length != ChargePlan.ECON_LEN) throw new IllegalArgumentException("off-peak: the car's values are missing");
+        for (int i = 0; i < 8; i += 2) {
+            if (e[i] < 0 || e[i] > 23 || e[i + 1] < 0 || e[i + 1] > 5) throw new IllegalArgumentException("off-peak: time out of range");
+        }
+        if (e[8] < 0 || e[8] > 3) throw new IllegalArgumentException("off-peak: mode out of range");
+    }
+
+    private static void checkDepart(int[] d) {
+        if (d == null || d.length != ChargePlan.DEPART_LEN) throw new IllegalArgumentException("departures: the car's values are missing");
+        for (int k = 0; k < 2; k++) {
+            int b = 10 * k;
+            if (d[b] < 0 || d[b] > 23 || d[b + 1] < 0 || d[b + 1] > 5) throw new IllegalArgumentException("departure time out of range");
+            for (int i = 2; i <= 9; i++) if (d[b + i] != 0 && d[b + i] != 1) throw new IllegalArgumentException("departure day out of range");
+        }
+        int[] bits = { 20, 22, 23, 24, 26, 27 };
+        for (int i : bits) if (d[i] != 0 && d[i] != 1) throw new IllegalArgumentException("climate setting out of range");
+        if (d[21] < 0 || d[21] > 63 || d[25] < 0 || d[25] > 63) throw new IllegalArgumentException("climate temperature out of range");
+    }
+
+    private static void call(Context c, HevSource car, String name, Class<?>[] types, Object... args) throws Exception {
+        if (!Arrays.asList(Signals.SETTERS).contains(name)) throw new SecurityException(name + " is not a reviewed setter");
+        StringBuilder b = new StringBuilder(name).append('(');
+        for (int i = 0; i < args.length; i++) b.append(i > 0 ? ", " : "").append(args[i] instanceof int[] ? Arrays.toString((int[]) args[i]) : String.valueOf(args[i]));
+        log(c, b.append(')').toString());
+        car.set(name, types, args);
+    }
+
+    static void log(Context c, String line) {
+        String t = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+        new Monitor.FileStore(c.getFilesDir()).append("commands.log", t + " " + line);
+    }
+}

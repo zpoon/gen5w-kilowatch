@@ -1,0 +1,105 @@
+package com.nemesis.kilowatch;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.view.MotionEvent;
+
+import com.nemesis.kilowatch.core.CarSource;
+import com.nemesis.kilowatch.core.ChargePlan;
+import com.nemesis.kilowatch.core.Changes;
+import com.nemesis.kilowatch.core.Decoder;
+import com.nemesis.kilowatch.core.Sessions;
+import com.nemesis.kilowatch.core.Snapshot;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Draws every screen off-car (Java2D stand-ins for android.graphics) into PNGs, with a
+ * made-up car built from values seen on a real one. tools/preview/run.sh <out dir>.
+ */
+public final class Preview {
+    static final class Car implements CarSource {
+        final Map<String, Integer> f = new HashMap<String, Integer>();
+        final Map<String, int[]> g = new HashMap<String, int[]>();
+        Car set(String k, int v) { f.put(k, v); return this; }
+        public Integer flag(String n) { return f.get(n); }
+        public int[] group(String n) { return g.get(n); }
+    }
+
+    static Car ac() {
+        Car c = new Car().set("DISPLAY_SOC", 126).set("TARGET_SOC_SLOW", 160).set("TARGET_SOC_QUICK", 180).set("BMS_EVENERGYCAPA", 38700)
+            .set("CHG_STS", 1).set("STD_CHA", 1).set("OBC_ACPWRDIS", 66).set("CHARGING_INTEGRATED_REM_TIME", 135).set("ELECTRIC_DTE", 180)
+            .set("DTE_SLOW_CHARGER_SOC", 370).set("TRIP_UNIT", 2).set("EV_RDY", 0).set("VCMS_CHGINCURRMODSTA", 1)
+            .set("VCMS_V2L_EST_DISCHG_RMNTIME", 65535).set("VCU_DTE_V2L_VAL", 65535).set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40).set("VCMS_CHGSTOP_STA", 255);
+        c.g.put("getLastEconomicChargeTime", new int[] { 23, 0, 7, 0, 22, 0, 8, 3, 1, 0, 0, 0 });
+        c.g.put("getLastDepartTimeNClimateSet", new int[] { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 20, 1, 0, 0, 22, 1, 1 });
+        return c;
+    }
+
+    public static void main(String[] a) throws Exception {
+        File out = new File(a[0]);
+        out.mkdirs();
+        Context ctx = new Context();
+        for (File f : ctx.getFilesDir().listFiles()) f.delete();
+        Sessions ss = new Sessions(new Monitor.FileStore(ctx.getFilesDir()));
+        Monitor.sessions = ss;
+        long now = System.currentTimeMillis(), day = 86400000L, min = 60000;
+        // a few past sessions
+        String[][] past = { { "9", "ac", "Home" }, { "6", "dc", "" }, { "4", "ac", "Home" }, { "2", "ac", "Work" } };
+        for (String[] x : past) {
+            long t0 = now - Integer.parseInt(x[0]) * day;
+            ss.place = x[2];
+            boolean dc = x[1].equals("dc");
+            for (int i = 0; i <= (dc ? 30 : 180); i++) {
+                Car c = ac().set("DISPLAY_SOC", (dc ? 40 : 90) + i * (dc ? 4 : 1) / 2);
+                if (dc) c.set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0).set("VCRM_QCKCHRGPWR_CUSTOM", (int) (2300 - i * 40));
+                ss.update(Decoder.decode(c, t0 + i * min));
+            }
+            ss.update(Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0), t0 + 200 * min));
+        }
+        ss.place = "Home";
+
+        DashView v = new DashView(ctx);
+        Snapshot s = Decoder.decode(ac(), now);
+        Monitor.latest = s;
+        for (int i = 0; i < 20; i++) ss.update(Decoder.decode(ac().set("DISPLAY_SOC", 106 + i), now - (20 - i) * min));
+        Monitor.latest = Decoder.decode(ac(), now);
+
+        shot(v, out, "1-charging");
+        v.page = 1; shot(v, out, "2-plan");
+        tap(v, 1170, 160);   // first preset
+        shot(v, out, "3-send-sheet");
+        tap(v, 1140, 610);   // cancel
+        v.page = 1; tap(v, 1060, 628); shot(v, out, "4-places");
+        tap(v, 1820, 262);   // change off-peak on
+        tap(v, 1820, 446);   // change departures on
+        shot(v, out, "5-places-editing");
+        v.editing = false;
+        v.page = 2; shot(v, out, "6-history");
+        tap(v, 1200, 150); shot(v, out, "7-session");
+        v.session = null;
+        v.page = 3;
+        ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
+            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").apply();
+        shot(v, out, "8-remote");
+        v.page = 4; shot(v, out, "9-signals");
+        Monitor.awaySession = ss.history().get(0);
+        v.page = 0; shot(v, out, "10-away");
+        System.out.println("wrote " + out);
+    }
+
+    static void tap(DashView v, float x, float y) {
+        shot(v, null, null);   // hit targets come from the last frame
+        v.onTouchEvent(new MotionEvent(x, y));
+    }
+
+    static void shot(DashView v, File dir, String name) {
+        BufferedImage img = new BufferedImage(1920, 720, BufferedImage.TYPE_INT_ARGB);
+        v.onDraw(new Canvas(img));
+        if (dir == null) return;
+        try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
+    }
+}

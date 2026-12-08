@@ -1,0 +1,39 @@
+package android.graphics;
+
+import java.awt.*;
+import java.awt.image.BufferedImage;
+
+public class Paint {
+    public static final int ANTI_ALIAS_FLAG = 1;
+    public enum Style { FILL, STROKE }
+    public enum Align { LEFT, CENTER, RIGHT }
+    public enum Cap { BUTT, ROUND, SQUARE }
+    Style style = Style.FILL;
+    Align align = Align.LEFT;
+    int color = 0xFF000000;
+    float size = 12, stroke = 0;
+    Typeface tf = Typeface.DEFAULT;
+    Shader shader;
+    Cap cap = Cap.BUTT;
+    private static final Graphics2D M = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+
+    public Paint() { }
+    public Paint(int flags) { }
+    public void setStyle(Style s) { style = s; }
+    public void setColor(int c) { color = c; }
+    public void setTextSize(float s) { size = s; }
+    public void setTypeface(Typeface t) { tf = t; }
+    public void setTextAlign(Align a) { align = a; }
+    public void setStrokeWidth(float w) { stroke = w; }
+    public void setStrokeCap(Cap c) { cap = c; }
+    public Shader setShader(Shader s) { shader = s; return s; }
+    public void setShadowLayer(float r, float dx, float dy, int c) { }
+    public void clearShadowLayer() { }
+    Font font() { return new Font(tf.family, tf.weight, 1).deriveFont(size); }
+    public float measureText(String s) { M.setFont(font()); return (float) M.getFontMetrics().getStringBounds(s, M).getWidth(); }
+
+    void apply(Graphics2D g) {
+        g.setPaint(shader != null ? shader.paint() : new java.awt.Color(color, true));
+        g.setStroke(new BasicStroke(Math.max(stroke, 1f), cap == Cap.ROUND ? BasicStroke.CAP_ROUND : BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+    }
+}

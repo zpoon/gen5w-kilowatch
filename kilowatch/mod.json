@@ -1,14 +1,14 @@
 {
   "id": "kilowatch",
   "name": "Kilowatch",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "hmgapi": ">=1.1.0",
   "authors": [
     "zpoon"
   ],
   "license": "AGPL-3.0",
   "repo": "https://github.com/zpoon/gen5w-Kilowatch",
-  "description": "EV charging dashboard: charging power, time left, limits, range and V2L on the car's screen, every charging session with its cost, and what charged while the car was off. Read-only in this version: it never sends anything to the car.",
+  "description": "EV charging dashboard: charging power, time left, limits and range on the car's screen, charge presets and places you send to the car (off until you allow it), every session with its cost and a power graph, a status page for your phone on home Wi-Fi and Home Assistant over MQTT.",
   "live": true,
   "apps": [
     {
