@@ -22,7 +22,7 @@ it back. Each of these five was reviewed on its own (`notes/vehicle-commands.md`
 |---|---|
 | ![Remote page](docs/mockups/remote-page.png) | ![Kilowatch Cloud](docs/mockups/cloud.png) |
 
-Screens of 0.3.0, drawn off-car by `tools/preview` with made-up car data.
+Screens drawn off-car by `tools/preview` with made-up car data.
 
 ## What it shows
 

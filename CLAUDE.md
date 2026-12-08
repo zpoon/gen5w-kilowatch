@@ -33,6 +33,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
+- Version stays 0.1.0 until the first release (owner's call, 2026-12-08): test builds don't
+  bump it (`VERSION`, the manifest, `kilowatch/mod.json`); tell them apart by file name
+  (`-testN`): build them with `KWT_VERSION_SUFFIX=-testN KWT_VERSION_CODE=N`, so the
+  release outranks every test build.
 - Commits authored as Nick; Claude only as co-author; no links to Claude sessions.
 
 ## Layout
@@ -72,7 +76,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   2026-12-07: plug `STD_CHA`, charging `CHG_STS`, AC power `OBC_ACPWRDIS` 0.1 kW; `VCMS_V2LMODE`,
   `CHARGE_STATE` and the inlet types don't change). DC and V2L run on guesses (the owner has
   no DC charger nearby and doesn't use V2L); parked with climate still needed.
-- Setters on the car (0.2.0): whether 1 % limits stick, the read-back of the current, the
+- Setters on the car: whether 1 % limits stick, the read-back of the current, the
   10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
   temperature values mean (kept as read until then).
 - On the car: does the head unit's Android 4.4 reach the hosted service over HTTPS (TLS 1.2

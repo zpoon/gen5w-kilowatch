@@ -191,7 +191,7 @@ public class CoreTest {
     }
 
     public static void main(String[] a) {
-        // the bug in 0.1.0: V2L the whole time, driving and charging
+        // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
         check(s.state == Snapshot.State.UNPLUGGED, "real log, driving: UNPLUGGED, not V2L");
         check(s.soc == 97f && s.targetAc == 100, "real log: 194 -> 97 %, limit 200 -> 100 %");
