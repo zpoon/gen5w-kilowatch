@@ -6,9 +6,9 @@ An EV charging dashboard for Hyundai/Kia/Genesis **Gen5W** head units (Android 4
 installed as a NEMESIS package or as an HMG-API mod. Built for the Ioniq 5 first.
 
 **Changing settings is off by default.** Switched on (Remote page), Kilowatch can send charge
-limits, AC current, off-peak hours and departure times to the car through the car's own
-settings service: it shows every change first, logs it and reads it back. Each of these
-four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent to the car.
+limits, AC current, off-peak hours, departure times and battery conditioning on/off to the
+car through the car's own settings service: it shows every change first, logs it and reads
+it back. Each of these five was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent to the car.
 
 ![Charging](docs/mockups/charging.png)
 
@@ -32,7 +32,7 @@ Screens of 0.3.0, drawn off-car by `tools/preview` with made-up car data.
 - **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
   AC current, off-peak hours and two departures with climate and defrost. Tap one to see
-  what it would change, then send it. You pick the place: Kilowatch never reads the car's
+  what it would change, then send it. Battery conditioning switches on or off from its row. You pick the place: Kilowatch never reads the car's
   location.
 - **History:** every charging session with energy and cost (your home and DC rates), and
   what charged while the car was off (the head unit is suspended then, so that one is

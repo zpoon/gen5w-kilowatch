@@ -1,6 +1,6 @@
 # Vehicle commands: one review per setter
 
-Kilowatch calls four of the car's own EV-service setters, nothing else (`Signals.SETTERS`;
+Kilowatch calls five of the car's own EV-service setters, nothing else (`Signals.SETTERS`;
 `HevSource.set` refuses any other name). They are what the car's charge-settings screens
 use. All of them are off until the owner switches on **Let Kilowatch change charge
 settings** (Remote page); every call is shown first ("Send to car?"), logged to
@@ -9,9 +9,11 @@ settings** (Remote page); every call is shown first ("Send to car?"), logged to
 Read from the stock framework of the reference car (Ioniq 5 US 260903):
 `automotive.odex` (`com.hkmc.hev.HEVManager`, `IHEVService`) and `automotive-service.odex`
 (`com.hkmc.micom.HEVService`), deodexed with `baksmali x -a 18` against the car's own
-framework. Not from the car's EV settings app (`HKMC_TAppEV3`), whose files aren't here:
-argument conventions below come from the service's own code and log strings. None of the
-service methods check the caller's permission.
+framework. Since 2026-12-08 also from the car's EV settings app (`HKMC_TAppEV3.odex`,
+same firmware, deodexed the same way): its `a/a/c.i(int, int)` is the one place it calls the
+setters, one case per setting id (`data/a/g`: `INT.BATTERY_CONDITIONING[43]`, ...), so the
+values the car's own screens send can be read there. None of the service methods check the
+caller's permission.
 
 How the service sends: `sendPacket(-0x78, 0xc, <id>, bytes)` to `micomd`, which passes it
 to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
@@ -23,6 +25,9 @@ to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
   ac, dc, gps, each value written as one byte, unchanged.
 - Units: the same as what the car reports in `TARGET_SOC_SLOW`/`TARGET_SOC_QUICK`, which
   the service also copies byte for byte: 0.5 % steps (200 = 100 %, seen on the car).
+- The car's EV app sets one limit at a time with `setTargetSOCext(ac, 0xff, 0xff, 0xff)` /
+  `(0xff, dc, 0xff, 0xff)` (value `round(pct / 0.5)`), and winter mode on its own with
+  `(0xff, 0xff, 0xff, mode)`. Same packet; sending both as read is equivalent.
 - Kilowatch: sends both limits every time (the untouched one as read), only 50–100 %
   (`CarWriter` refuses anything else), as `pct * 2`.
 - Open: the car's own screen steps by 10 %. Whether the car keeps a 1 % step (e.g. 83 %)
@@ -68,6 +73,63 @@ to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
   its unit are always sent back as read (not decoded yet). Every bit field checked 0/1,
   temperatures 0–63.
 
+## setBatteryConditioning(int mode)
+
+Added 2026-12-08 (owner's request: "settings the stock screen doesn't make easy").
+
+- Service: packet `0xc62`, one byte (`mode`), then after 120 ms `0xc62` with 0 (`HEVService$5`,
+  "setBatteryConditioning() to Default"): the same request pulse as `setOBCCurrent`.
+- The car's EV app: Battery Conditioning switch (`ui/ev_settings/x`) is checked when
+  `INT.BATTERY_CONDITIONING` is 2; a change sends `setBatteryConditioning(2)` for on, `(1)` for
+  off (`data/a/h.K`: 1 → 1, 2 → 2). The app only offers the switch when the value read is 1 or
+  2. The read side is `EV_BATTERYCONDITIONING` (`HEVFlag` 0x5e; Kilowatch already logs it: 2
+  on our car while driving with it on). Its failure pop-up is `BMS_BATTCONDFAILPOPUP` (0x73).
+- Kilowatch: Plan page row "Battery conditioning"; a tap opens "Send to car?" (On ↔ Off) and
+  sends 2 or 1, nothing else. Refused while the car reports anything but 1 or 2 (the car's app
+  hides its switch then too). Read back from `EV_BATTERYCONDITIONING`. Same switch as every
+  setter ("allow changes"), logged to `commands.log`.
+- Not on the remote page or the cloud yet: the head unit sleeps when the car is off, so a
+  remote "warm the battery" would only reach a car that is on or charging. Ask first.
+- Coordination: the owner's HMG-API battery-conditioning mod turns the setting back on after
+  Bluelink turns it off. With both, a Kilowatch "Off" can be undone by that mod.
+
+## Conditioning for a route (navigation): not called
+
+`setBattCondEvStation(flag, type)` (`0xc68`, two 4-bit values, then 7/7 "Invalid" after
+120 ms), `setBattCondEvStationFlag` (`0xc63`), `setBattCondEvStationType` (`0xc64`),
+`setBattCondRouteDis` (`0xc66`: distance, 16 bits big-endian) and
+`setBattCondRemainTime` (`0xc65`: minutes, 16 bits big-endian); the last two are not reset. Only the navigation app calls
+them (`HKMC_Navi_ExSL`, `NativeCall`, from its native route code): with a route to a fast
+charger the car warms the battery on its own. Pretending to the car that we navigate to a
+charger (e.g. while Android Auto or CarPlay guides) would be useful, but the navigation app
+sends its own values whenever it routes, the meaning of flag and type isn't in the Java code,
+and a wrong distance or time could keep the battery heating. Not built; needs its own review
+with the native code and a car test.
+
+## setChgStopSta(int): known now, not used yet
+
+- Service: packet `0xc6c`, one byte, then 3 after 120 ms (`HEVService$15`: "to Invalid"; the
+  earlier note here said 0, wrong).
+- The car's EV app has a "Stop charging" button on its charging screens (`ui/f`, view
+  `0x7f0b0416`): it opens a confirm pop-up and sends setting `0x20` → `INT.VCMS_CHGSTOP[81]`
+  with value 1, i.e. `setChgStopSta(1)`. The button shows only while charging and while
+  `VCMS_CHGSTOP_STA` reads 1 (the car offers a stop).
+- On our car `VCMS_CHGSTOP_STA` read 255 the whole time (not yet seen while charging). So
+  Kilowatch keeps stopping by lowering the limit; once a charging log shows the value at 1,
+  `setChgStopSta(1)` can replace it (its own switch, the same checks), and Resume would then
+  need a new start (unplug/replug or the car's own way), which isn't known yet.
+
+## DC charging power: not called
+
+`setQckChrgCustom(int)` (`0xc6a`, one byte, then 0 after 120 ms) and `setMaxPowerModVal(int)`
+(`0xc69`, one byte, then 0xff after 120 ms) are in the service, but nothing in the firmware
+files we have calls them: not the EV app, not the navigation app, on any Gen5W firmware here
+(Ioniq 5 and EV6, 260206/260507/260903). Their read side `VCRM_QCKCHRGPWR_CUSTOM` reads 5 on
+our car while driving. With no screen that sends them, the values' meaning (a level? kW?
+a step?) can only be guessed, and a wrong one is sent straight to the charge controller.
+Not built. If an owner of a car whose screen has a DC power setting sends a log of it
+changing, it can be reviewed then.
+
 ## Stopping a charge from the remote page
 
 Asked for by the owner (2026-12-07). Uses `setTargetSOC` (above), nothing new: the limit of
@@ -77,10 +139,8 @@ puts them back. Below 50 % (the car's lowest limit) it can't stop, and says so. 
 "allow changes" and its own switch on, from a logged-in page, with our own header and same
 origin (a page on another site can't send it), logged with the sender's address.
 
-`setChgStopSta(int)` (packet `0xc6c`, one byte, then 0 after 120 ms like the other request
-pulses) looks made for this, but what its byte means isn't in the service (the car's EV
-app passes it), so it isn't called. Its read side `VCMS_CHGSTOP_STA` read 255 the whole
-time on our car.
+`setChgStopSta(1)` is the car's own stop (above); not used until a log shows the car
+offering it.
 
 Only works while the head unit is awake: with the car off it is suspended and the page
 doesn't answer.
@@ -88,12 +148,16 @@ doesn't answer.
 ## Not called
 
 Everything else, among them `setV2LMode`, `setV2XDischrgLimSocVal`, `setV2XInstantRun`,
-`setBatteryConditioning*`, `setPnCModeSta`, `setQckChrgCustom`, `setMaxPowerModVal`,
-`setSchedUpdate`, `setChgStopSta`, `setEVReset`, `setDepartTime` (PHEV), `reqChargingTimeInfo`.
+`setBattCond*` (route conditioning, above), `setPnCModeSta`, `setQckChrgCustom`,
+`setMaxPowerModVal`, `setSchedUpdate`, `setChgStopSta`, `setVCMSCurrent`, `setEVReset`,
+`setDepartTime` (PHEV), `reqChargingTimeInfo`, and the USM settings the EV app sets
+(`SetChargingConnectorLockingMode`, `SetSmartRegeneration`, ...).
 
 ## Off-car test
 
 A fake EV service (same interface, setters change what the getters report) checked:
 nothing is sent while the switch is off; with it on, the four calls carry the expected
 values (`soc 166 200`, `obc 1 1`, the 9 and 28 values with untouched fields as read);
-`setEVReset` is refused. Not yet tested on a car.
+`setEVReset` is refused. Conditioning: `tests/run.sh` checks On → Off is the only change and
+that nothing is sent while the car reports 0; the preview shows the sheet. Not yet tested on
+a car.

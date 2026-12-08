@@ -6,8 +6,8 @@ package com.nemesis.kilowatch.core;
  * level, so the car ends the session itself, as it does at any limit. Resuming puts the
  * limits back as they were.
  *
- * Why not the car's own setChgStopSta: its argument's meaning isn't known yet (the car's
- * EV app, which calls it, isn't in our files), so it isn't used (notes/vehicle-commands.md).
+ * Why not the car's own setChgStopSta(1) (its EV app's Stop button): the car offers it only
+ * while VCMS_CHGSTOP_STA reads 1, which hasn't been seen on our car yet (notes/vehicle-commands.md).
  * The car's lowest limit is 50 %, so below that a charge can't be stopped this way.
  */
 public final class Stop {

@@ -8,10 +8,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 ## Rules
 
 - Only the reviewed setters in `Signals.SETTERS` (`setTargetSOC`, `setOBCCurrent`,
-  `setEconomicChargeTime`, `setDepartTimeNClimateSet`; reviews in `notes/vehicle-commands.md`),
+  `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`; reviews in `notes/vehicle-commands.md`),
   only through `CarWriter`, only when the owner switched changes on (default off), each shown
   first, logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
-  ...) needs its own review first. With HMG-API, commands go through `hmgapid vehicle-do`
+  `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
+  say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
 - Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
   Its one action is stop/resume a charge (owner's call, 2026-12-07): POST `/api/stop` and

@@ -533,14 +533,22 @@ final class DashView extends View {
         text("Charge plan", 160, 84, 36, TEXT, light, Paint.Align.LEFT);
         text("In the car now", 160, 120, 18, DIM, regular, Paint.Align.LEFT);
         float y = 176;
-        row("AC charge limit", pct(car.acLimit), 160, 868, y, TEXT, null); y += 56;
-        row("DC charge limit", pct(car.dcLimit), 160, 868, y, TEXT, null); y += 56;
-        row("AC charging current", cur(car.current), 160, 868, y, TEXT, null); y += 56;
-        row("Off-peak · weekdays", Changes.window(car.weekday), 160, 868, y, TEXT, null); y += 56;
-        row("Off-peak · weekends", Changes.window(car.weekend), 160, 868, y, TEXT, null); y += 56;
-        row("Off-peak setting", car.offPeakMode < 0 ? Format.DASH : "as set in the car (" + car.offPeakMode + ")", 160, 868, y, TEXT, null); y += 56;
-        row("Departure 1", car.hasDepartures() ? Changes.dep(car.deps[0]) : Format.DASH, 160, 868, y, TEXT, null); y += 56;
-        row("Departure 2", car.hasDepartures() ? Changes.dep(car.deps[1]) : Format.DASH, 160, 868, y, TEXT, null);
+        row("AC charge limit", pct(car.acLimit), 160, 868, y, TEXT, null); y += 52;
+        row("DC charge limit", pct(car.dcLimit), 160, 868, y, TEXT, null); y += 52;
+        row("AC charging current", cur(car.current), 160, 868, y, TEXT, null); y += 52;
+        row("Off-peak · weekdays", Changes.window(car.weekday), 160, 868, y, TEXT, null); y += 52;
+        row("Off-peak · weekends", Changes.window(car.weekend), 160, 868, y, TEXT, null); y += 52;
+        row("Off-peak setting", car.offPeakMode < 0 ? Format.DASH : "as set in the car (" + car.offPeakMode + ")", 160, 868, y, TEXT, null); y += 52;
+        row("Departure 1", car.hasDepartures() ? Changes.dep(car.deps[0]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
+        row("Departure 2", car.hasDepartures() ? Changes.dep(car.deps[1]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
+        // the one setting here that can be changed straight from the row (a tap opens "Send to car?")
+        row("Battery conditioning", car.conditioning < 0 ? Format.DASH : car.conditioning == 1 ? "On" : "Off", 160, 868, y,
+            car.conditioning < 0 ? TEXT : CYAN, car.conditioning < 0 ? null : new Runnable() { public void run() {
+                ChargePlan w = new ChargePlan();
+                w.name = car.conditioning == 1 ? "Battery conditioning off" : "Battery conditioning on";
+                w.conditioning = car.conditioning == 1 ? 0 : 1;
+                open(car, w);
+            } });
         text("A dash: the car hasn't reported it since the head unit started.", 160, 670, 16, GREY, regular, Paint.Align.LEFT);
 
         card(924, 24, 1896, 696);

@@ -88,6 +88,16 @@ public class CoreTest {
         same.acLimit = 100; same.current = 0;
         check(Changes.between(car, same).none(), "changes: a plan the car already has sends nothing");
 
+        check(car.conditioning == 1, "plan: battery conditioning on (raw 2)");
+        want = new ChargePlan();
+        want.conditioning = 0;
+        ch = Changes.between(car, want);
+        check(ch.commands == Changes.CONDITIONING && "On".equals(ch.list.get(0).from) && "Off".equals(ch.list.get(0).to),
+            "changes: conditioning only, On -> Off");
+        Fake nc = driving(); nc.set("EV_BATTERYCONDITIONING", 0);
+        ch = Changes.between(ChargePlan.fromCar(Decoder.decode(nc, 0)), want);
+        check(ch.none() && ch.skipped.size() == 1, "changes: conditioning not sent while the car reports no value (0)");
+
         Snapshot bare = Decoder.decode(driving(), 0);
         ChargePlan noGroups = ChargePlan.fromCar(bare);
         want = new ChargePlan();

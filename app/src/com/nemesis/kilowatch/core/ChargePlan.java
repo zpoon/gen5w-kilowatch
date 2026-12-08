@@ -57,6 +57,7 @@ public final class ChargePlan {
     public int current = -1;                   // index in CURRENT
     public int[] weekday, weekend;             // { start, end } minutes of the day; null = leave
     public int offPeakMode = -1;               // CR_EV_ChgCtrMode as the car gives it (not decoded yet)
+    public int conditioning = -1;              // battery conditioning: 1 on, 0 off, -1 leave / not reported
     public final Departure[] deps = { new Departure(), new Departure() };
     int[] econRaw, departRaw;                  // as read, carried into what is sent
     public double lat = Double.NaN, lon = Double.NaN;   // a place's spot (geofence), on the car only
@@ -70,6 +71,8 @@ public final class ChargePlan {
         p.dcLimit = s.targetDc;
         int cur = s.raw.containsKey("VCMS_CHGINCURRMODSTA") ? s.raw.get("VCMS_CHGINCURRMODSTA") : -1;
         p.current = cur >= 1 && cur <= 3 ? cur - 1 : -1;   // the service sends mode+1 (getInCurrModeValue). TO CHECK
+        int bc = s.raw.containsKey("EV_BATTERYCONDITIONING") ? s.raw.get("EV_BATTERYCONDITIONING") : -1;
+        p.conditioning = bc == 2 ? 1 : bc == 1 ? 0 : -1;   // the car's EV app: 2 on, 1 off
         int[] e = s.groups.get("getLastEconomicChargeTime");
         if (e != null && e.length >= ECON_LEN) {
             p.econRaw = Arrays.copyOf(e, ECON_LEN);
@@ -109,6 +112,7 @@ public final class ChargePlan {
         if (want.acLimit > 0) p.acLimit = want.acLimit;
         if (want.dcLimit > 0) p.dcLimit = want.dcLimit;
         if (want.current >= 0) p.current = want.current;
+        if (want.conditioning >= 0) p.conditioning = want.conditioning;
         if (want.weekday != null) p.weekday = want.weekday.clone();
         if (want.weekend != null) p.weekend = want.weekend.clone();
         for (int k = 0; k < 2; k++) {
@@ -126,7 +130,7 @@ public final class ChargePlan {
         p.name = name; p.acLimit = acLimit; p.dcLimit = dcLimit; p.current = current;
         p.weekday = weekday == null ? null : weekday.clone();
         p.weekend = weekend == null ? null : weekend.clone();
-        p.offPeakMode = offPeakMode;
+        p.offPeakMode = offPeakMode; p.conditioning = conditioning;
         for (int k = 0; k < 2; k++) p.deps[k] = deps[k].copy();
         p.lat = lat; p.lon = lon; p.radius = radius;
         p.econRaw = econRaw == null ? null : econRaw.clone();

@@ -32,7 +32,7 @@ public final class Preview {
     static Car ac() {
         Car c = new Car().set("DISPLAY_SOC", 126).set("TARGET_SOC_SLOW", 160).set("TARGET_SOC_QUICK", 180).set("BMS_EVENERGYCAPA", 38700)
             .set("CHG_STS", 1).set("STD_CHA", 1).set("OBC_ACPWRDIS", 66).set("CHARGING_INTEGRATED_REM_TIME", 135).set("ELECTRIC_DTE", 180)
-            .set("DTE_SLOW_CHARGER_SOC", 370).set("TRIP_UNIT", 2).set("EV_RDY", 0).set("VCMS_CHGINCURRMODSTA", 1)
+            .set("DTE_SLOW_CHARGER_SOC", 370).set("TRIP_UNIT", 2).set("EV_RDY", 0).set("VCMS_CHGINCURRMODSTA", 1).set("EV_BATTERYCONDITIONING", 1)
             .set("VCMS_V2L_EST_DISCHG_RMNTIME", 65535).set("VCU_DTE_V2L_VAL", 65535).set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40).set("VCMS_CHGSTOP_STA", 255);
         c.g.put("getLastEconomicChargeTime", new int[] { 23, 0, 7, 0, 22, 0, 8, 3, 1, 0, 0, 0 });
         c.g.put("getLastDepartTimeNClimateSet", new int[] { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 20, 1, 0, 0, 22, 1, 1 });
@@ -83,6 +83,9 @@ public final class Preview {
         v.page = 1; shot(v, out, "2-plan");
         tap(v, 1170, 160);   // first preset
         shot(v, out, "3-send-sheet");
+        tap(v, 1140, 610);   // Cancel
+        tap(v, 500, 585);    // the battery conditioning row
+        shot(v, out, "3b-conditioning-sheet");
         tap(v, 1140, 610);   // cancel
         v.page = 1; tap(v, 1060, 628); shot(v, out, "4-places");
         tap(v, 1820, 262);   // change off-peak on
