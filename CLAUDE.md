@@ -29,7 +29,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   with "allow changes" on. Waking the head unit by SMS is allowed in principle by the owner;
   not built (needs the car's number and a test that an SMS wakes it).
 - Never read the Plug & Charge contract ids (`CCM_*PCID*`, `Signals.forbidden`), VIN or
-  serials. No manufacturer files or images in the repo.
+  serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
+  the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
+  covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
 - Commits authored as Nick; Claude only as co-author; no links to Claude sessions.
 
 ## Layout

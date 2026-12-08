@@ -87,4 +87,4 @@ tools/preview/run.sh build/preview          # every screen drawn off-car, as PNG
 tools/make_icons.sh                         # every icon, from docs/assets/*.svg
 ```
 
-Copyright (C) 2026 Nicholas Torkos. AGPL-3.0 (see `LICENSE`), the same licence as HMG-API. The car drawing is our own; no manufacturer files are in this repo.
+Copyright (C) 2026 Nicholas Torkos. AGPL-3.0 (see `LICENSE`), the same licence as HMG-API. The Ioniq 5 render on the charging screen (`app/assets/car_top.png`) is used under a license held by the maintainer and isn't covered by the AGPL; see `app/assets/NOTICE.md`. No other manufacturer files are in this repo.

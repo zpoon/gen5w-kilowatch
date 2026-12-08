@@ -37,7 +37,7 @@ V=$(sh "$ROOT/tools/version.sh" name); C=$(sh "$ROOT/tools/version.sh" code)
 echo "== package (version $V, code $C) =="
 sed -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"$V\"/" \
     -e "s/android:versionCode=\"[^\"]*\"/android:versionCode=\"$C\"/" "$APP/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
-"$BT/aapt" package -f -M "$OUT/AndroidManifest.xml" -S "$APP/res" -I "$AJ" -F "$OUT/base.apk"
+"$BT/aapt" package -f -M "$OUT/AndroidManifest.xml" -S "$APP/res" -A "$APP/assets" -I "$AJ" -F "$OUT/base.apk"
 cp "$OUT/dex/classes.dex" "$OUT/classes.dex"
 ( cd "$OUT" && "$BT/aapt" add base.apk classes.dex >/dev/null )
 "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
