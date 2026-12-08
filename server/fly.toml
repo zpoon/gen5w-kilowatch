@@ -1,4 +1,5 @@
 # The hosted Kilowatch Cloud on Fly.io (one small machine, sqlite on a volume).
+# Shelved (owner's call, 2026-12-08): not deployed or offered yet; self-hosting comes first.
 #   fly launch --no-deploy --copy-config --name kilowatch-cloud
 #   fly volumes create kw_data --size 1
 #   fly secrets set LS_WEBHOOK_SECRET=... LS_CHECKOUT_URL=https://<store>.lemonsqueezy.com/buy/<id>

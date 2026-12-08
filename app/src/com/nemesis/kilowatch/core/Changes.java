@@ -9,7 +9,7 @@ import java.util.List;
  * and which of the car's setters that takes. Only a setter with a real difference is called.
  */
 public final class Changes {
-    public static final int LIMITS = 1, CURRENT = 2, OFFPEAK = 4, DEPARTURE = 8;
+    public static final int LIMITS = 1, CURRENT = 2, OFFPEAK = 4, DEPARTURE = 8, CONDITIONING = 16;
 
     public static final class Change {
         public final String what, from, to;
@@ -35,6 +35,10 @@ public final class Changes {
         if (to.current != car.current) {
             if (car.current < 0) c.skipped.add("charging current (the car hasn't reported it yet)");
             else c.add(CURRENT, "AC charging current", ChargePlan.CURRENT[car.current], ChargePlan.CURRENT[to.current]);
+        }
+        if (to.conditioning != car.conditioning && to.conditioning >= 0) {
+            if (car.conditioning < 0) c.skipped.add("battery conditioning (the car hasn't reported it yet)");
+            else c.add(CONDITIONING, "Battery conditioning", onOff(car.conditioning), onOff(to.conditioning));
         }
         boolean win = !Arrays.equals(to.weekday, car.weekday) || !Arrays.equals(to.weekend, car.weekend);
         if (win && !car.hasOffPeak()) c.skipped.add("off-peak hours (the car hasn't reported them yet)");
@@ -62,6 +66,8 @@ public final class Changes {
     }
 
     public boolean none() { return commands == 0; }
+
+    static String onOff(int v) { return v == 1 ? "On" : v == 0 ? "Off" : "—"; }
 
     static String pct(int p) { return p > 0 ? p + "%" : "—"; }
 

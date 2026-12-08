@@ -32,7 +32,7 @@ public final class Preview {
     static Car ac() {
         Car c = new Car().set("DISPLAY_SOC", 126).set("TARGET_SOC_SLOW", 160).set("TARGET_SOC_QUICK", 180).set("BMS_EVENERGYCAPA", 38700)
             .set("CHG_STS", 1).set("STD_CHA", 1).set("OBC_ACPWRDIS", 66).set("CHARGING_INTEGRATED_REM_TIME", 135).set("ELECTRIC_DTE", 180)
-            .set("DTE_SLOW_CHARGER_SOC", 370).set("TRIP_UNIT", 2).set("EV_RDY", 0).set("VCMS_CHGINCURRMODSTA", 1)
+            .set("DTE_SLOW_CHARGER_SOC", 370).set("TRIP_UNIT", 2).set("EV_RDY", 0).set("VCMS_CHGINCURRMODSTA", 1).set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 9)
             .set("VCMS_V2L_EST_DISCHG_RMNTIME", 65535).set("VCU_DTE_V2L_VAL", 65535).set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40).set("VCMS_CHGSTOP_STA", 255);
         c.g.put("getLastEconomicChargeTime", new int[] { 23, 0, 7, 0, 22, 0, 8, 3, 1, 0, 0, 0 });
         c.g.put("getLastDepartTimeNClimateSet", new int[] { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 20, 1, 0, 0, 22, 1, 1 });
@@ -76,13 +76,32 @@ public final class Preview {
         Monitor.notice = null;
         Monitor.latest = Decoder.decode(ac().set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0)
             .set("VCRM_QCKCHRGPWR_CUSTOM", 2310).set("VCRM_QCHCHRGRMNTIMEVALCUSTOM", 14).set("DISPLAY_SOC", 76)
-            .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370), now);
+            .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370).set("XEV_MIN_BATT_TEMP", 31), now);
         shot(v, out, "11-fast-charging");
+        // parked on a cold morning, the car conditioning the battery (its indicator on)
+        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
+            .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 4200), now);
+        PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
+        PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = 9 * 60000;
+        shot(v, out, "12-conditioning");
+        if (System.getProperty("kw.anim") != null) {   // frames of the warming animation (tools/preview/run.sh anim)
+            File fr = new File(out, "anim");
+            fr.mkdirs();
+            long t0 = android.os.SystemClock.now;
+            for (int i = 0; i < 60; i++) {
+                android.os.SystemClock.now = t0 + i * 80;
+                shot(v, fr, String.format("f%02d", i));
+            }
+            android.os.SystemClock.now = t0;
+        }
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");
         tap(v, 1170, 160);   // first preset
         shot(v, out, "3-send-sheet");
+        tap(v, 1140, 610);   // Cancel
+        tap(v, 500, 585);    // the battery conditioning row
+        shot(v, out, "3b-conditioning-sheet");
         tap(v, 1140, 610);   // cancel
         v.page = 1; tap(v, 1060, 628); shot(v, out, "4-places");
         tap(v, 1820, 262);   // change off-peak on
@@ -94,7 +113,7 @@ public final class Preview {
         v.session = null;
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
-            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").apply();
+            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8090").apply();
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         shot(v, out, "8-remote");
         v.page = 4; shot(v, out, "9-signals");

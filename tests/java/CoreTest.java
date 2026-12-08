@@ -88,6 +88,16 @@ public class CoreTest {
         same.acLimit = 100; same.current = 0;
         check(Changes.between(car, same).none(), "changes: a plan the car already has sends nothing");
 
+        check(car.conditioning == 1, "plan: battery conditioning on (raw 2)");
+        want = new ChargePlan();
+        want.conditioning = 0;
+        ch = Changes.between(car, want);
+        check(ch.commands == Changes.CONDITIONING && "On".equals(ch.list.get(0).from) && "Off".equals(ch.list.get(0).to),
+            "changes: conditioning only, On -> Off");
+        Fake nc = driving(); nc.set("EV_BATTERYCONDITIONING", 0);
+        ch = Changes.between(ChargePlan.fromCar(Decoder.decode(nc, 0)), want);
+        check(ch.none() && ch.skipped.size() == 1, "changes: conditioning not sent while the car reports no value (0)");
+
         Snapshot bare = Decoder.decode(driving(), 0);
         ChargePlan noGroups = ChargePlan.fromCar(bare);
         want = new ChargePlan();
@@ -153,6 +163,43 @@ public class CoreTest {
         check(!j.contains("VCMS") && !j.contains("PCID"), "status json: no raw signals");
         j = StatusJson.of(Decoder.decode(driving(), 0), null, null);
         check(j.contains("\"power_kw\":null") && j.contains("\"minutes_left\":null") && j.endsWith("}"), "status json: unknowns are null");
+        check(j.contains("\"battery_temp_c\":null") && j.contains("\"conditioning\":null"), "status json: no battery temperature or indicator yet: null");
+
+        Snapshot bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", -5)
+            .set("XEV_BATHEATPWRMONCON_W", 4200), 0);
+        check(bc.condActive == 1 && bc.battTempC == -5 && bc.heaterW == 4200f, "conditioning: indicator on, battery -5 C, heating 4.2 kW");
+        j = StatusJson.of(bc, null, null);
+        check(j.contains("\"battery_temp_c\":-5.0") && j.contains("\"conditioning\":true"), "status json: battery temperature and conditioning");
+        bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 7).set("XEV_MIN_BATT_TEMP", 99), 0);
+        check(bc.condActive == -1 && bc.battTempC == Integer.MIN_VALUE, "conditioning: unknown indicator and 99 C taken as no reading");
+
+        // the Precondition switch
+        Precondition pc = new Precondition();
+        Precondition.Starter st = new Precondition.Starter() {
+            public void start() { } public void keepAlive() { } public void stop() { } };
+        Snapshot cold = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.toggle(cold, null, 0) == 0 && pc.phase == Precondition.Phase.OFF && pc.note.contains("can't start"),
+            "precondition: no starter yet, nothing sent, says why");
+        pc = new Precondition();
+        check(pc.toggle(cold, st, 0) == 's' && pc.shownOn(cold), "precondition: cold, setting on, car on: start");
+        check(pc.step(cold, 60000) == 'k' && pc.phase == Precondition.Phase.STARTING, "precondition: waiting for the car, keep alive");
+        Snapshot warming = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.step(warming, 70000) == 'k' && pc.phase == Precondition.Phase.ON, "precondition: the car confirms: on");
+        check(pc.step(cold, 900000) == 'x' && pc.phase == Precondition.Phase.OFF, "precondition: the car stops: off, stop sent");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
+        Snapshot warm = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 24), 0);
+        check(new Precondition().toggle(warm, st, 0) == 0, "precondition: battery already warm: nothing sent");
+        Snapshot off = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(new Precondition().toggle(off, st, 0) == 0, "precondition: setting off: nothing sent");
+        check(new Precondition().shownOn(warming), "precondition: switch shows on while the car conditions on its own");
+        pc = new Precondition();
+        pc.step(warming, 0);
+        check(pc.progress(warming) == 0f && pc.minutesLeft() == -1, "precondition: warming from 2 C: bar empty, no estimate yet");
+        Snapshot w6 = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 6), 0);
+        pc.step(w6, 8 * 60000);
+        check(Math.abs(pc.progress(w6) - 4 / 19f) < 0.001 && pc.minutesLeft() == 30, "precondition: 2 -> 6 C in 8 min: 21% there, about 30 min left");
     }
 
     static void mqtt() {
@@ -181,7 +228,7 @@ public class CoreTest {
     }
 
     public static void main(String[] a) {
-        // the bug in 0.1.0: V2L the whole time, driving and charging
+        // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
         check(s.state == Snapshot.State.UNPLUGGED, "real log, driving: UNPLUGGED, not V2L");
         check(s.soc == 97f && s.targetAc == 100, "real log: 194 -> 97 %, limit 200 -> 100 %");

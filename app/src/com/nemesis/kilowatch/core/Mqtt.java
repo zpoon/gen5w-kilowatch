@@ -100,6 +100,7 @@ public final class Mqtt {
         { "limit_dc", "DC charge limit", "%", "" },
         { "range", "Range", "", "distance" },
         { "session_kwh", "Energy this session", "kWh", "energy" },
+        { "battery_temp_c", "Battery temperature (lowest cell)", "°C", "temperature" },
     };
 
     /** the discovery message for one sensor (retained, so Home Assistant keeps it) */

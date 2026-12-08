@@ -8,19 +8,22 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 ## Rules
 
 - Only the reviewed setters in `Signals.SETTERS` (`setTargetSOC`, `setOBCCurrent`,
-  `setEconomicChargeTime`, `setDepartTimeNClimateSet`; reviews in `notes/vehicle-commands.md`),
+  `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`; reviews in `notes/vehicle-commands.md`),
   only through `CarWriter`, only when the owner switched changes on (default off), each shown
   first, logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
-  ...) needs its own review first. With HMG-API, commands go through `hmgapid vehicle-do`
+  `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
+  say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
 - Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
   Its one action is stop/resume a charge (owner's call, 2026-12-07): POST `/api/stop` and
   `/api/resume`, logged in, with our `X-Kilowatch` header and same origin, only with its own
   switch (`remoteStop`) and "allow changes" both on (off by default). It stops by lowering
-  the limit in use with the reviewed `setTargetSOC` (`core/Stop`), not `setChgStopSta`
-  (argument unknown). Home Assistant (MQTT) only publishes. Both off by default.
-- Kilowatch Cloud (`server/`, owner's call 2026-12-07): self-hosted (Docker, free) or hosted
-  on Fly.io behind a Lemon Squeezy yearly subscription ($15). The car sends decoded status and
+  the limit in use with the reviewed `setTargetSOC` (`core/Stop`), not `setChgStopSta(1)`
+  (offered by the car only while `VCMS_CHGSTOP_STA` is 1, not yet seen). Home Assistant (MQTT) only publishes. Both off by default.
+- Kilowatch server (`server/`, owner's call 2026-12-07): self-hosted (Docker, free). The paid
+  hosted option (Fly.io, Lemon Squeezy, $15 a year) is shelved (2026-12-08): core app and
+  self-hosting first. Its server code stays and is tested, but the app has no hosted default
+  and nothing advertises it. The car sends decoded status and
   sessions and runs queued stop/resume only under the same two switches; the server keeps
   only known status keys. Off until the owner links a car.
 - Location (owner's call 2026-12-07): read for geofenced places only (`core/Geofence`,
@@ -32,6 +35,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
+- Version stays 0.1.0 until the first release (owner's call, 2026-12-08): test builds don't
+  bump it (`VERSION`, the manifest, `kilowatch/mod.json`); tell them apart by file name
+  (`-testN`): build them with `KWT_VERSION_SUFFIX=-testN KWT_VERSION_CODE=N`, so the
+  release outranks every test build.
 - Commits authored as Nick; Claude only as co-author; no links to Claude sessions.
 
 ## Layout
@@ -50,6 +57,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
   writer. `Plans`: presets and places. `DashView`: the whole UI drawn at 1920x720 (pages:
   Charging, Plan + places editor, History + session, Remote, Signals).
+- `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
+  indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
+  through a listener registered for one reply at a time (`notes/vehicle-commands.md`).
+- `core/Precondition` + `PrecondControl`: the "Precondition" switch on the Charging page
+  (start / keep alive / stop, 2-minute confirm, warm and setting checks). No `Starter` yet:
+  starting needs the route-conditioning commands reviewed first, so a tap only explains;
+  the switch and the warming animation follow the car's own indicator meanwhile.
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).
@@ -71,10 +85,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   2026-12-07: plug `STD_CHA`, charging `CHG_STS`, AC power `OBC_ACPWRDIS` 0.1 kW; `VCMS_V2LMODE`,
   `CHARGE_STATE` and the inlet types don't change). DC and V2L run on guesses (the owner has
   no DC charger nearby and doesn't use V2L); parked with climate still needed.
-- Setters on the car (0.2.0): whether 1 % limits stick, the read-back of the current, the
+- Setters on the car: whether 1 % limits stick, the read-back of the current, the
   10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
   temperature values mean (kept as read until then).
-- On the car: does the head unit's Android 4.4 reach the hosted service over HTTPS (TLS 1.2
-  ciphers on Fly's proxy), does the nav GPS reach `LocationManager.GPS_PROVIDER`.
+- On the car: does the head unit's Android 4.4 reach a self-hosted server (HTTP on the LAN,
+  or HTTPS through the bundled roots), does the nav GPS reach `LocationManager.GPS_PROVIDER`.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

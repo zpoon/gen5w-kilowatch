@@ -64,6 +64,9 @@ final class HevSource implements CarSource {
     @Override
     public Integer flag(String name) {
         if (svc == null || Signals.forbidden(name)) return null;
+        if (name.equals(BatteryInfo.IND) || name.equals(BatteryInfo.TEMP) || name.equals(BatteryInfo.CLU_IND)) {
+            return BatteryInfo.value(name);   // not the EV service's: read-only, see BatteryInfo
+        }
         Integer n = numbers.get(name);
         if (n == null) return null;
         try {

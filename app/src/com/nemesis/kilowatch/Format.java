@@ -49,6 +49,12 @@ final class Format {
         return s.miles ? "mi" : "km";
     }
 
+    /** a whole-degree C reading in the unit that goes with the car's distance unit (miles: F) */
+    static String temp(Snapshot s, int c) {
+        if (c == Integer.MIN_VALUE) return DASH;
+        return s.miles ? Math.round(c * 9 / 5f + 32) + "°F" : c + "°C";
+    }
+
     static String money(float v) {
         return Float.isNaN(v) ? DASH : String.format(Locale.US, "$%.2f", v);
     }

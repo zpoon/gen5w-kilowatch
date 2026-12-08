@@ -18,8 +18,8 @@ import java.util.Locale;
 
 /**
  * Sends a plan to the car through its own EV service, the way the car's settings screens
- * do: setTargetSOC, setOBCCurrent, setEconomicChargeTime, setDepartTimeNClimateSet
- * (Signals.SETTERS; each reviewed in notes/vehicle-commands.md). Off unless the owner
+ * do: setTargetSOC, setOBCCurrent, setEconomicChargeTime, setDepartTimeNClimateSet,
+ * setBatteryConditioning (Signals.SETTERS; each reviewed in notes/vehicle-commands.md). Off unless the owner
  * switched it on. Every value is range-checked first, each call is logged to
  * commands.log, and the result is read back from the car a few seconds later.
  */
@@ -52,6 +52,11 @@ final class CarWriter {
                 checkEcon(e);
                 call(c, car, "setEconomicChargeTime", new Class<?>[] { int[].class }, (Object) e);
             }
+            if ((ch.commands & Changes.CONDITIONING) != 0) {
+                if (to.conditioning != 0 && to.conditioning != 1) throw new IllegalArgumentException("battery conditioning must be on or off");
+                // the car's EV app sends 2 for on, 1 for off (the values EV_BATTERYCONDITIONING reports)
+                call(c, car, "setBatteryConditioning", new Class<?>[] { int.class }, to.conditioning == 1 ? 2 : 1);
+            }
             if ((ch.commands & Changes.DEPARTURE) != 0) {
                 int[] d = to.departArray();
                 checkDepart(d);
@@ -78,6 +83,10 @@ final class CarWriter {
         if ((ch.commands & Changes.OFFPEAK) != 0) {
             out.add(Arrays.equals(got.weekday, to.weekday) && Arrays.equals(got.weekend, to.weekend) ? "Off-peak hours set"
                 : "Sent off-peak hours; the car shows weekdays " + Changes.window(got.weekday) + ", weekends " + Changes.window(got.weekend));
+        }
+        if ((ch.commands & Changes.CONDITIONING) != 0) {
+            out.add(got.conditioning == to.conditioning ? "Battery conditioning " + (to.conditioning == 1 ? "on" : "off")
+                : "Sent battery conditioning " + (to.conditioning == 1 ? "on" : "off") + "; the car shows " + (got.conditioning < 0 ? "nothing yet" : got.conditioning == 1 ? "on" : "off"));
         }
         if ((ch.commands & Changes.DEPARTURE) != 0) {
             boolean ok = got.deps[0].same(to.deps[0]) && got.deps[1].same(to.deps[1]);

@@ -24,6 +24,7 @@ import com.nemesis.kilowatch.core.ChargePlan;
 import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Qr;
 import com.nemesis.kilowatch.core.Sessions;
+import com.nemesis.kilowatch.core.Precondition;
 import com.nemesis.kilowatch.core.Snapshot;
 
 import java.util.ArrayList;
@@ -138,7 +139,8 @@ final class DashView extends View {
         if (a != null && !awayDismissed) away(a, s);
         canvas.restore();
 
-        boolean animate = page == 0 && s != null && (s.state == Snapshot.State.AC || s.state == Snapshot.State.DC || s.state == Snapshot.State.V2L);
+        boolean animate = page == 0 && s != null && (s.state == Snapshot.State.AC || s.state == Snapshot.State.DC
+            || s.state == Snapshot.State.V2L || heating(s));
         postInvalidateDelayed(animate ? 50 : 1000);
     }
 
@@ -155,8 +157,12 @@ final class DashView extends View {
 
     /** an on/off switch, 56 x 32, its top left at x, y */
     private void toggle(float x, float y, boolean on, Runnable run) {
+        toggle(x, y, on, CYAN, run);
+    }
+
+    private void toggle(float x, float y, boolean on, int color, Runnable run) {
         r.set(x, y, x + 56, y + 32);
-        p.setColor(on ? CYAN : 0xFF33404D);
+        p.setColor(on ? color : 0xFF33404D);
         c.drawRoundRect(r, 16, 16, p);
         p.setColor(on ? 0xFF06161C : GREY);
         c.drawCircle(on ? x + 40 : x + 16, y + 16, 12, p);
@@ -234,6 +240,7 @@ final class DashView extends View {
 
     static int accent(Snapshot s) {
         if (s == null) return CYAN;
+        if (heating(s) && !s.charging && s.state != Snapshot.State.V2L) return AMBER;   // warming the battery
         switch (s.state) {
             case DC: case STOPPED: case V2L: return AMBER;
             case WAITING: return BLUE;
@@ -335,10 +342,28 @@ final class DashView extends View {
         float w = text(Format.pct(s.soc), cx - 14, cy + 30, 96, TEXT, light, Paint.Align.CENTER);
         text("%", cx - 14 + w / 2 + 4, cy + 30, 38, TEXT, light, Paint.Align.LEFT);
         text(target > 0 ? (v2l ? "STOPS AT " : "TARGET ") + (int) target + "%" : "", cx, cy + 70, 17, GREY, medium, Paint.Align.CENTER);
-        p.setColor(LINE); c.drawRect(154, 620, 502, 621, p);
-        String note = v2l ? "Discharging" : live ? "Charging" : s.state == Snapshot.State.DONE ? "At your limit"
-            : s.state == Snapshot.State.STOPPED ? "Stopped" : "Resting";
-        text(note, cx, 662, 22, A, regular, Paint.Align.CENTER);
+        // warming: a slow amber halo turning around the ring
+        final boolean heat = heating(s);
+        if (heat) halo(cx, cy, rad + 22, now);
+
+        // battery temperature and conditioning (read only; BatteryInfo)
+        String[] bc = conditioningLine(s);
+        if (heat && s.battTempC != Integer.MIN_VALUE) {
+            warmBar(s, PrecondControl.state, bc[0], now);
+        } else {
+            if (s.battTempC != Integer.MIN_VALUE) text("Battery " + Format.temp(s, s.battTempC), cx, 530, 20, TEXT, regular, Paint.Align.CENTER);
+            text(bc[0], cx, 560, 16, bc[1] != null ? (heat ? AMBER : A) : GREY, medium, Paint.Align.CENTER);
+        }
+
+        // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
+        final Precondition pc = PrecondControl.state;
+        boolean shown = pc.shownOn(s);
+        final Snapshot snap = s;
+        precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
+        String ps = pc.status(s, System.currentTimeMillis());
+        p.setTextSize(15); p.setTypeface(regular);
+        while (ps.length() > 4 && p.measureText(ps) > 348) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
+        text(ps, cx, 680, 15, shown ? tint(AMBER, 0xD0) : GREY, regular, Paint.Align.CENTER);
 
         // centre: title, line, status, car
         String[] t = titles(s);
@@ -382,6 +407,50 @@ final class DashView extends View {
         text(v2l || target <= 0 ? "" : at, 1482, 622, 19, A, regular, Paint.Align.LEFT);
         path.reset(); path.moveTo(1896, 590); path.cubicTo(1850, 600, 1820, 610, 1812, 630); path.cubicTo(1800, 660, 1780, 680, 1740, 696);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(A); c.drawPath(path, p); p.setStyle(Paint.Style.FILL);
+    }
+
+    /**
+     * The battery warming: an amber wave washes across the cells from the middle out, and
+     * heat shimmers rise through the pack.
+     */
+    private void heatPack(float x0, float y0, float cw, float ch, float gap, int lit, long now) {
+        float w = 6 * cw + 5 * gap, h = 2 * ch + gap;
+        for (int row = 0; row < 2; row++) {
+            for (int col = 0; col < 6; col++) {
+                boolean on = col < lit;
+                double ph = now / 1600.0 * 2 * Math.PI - Math.abs(col - 2.5) * 0.7 - row * 0.4;
+                float wave = 0.5f + 0.5f * (float) Math.sin(ph);
+                r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
+                p.setColor(0xFF120D08); c.drawRoundRect(r, 7, 7, p);   // cover the charge colours
+                int a = (int) ((on ? 150 : 45) + (on ? 90 : 45) * wave);
+                if (on) p.setShadowLayer(8 + 8 * wave, 0, 0, tint(0xFFFF8A2B, 0xAA));
+                p.setShader(new LinearGradient(0, r.bottom, 0, r.top, tint(0xFFFF7A2A, a), tint(AMBER, a * 2 / 3), Shader.TileMode.CLAMP));
+                c.drawRoundRect(r, 7, 7, p);
+                p.setShader(null); p.clearShadowLayer();
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(AMBER, on ? 0xE6 : 0x66));
+                c.drawRoundRect(r, 7, 7, p); p.setStyle(Paint.Style.FILL);
+            }
+        }
+        c.save();
+        c.clipRect(x0, y0, x0 + w, y0 + h);
+        // shimmers: wavy strokes rising from the bottom of the pack, fading as they climb
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(3);
+        for (int k = 0; k < 7; k++) {
+            float t = (float) (((now / 2200.0) + k * 0.37) % 1.0);
+            float x = x0 + 22 + k * (w - 44) / 6f;
+            float yb = y0 + h - t * (h + 40), len = 46;
+            path.reset();
+            for (int i = 0; i <= 8; i++) {
+                float yy = yb - len * i / 8f;
+                float xx = x + 6 * (float) Math.sin(yy / 14.0 + k);
+                if (i == 0) path.moveTo(xx, yy); else path.lineTo(xx, yy);
+            }
+            int a = (int) (200 * Math.sin(Math.PI * t));
+            p.setColor(tint(0xFFFFE2B0, Math.max(0, a)));
+            c.drawPath(path, p);
+        }
+        c.restore();
+        p.setStyle(Paint.Style.FILL);
     }
 
     private android.graphics.Bitmap carImg;
@@ -437,6 +506,8 @@ final class DashView extends View {
             }
         }
 
+        if (heating(s)) heatPack(x0, y0, cw, ch, gap, lit, now);
+
         // cable to the charge port (rear right: top edge near the back), pulses while energy flows
         if (s.plugged || v2l) {
             path.reset(); path.moveTo(1432, 196); path.cubicTo(1400, 196, 1360, 226, PORT_X, PORT_Y);
@@ -466,6 +537,10 @@ final class DashView extends View {
     /** title, line under it, status line */
     private static String[] titles(Snapshot s) {
         String done = Format.doneAt(s);
+        if (heating(s) && !s.charging && s.state != Snapshot.State.V2L) {
+            return new String[] { "Warming the battery", (s.battTempC == Integer.MIN_VALUE ? "" : "Battery " + Format.temp(s, s.battTempC) + " · ")
+                + "ready for fast charging when it's warm", "CONDITIONING" };
+        }
         switch (s.state) {
             case AC: return new String[] { "Charging", "AC · " + lim(s.targetAc) + "at " + done, "CHARGING" };
             case DC: return new String[] { "Fast charging", "DC · " + lim(s.targetDc) + "at " + done, "FAST CHARGING" };
@@ -476,6 +551,93 @@ final class DashView extends View {
             case IDLE: return new String[] { "Parked", "Car on · climate running", "NOT PLUGGED IN" };
             default: return new String[] { "Ready to drive", "Not plugged in", "NOT PLUGGED IN" };
         }
+    }
+
+    /** warming now: the car's indicator, or our request on its way */
+    static boolean heating(Snapshot s) {
+        Precondition.Phase ph = PrecondControl.state.phase;
+        return Precondition.running(s) || ph == Precondition.Phase.STARTING || ph == Precondition.Phase.ON;
+    }
+
+    /**
+     * While warming: the battery temperature on a bar from where it started to the
+     * temperature the car stops heating at (Precondition.WARM_C), with the time left at the
+     * rate seen so far, and a light running along the filled part.
+     */
+    private void warmBar(Snapshot s, Precondition pc, String what, long now) {
+        float l = 154, rr = 502, y = 541, h = 4;
+        text("Battery " + Format.temp(s, s.battTempC), l, 528, 17, TEXT, regular, Paint.Align.LEFT);
+        text(Format.temp(s, Precondition.WARM_C), rr, 528, 15, GREY, regular, Paint.Align.RIGHT);
+        r.set(l, y, rr, y + h);
+        p.setColor(0xFF1C2833); c.drawRoundRect(r, h / 2, h / 2, p);
+        float f = Math.max(0, pc.progress(s));
+        r.set(l, y, l + Math.max(h, (rr - l) * f), y + h);
+        p.setColor(tint(AMBER, 0xB0)); c.drawRoundRect(r, h / 2, h / 2, p);
+        int m = pc.minutesLeft();
+        String eta = f >= 1 ? " · warm" : m > 0 ? " · about " + Format.duration(m) : "";
+        text(what + eta, l, 570, 15, tint(AMBER, 0xD0), regular, Paint.Align.LEFT);
+    }
+
+    /** the Precondition button: dark when off, amber when on, a heat icon before the word */
+    private void precondButton(float l, float t, float rr, float b, boolean on, Runnable run) {
+        r.set(l, t, rr, b);
+        float rad = (b - t) / 2;
+        if (on) {
+            p.setColor(AMBER); c.drawRoundRect(r, rad, rad, p);
+        } else {
+            p.setColor(0xFF233040); c.drawRoundRect(r, rad, rad, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(AMBER, 0x70));
+            c.drawRoundRect(r, rad, rad, p); p.setStyle(Paint.Style.FILL);
+        }
+        String label = on ? "Preconditioning" : "Precondition";
+        int fg = on ? 0xFF1A1206 : TEXT;
+        p.setTextSize(22); p.setTypeface(medium);
+        float tw = p.measureText(label), iw = 22, gap = 12;
+        float x = (l + rr) / 2 - (tw + iw + gap) / 2, cy = (t + b) / 2;
+        heatIcon(x, cy, iw, on ? fg : AMBER);
+        text(label, x + iw + gap, cy + 8, 22, fg, medium, Paint.Align.LEFT);
+        hit(l, t, rr, b, run);
+    }
+
+    /** three short wavy lines rising: heat */
+    private void heatIcon(float x, float cy, float w, int color) {
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(color);
+        for (int k = 0; k < 3; k++) {
+            float xx = x + 3 + k * (w - 6) / 2f;
+            path.reset();
+            for (int i = 0; i <= 8; i++) {
+                float yy = cy + 10 - 20 * i / 8f;
+                float dx = 2.6f * (float) Math.sin(i / 8.0 * 2 * Math.PI);
+                if (i == 0) path.moveTo(xx + dx, yy); else path.lineTo(xx + dx, yy);
+            }
+            c.drawPath(path, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** an amber ring of short dashes, turning slowly, breathing */
+    private void halo(float cx, float cy, float rad, long now) {
+        float turn = (now % 12000) / 12000f * 360f;
+        float breathe = 0.55f + 0.45f * (float) Math.sin(now / 900.0);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(4);
+        r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        for (int k = 0; k < 24; k++) {
+            int a = (int) (40 + 140 * breathe * (0.5f + 0.5f * (float) Math.sin(k / 24.0 * 2 * Math.PI * 2 + now / 700.0)));
+            p.setColor(tint(AMBER, Math.min(255, a)));
+            c.drawArc(r, turn + k * 15, 6, false, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** the conditioning line under the battery ring; [1] non-null when something is running */
+    private static String[] conditioningLine(Snapshot s) {
+        String heat = !Float.isNaN(s.heaterW) && s.heaterW >= 100 ? "heating " + Format.num(s.heaterW / 1000f, 1) + " kW" : null;
+        String cool = !Float.isNaN(s.coolW) && s.coolW >= 100 ? "cooling " + Format.num(s.coolW / 1000f, 1) + " kW" : null;
+        String run = heat != null ? heat : cool;
+        if (s.condActive == 1) return new String[] { "Conditioning" + (run == null ? "" : " · " + run), "on" };
+        if (run != null) return new String[] { "Battery " + run, "on" };
+        if (s.condActive == 0) return new String[] { s.conditioning ? "Conditioning ready" : "Conditioning off", null };
+        return new String[] { "", null };
     }
 
     /** label, big number, unit, two lines, two rows (label, value) */
@@ -533,14 +695,22 @@ final class DashView extends View {
         text("Charge plan", 160, 84, 36, TEXT, light, Paint.Align.LEFT);
         text("In the car now", 160, 120, 18, DIM, regular, Paint.Align.LEFT);
         float y = 176;
-        row("AC charge limit", pct(car.acLimit), 160, 868, y, TEXT, null); y += 56;
-        row("DC charge limit", pct(car.dcLimit), 160, 868, y, TEXT, null); y += 56;
-        row("AC charging current", cur(car.current), 160, 868, y, TEXT, null); y += 56;
-        row("Off-peak · weekdays", Changes.window(car.weekday), 160, 868, y, TEXT, null); y += 56;
-        row("Off-peak · weekends", Changes.window(car.weekend), 160, 868, y, TEXT, null); y += 56;
-        row("Off-peak setting", car.offPeakMode < 0 ? Format.DASH : "as set in the car (" + car.offPeakMode + ")", 160, 868, y, TEXT, null); y += 56;
-        row("Departure 1", car.hasDepartures() ? Changes.dep(car.deps[0]) : Format.DASH, 160, 868, y, TEXT, null); y += 56;
-        row("Departure 2", car.hasDepartures() ? Changes.dep(car.deps[1]) : Format.DASH, 160, 868, y, TEXT, null);
+        row("AC charge limit", pct(car.acLimit), 160, 868, y, TEXT, null); y += 52;
+        row("DC charge limit", pct(car.dcLimit), 160, 868, y, TEXT, null); y += 52;
+        row("AC charging current", cur(car.current), 160, 868, y, TEXT, null); y += 52;
+        row("Off-peak · weekdays", Changes.window(car.weekday), 160, 868, y, TEXT, null); y += 52;
+        row("Off-peak · weekends", Changes.window(car.weekend), 160, 868, y, TEXT, null); y += 52;
+        row("Off-peak setting", car.offPeakMode < 0 ? Format.DASH : "as set in the car (" + car.offPeakMode + ")", 160, 868, y, TEXT, null); y += 52;
+        row("Departure 1", car.hasDepartures() ? Changes.dep(car.deps[0]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
+        row("Departure 2", car.hasDepartures() ? Changes.dep(car.deps[1]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
+        // the one setting here that can be changed straight from the row (a tap opens "Send to car?")
+        row("Battery conditioning", car.conditioning < 0 ? Format.DASH : car.conditioning == 1 ? "On" : "Off", 160, 868, y,
+            car.conditioning < 0 ? TEXT : CYAN, car.conditioning < 0 ? null : new Runnable() { public void run() {
+                ChargePlan w = new ChargePlan();
+                w.name = car.conditioning == 1 ? "Battery conditioning off" : "Battery conditioning on";
+                w.conditioning = car.conditioning == 1 ? 0 : 1;
+                open(car, w);
+            } });
         text("A dash: the car hasn't reported it since the head unit started.", 160, 670, 16, GREY, regular, Paint.Align.LEFT);
 
         card(924, 24, 1896, 696);
@@ -965,17 +1135,17 @@ final class DashView extends View {
         } });
         text("Tap a rate to change it. Used for new sessions.", 160, 540, 16, GREY, regular, Paint.Align.LEFT);
 
-        // Kilowatch Cloud
+        // the owner's own server (server/)
         p.setColor(0xFF1E2731); c.drawRect(160, 566, 608, 567, p);
-        label("Kilowatch Cloud", 160, 600);
+        label("Your server", 160, 600);
         if (Cloud.linked(ctx)) {
             String srv = Cloud.server(ctx);
-            text(Cloud.HOSTED.equals(srv) ? "Kilowatch Cloud" : srv.replaceFirst("^https?://", ""), 160, 634, 18, TEXT, regular, Paint.Align.LEFT);
+            text(srv.replaceFirst("^https?://", ""), 160, 634, 18, TEXT, regular, Paint.Align.LEFT);
             text(Cloud.state + (Cloud.lastSent > 0 ? " · " + Format.clock(Cloud.lastSent) : ""), 160, 664, 16,
                 Cloud.state.startsWith("connected") ? CYAN : AMBER, regular, Paint.Align.LEFT);
             button("Unlink", 480, 618, 608, 666, false, true, new Runnable() { public void run() { Cloud.unlink(ctx); } });
         } else {
-            wrap("Status and stop/resume while you're away. Hosted or your own server.", 160, 632, 300, 16, GREY);
+            wrap("Status and stop/resume while you're away, through a server you run.", 160, 632, 300, 16, GREY);
             button("Link", 480, 610, 608, 658, true, true, new Runnable() { public void run() { linkCloud(); } });
         }
 
@@ -1067,7 +1237,7 @@ final class DashView extends View {
 
     private void linkCloud() {
         final Context ctx = getContext();
-        ask("Server (leave empty for Kilowatch Cloud)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
+        ask("Your server's address (e.g. 192.168.1.20:8080)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
             public void got(final String url) {
                 ask("Code from the web page (Link a car)", "", InputType.TYPE_CLASS_NUMBER, new Answer() {
                     public void got(final String code) {

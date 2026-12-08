@@ -6,33 +6,39 @@ An EV charging dashboard for Hyundai/Kia/Genesis **Gen5W** head units (Android 4
 installed as a NEMESIS package or as an HMG-API mod. Built for the Ioniq 5 first.
 
 **Changing settings is off by default.** Switched on (Remote page), Kilowatch can send charge
-limits, AC current, off-peak hours and departure times to the car through the car's own
-settings service: it shows every change first, logs it and reads it back. Each of these
-four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent to the car.
+limits, AC current, off-peak hours, departure times and battery conditioning on/off to the
+car through the car's own settings service: it shows every change first, logs it and reads
+it back. Each of these five was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent to the car.
 
 ![Charging](docs/mockups/charging.png)
 
 ![Fast charging](docs/mockups/fast-charging.png)
 
+![Warming the battery](docs/mockups/conditioning.gif)
+
 | | |
 |---|---|
 | ![Charge plan](docs/mockups/plan.png) | ![Places editor](docs/mockups/places.png) |
 
-| Remote page on your phone | Kilowatch Cloud |
-|---|---|
-| ![Remote page](docs/mockups/remote-page.png) | ![Kilowatch Cloud](docs/mockups/cloud.png) |
+| Remote page on your phone |
+|---|
+| ![Remote page](docs/mockups/remote-page.png) |
 
-Screens of 0.3.0, drawn off-car by `tools/preview` with made-up car data.
+Screens drawn off-car by `tools/preview` with made-up car data.
 
 ## What it shows
 
 - **Charging:** battery ring with your limit, charging power, time left and when it'll be
   done, range now and at the limit, and V2L output. The battery inside the car drawing
-  lights to the charge level and pulses slowly while energy flows.
+  lights to the charge level and pulses slowly while energy flows. Under the battery: its
+  temperature (lowest cell) and whether the car is conditioning it, with heater power. While
+  it warms, the pack glows amber and a bar shows the battery temperature rising to about
+  70°F (21°C, where the car stops heating), with the time left at the rate so far. A **Precondition** switch sits there too (starting
+  conditioning from Kilowatch isn't wired up yet: for now it shows what the car is doing).
 - **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
   AC current, off-peak hours and two departures with climate and defrost. Tap one to see
-  what it would change, then send it. You pick the place: Kilowatch never reads the car's
+  what it would change, then send it. Battery conditioning switches on or off from its row. You pick the place: Kilowatch never reads the car's
   location.
 - **History:** every charging session with energy and cost (your home and DC rates), and
   what charged while the car was off (the head unit is suspended then, so that one is
@@ -46,15 +52,13 @@ Screens of 0.3.0, drawn off-car by `tools/preview` with made-up car data.
 - **Signals:** every raw value the car reports, with **Save to USB**, for checking the
   readings.
 
-## Kilowatch Cloud
+## Your own server
 
 See the car's charging from anywhere and stop or resume a charge, even after the head unit
 has gone to sleep (it shows the last values the car sent, and a stop waits for the car's
-next check-in). Two ways:
-
-- **Kilowatch Cloud:** sign up, subscribe ($15 a year), press **Link a car**, type the code
-  on the car (Remote › Kilowatch Cloud › Link). Nothing to run.
-- **Self-hosted, free:** run `server/` on your own machine (Docker); see `server/README.md`.
+next check-in). Run `server/` on your own machine (Docker, a Raspberry Pi, a NAS; free),
+press **Link a car** on its page and type the code on the car (Remote › Your server ›
+Link). See `server/README.md`. A hosted option may come later.
 
 The car needs internet while it's awake (the head unit's Wi-Fi client). The server never
 gets the car's position, VIN or raw signals.
