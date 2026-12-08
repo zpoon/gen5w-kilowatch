@@ -60,6 +60,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`).
+- `core/Precondition` + `PrecondControl`: the "Precondition" switch on the Charging page
+  (start / keep alive / stop, 2-minute confirm, warm and setting checks). No `Starter` yet:
+  starting needs the route-conditioning commands reviewed first, so a tap only explains;
+  the switch and the warming animation follow the car's own indicator meanwhile.
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).

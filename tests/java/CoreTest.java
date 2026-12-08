@@ -172,6 +172,28 @@ public class CoreTest {
         check(j.contains("\"battery_temp_c\":-5.0") && j.contains("\"conditioning\":true"), "status json: battery temperature and conditioning");
         bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 7).set("XEV_MIN_BATT_TEMP", 99), 0);
         check(bc.condActive == -1 && bc.battTempC == Integer.MIN_VALUE, "conditioning: unknown indicator and 99 C taken as no reading");
+
+        // the Precondition switch
+        Precondition pc = new Precondition();
+        Precondition.Starter st = new Precondition.Starter() {
+            public void start() { } public void keepAlive() { } public void stop() { } };
+        Snapshot cold = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.toggle(cold, null, 0) == 0 && pc.phase == Precondition.Phase.OFF && pc.note.contains("can't start"),
+            "precondition: no starter yet, nothing sent, says why");
+        pc = new Precondition();
+        check(pc.toggle(cold, st, 0) == 's' && pc.shownOn(cold), "precondition: cold, setting on, car on: start");
+        check(pc.step(cold, 60000) == 'k' && pc.phase == Precondition.Phase.STARTING, "precondition: waiting for the car, keep alive");
+        Snapshot warming = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.step(warming, 70000) == 'k' && pc.phase == Precondition.Phase.ON, "precondition: the car confirms: on");
+        check(pc.step(cold, 900000) == 'x' && pc.phase == Precondition.Phase.OFF, "precondition: the car stops: off, stop sent");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
+        Snapshot warm = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 24), 0);
+        check(new Precondition().toggle(warm, st, 0) == 0, "precondition: battery already warm: nothing sent");
+        Snapshot off = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(new Precondition().toggle(off, st, 0) == 0, "precondition: setting off: nothing sent");
+        check(new Precondition().shownOn(warming), "precondition: switch shows on while the car conditions on its own");
     }
 
     static void mqtt() {

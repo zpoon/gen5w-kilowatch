@@ -78,6 +78,20 @@ public final class Preview {
             .set("VCRM_QCKCHRGPWR_CUSTOM", 2310).set("VCRM_QCHCHRGRMNTIMEVALCUSTOM", 14).set("DISPLAY_SOC", 76)
             .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370), now);
         shot(v, out, "11-fast-charging");
+        // parked on a cold morning, the car conditioning the battery (its indicator on)
+        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
+            .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 4200), now);
+        shot(v, out, "12-conditioning");
+        if (System.getProperty("kw.anim") != null) {   // frames of the warming animation (tools/preview/run.sh anim)
+            File fr = new File(out, "anim");
+            fr.mkdirs();
+            long t0 = android.os.SystemClock.now;
+            for (int i = 0; i < 60; i++) {
+                android.os.SystemClock.now = t0 + i * 80;
+                shot(v, fr, String.format("f%02d", i));
+            }
+            android.os.SystemClock.now = t0;
+        }
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");

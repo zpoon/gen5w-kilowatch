@@ -124,6 +124,14 @@ every call below was read from the car's own framework (260903) and is looked up
 
 ## Conditioning for a route (navigation): not called
 
+The Charging page already has the switch for it (`core/Precondition`, `PrecondControl`), with
+no way to send: `PrecondControl.STARTER` is null until these commands have their review.
+What the switch will do once they have it: start only with the car READY, Battery
+conditioning on, the indicator off and the battery under 21 °C; keep the request alive while
+it runs; cancel if the indicator hasn't come on within 2 minutes or when the owner switches
+it off; log each start and stop to `commands.log`.
+
+
 `setBattCondEvStation(flag, type)` (`0xc68`, two 4-bit values, then 7/7 "Invalid" after
 120 ms), `setBattCondEvStationFlag` (`0xc63`), `setBattCondEvStationType` (`0xc64`),
 `setBattCondRouteDis` (`0xc66`: distance, 16 bits big-endian) and

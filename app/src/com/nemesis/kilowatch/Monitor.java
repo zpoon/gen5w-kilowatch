@@ -109,6 +109,7 @@ public final class Monitor extends Service {
         sessions.update(s);
         latest = s;
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
+        PrecondControl.step(this, s);
         geofence(s);
         status = "ok";
         logRaw(s);
