@@ -19,11 +19,17 @@ public final class Sessions {
         public String kind;            // ac, dc, away
         public float soc0, soc1, kwh, cost, peakKw = Float.NaN;
         public boolean estimated;      // from the battery level change, not watched live
+        public String place = "";      // the preset or place last sent to the car, if any
 
         public String csv() {
-            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d",
+            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s",
                 start, end, kind, soc0, soc1, kwh, cost, Float.isNaN(peakKw) ? "" : String.format(Locale.US, "%.1f", peakKw),
-                estimated ? 1 : 0);
+                estimated ? 1 : 0, place.replace(',', ' '));
+        }
+
+        /** the file with this session's samples (time, battery %, kW), one every 30 s */
+        public String samplesFile() {
+            return "samples-" + start + ".csv";
         }
 
         public static Session parse(String line) {
@@ -36,6 +42,7 @@ public final class Sessions {
                 s.kwh = Float.parseFloat(p[5]); s.cost = Float.parseFloat(p[6]);
                 s.peakKw = p[7].isEmpty() ? Float.NaN : Float.parseFloat(p[7]);
                 s.estimated = "1".equals(p[8]);
+                if (p.length > 9) s.place = p[9];
                 return s;
             } catch (NumberFormatException e) {
                 return null;
@@ -48,13 +55,21 @@ public final class Sessions {
         String read(String name);
         void write(String name, String text);
         void append(String name, String line);
+        void delete(String name);
     }
+
+    /** sessions whose samples are kept (older sample files are deleted) */
+    public static final int KEEP_SAMPLES = 60;
+    static final long SAMPLE_EVERY = 30000;
 
     public static final String LAST = "last.txt", LOG = "sessions.csv";
 
     private final Store store;
     public float homeRate = 0.17f, publicRate = 0.48f;   // $/kWh, from the settings
     private Session open;
+    private long lastSample;
+    /** the preset or place the app last sent to the car (set by the app) */
+    public String place = "";
 
     public Sessions(Store store) {
         this.store = store;
@@ -77,6 +92,12 @@ public final class Sessions {
                 open.start = s.time;
                 open.kind = s.state == Snapshot.State.DC ? "dc" : "ac";
                 open.soc0 = s.soc;
+                open.place = place;
+                lastSample = Long.MIN_VALUE / 2;
+            }
+            if (s.time - lastSample >= SAMPLE_EVERY) {
+                lastSample = s.time;
+                store.append(open.samplesFile(), s.time + "," + s.soc + "," + (Float.isNaN(s.powerKw) ? "" : String.format(Locale.US, "%.1f", s.powerKw)));
             }
             open.end = s.time;
             open.soc1 = s.soc;
@@ -97,8 +118,10 @@ public final class Sessions {
         open = null;
         if (s != null && s.soc1 - s.soc0 >= 0.5f) {
             store.append(LOG, s.csv());
+            trimSamples();
             return s;
         }
+        if (s != null) store.delete(s.samplesFile());
         return null;
     }
 
@@ -126,6 +149,26 @@ public final class Sessions {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** samples of a session: { time, battery %, kW (NaN if unknown) } */
+    public List<float[]> samples(Session s) {
+        List<float[]> out = new ArrayList<float[]>();
+        String all = store.read(s.samplesFile());
+        if (all == null) return out;
+        for (String l : all.split("\n")) {
+            String[] p = l.trim().split(",", -1);
+            if (p.length < 3) continue;
+            try {
+                out.add(new float[] { (Long.parseLong(p[0]) - s.start) / 60000f, Float.parseFloat(p[1]), p[2].isEmpty() ? Float.NaN : Float.parseFloat(p[2]) });
+            } catch (NumberFormatException ignored) { }
+        }
+        return out;
+    }
+
+    private void trimSamples() {
+        List<Session> h = history();
+        for (int i = 0; i < h.size() - KEEP_SAMPLES; i++) store.delete(h.get(i).samplesFile());
     }
 
     public List<Session> history() {

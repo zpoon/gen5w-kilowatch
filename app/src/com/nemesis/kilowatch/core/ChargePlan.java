@@ -1,0 +1,217 @@
+package com.nemesis.kilowatch.core;
+
+import java.util.Arrays;
+
+/**
+ * The car's charge settings, or a wanted set of them (a preset or a place).
+ *
+ * Layouts are from the car's own EV service (automotive-service, HEVService, 260903):
+ * getLastEconomicChargeTime() holds 12 values, the first 9 of which setEconomicChargeTime
+ * takes back (weekday start hour, start minute, end hour, end minute, the same for the
+ * weekend, then CR_EV_ChgCtrMode); getLastDepartTimeNClimateSet() holds the 28 values
+ * setDepartTimeNClimateSet takes (see DEP_*). Minutes are 3-bit fields in the car's
+ * message, so a "minute" here is a 10-minute step (0..5). TO CHECK against the car.
+ *
+ * In a wanted plan, -1 / null means "leave as the car has it". Values Kilowatch can't
+ * decode yet (the off-peak mode, the climate temperature) are always carried over as read.
+ */
+public final class ChargePlan {
+    public static final int ECON_LEN = 9, DEPART_LEN = 28;
+    // getLastDepartTimeNClimateSet layout, per departure k (0 or 1): base 10*k
+    static final int DEP_HOUR = 0, DEP_MIN = 1, DEP_DAYS = 2, DEP_ON = 9;
+    static final int[] PRECOND = { 20, 24 }, TEMP = { 21, 25 }, TEMP_UNIT = { 22, 26 }, DEFROST = { 23, 27 };
+
+    public static final String[] CURRENT = { "Maximum", "Reduced", "Minimum" };
+    public static final String[] DAYS = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+
+    public static final class Departure {
+        public int minutes = -1;           // minute of the day, 10-minute steps
+        public boolean[] days = new boolean[7];   // Mon..Sun
+        public boolean on, climate, defrost;
+        public boolean set;                // false in a wanted plan: leave as is
+
+        Departure copy() {
+            Departure d = new Departure();
+            d.minutes = minutes; d.days = days.clone(); d.on = on; d.climate = climate; d.defrost = defrost; d.set = set;
+            return d;
+        }
+
+        public boolean same(Departure o) {
+            return minutes == o.minutes && Arrays.equals(days, o.days) && on == o.on && climate == o.climate && defrost == o.defrost;
+        }
+
+        public String days() {
+            StringBuilder b = new StringBuilder();
+            int n = 0;
+            for (boolean x : days) if (x) n++;
+            if (n == 7) return "Every day";
+            if (n == 5 && days[0] && days[1] && days[2] && days[3] && days[4]) return "Weekdays";
+            if (n == 2 && days[5] && days[6]) return "Weekends";
+            for (int i = 0; i < 7; i++) if (days[i]) b.append(b.length() > 0 ? " " : "").append(DAYS[i]);
+            return n == 0 ? "No days" : b.toString();
+        }
+    }
+
+    public String name = "";
+    public int acLimit = -1, dcLimit = -1;     // %
+    public int current = -1;                   // index in CURRENT
+    public int[] weekday, weekend;             // { start, end } minutes of the day; null = leave
+    public int offPeakMode = -1;               // CR_EV_ChgCtrMode as the car gives it (not decoded yet)
+    public final Departure[] deps = { new Departure(), new Departure() };
+    int[] econRaw, departRaw;                  // as read, carried into what is sent
+
+    /** what the car has now; fields it doesn't report stay unset */
+    public static ChargePlan fromCar(Snapshot s) {
+        ChargePlan p = new ChargePlan();
+        p.name = "In the car";
+        p.acLimit = s.targetAc;
+        p.dcLimit = s.targetDc;
+        int cur = s.raw.containsKey("VCMS_CHGINCURRMODSTA") ? s.raw.get("VCMS_CHGINCURRMODSTA") : -1;
+        p.current = cur >= 1 && cur <= 3 ? cur - 1 : -1;   // the service sends mode+1 (getInCurrModeValue). TO CHECK
+        int[] e = s.groups.get("getLastEconomicChargeTime");
+        if (e != null && e.length >= ECON_LEN) {
+            p.econRaw = Arrays.copyOf(e, ECON_LEN);
+            p.weekday = new int[] { time(e[0], e[1]), time(e[2], e[3]) };
+            p.weekend = new int[] { time(e[4], e[5]), time(e[6], e[7]) };
+            p.offPeakMode = e[8];
+        }
+        int[] d = s.groups.get("getLastDepartTimeNClimateSet");
+        if (d != null && d.length >= DEPART_LEN) {
+            p.departRaw = Arrays.copyOf(d, DEPART_LEN);
+            for (int k = 0; k < 2; k++) {
+                Departure x = p.deps[k];
+                int b = 10 * k;
+                x.minutes = time(d[b + DEP_HOUR], d[b + DEP_MIN]);
+                for (int i = 0; i < 7; i++) x.days[i] = (d[b + DEP_DAYS + i] & 1) == 1;
+                x.on = (d[b + DEP_ON] & 1) == 1;
+                x.climate = (d[PRECOND[k]] & 1) == 1;
+                x.defrost = (d[DEFROST[k]] & 1) == 1;
+                x.set = true;
+            }
+        }
+        return p;
+    }
+
+    /** hour + 10-minute step to minutes of the day; -1 if out of range */
+    static int time(int hour, int step) {
+        return hour >= 0 && hour <= 23 && step >= 0 && step <= 5 ? hour * 60 + step * 10 : -1;
+    }
+
+    public boolean hasOffPeak() { return econRaw != null; }
+    public boolean hasDepartures() { return departRaw != null; }
+
+    /** this plan (the car's) with every field the wanted plan sets put in */
+    public ChargePlan with(ChargePlan want) {
+        ChargePlan p = copy();
+        p.name = want.name;
+        if (want.acLimit > 0) p.acLimit = want.acLimit;
+        if (want.dcLimit > 0) p.dcLimit = want.dcLimit;
+        if (want.current >= 0) p.current = want.current;
+        if (want.weekday != null) p.weekday = want.weekday.clone();
+        if (want.weekend != null) p.weekend = want.weekend.clone();
+        for (int k = 0; k < 2; k++) {
+            if (!want.deps[k].set) continue;
+            int keep = p.deps[k].minutes;
+            p.deps[k] = want.deps[k].copy();
+            p.deps[k].set = true;
+            if (p.deps[k].minutes < 0) p.deps[k].minutes = keep;   // no time given: the car's stays
+        }
+        return p;
+    }
+
+    public ChargePlan copy() {
+        ChargePlan p = new ChargePlan();
+        p.name = name; p.acLimit = acLimit; p.dcLimit = dcLimit; p.current = current;
+        p.weekday = weekday == null ? null : weekday.clone();
+        p.weekend = weekend == null ? null : weekend.clone();
+        p.offPeakMode = offPeakMode;
+        for (int k = 0; k < 2; k++) p.deps[k] = deps[k].copy();
+        p.econRaw = econRaw == null ? null : econRaw.clone();
+        p.departRaw = departRaw == null ? null : departRaw.clone();
+        return p;
+    }
+
+    /** the 9 values for setEconomicChargeTime: the car's, with our windows put in */
+    public int[] econArray() {
+        if (econRaw == null || weekday == null || weekend == null) return null;
+        int[] a = econRaw.clone();
+        put(a, 0, weekday[0]); put(a, 2, weekday[1]);
+        put(a, 4, weekend[0]); put(a, 6, weekend[1]);
+        return a;
+    }
+
+    /** the 28 values for setDepartTimeNClimateSet: the car's, with our departures put in */
+    public int[] departArray() {
+        if (departRaw == null) return null;
+        int[] a = departRaw.clone();
+        for (int k = 0; k < 2; k++) {
+            Departure x = deps[k];
+            int b = 10 * k;
+            if (x.minutes >= 0) put(a, b + DEP_HOUR, x.minutes);
+            for (int i = 0; i < 7; i++) a[b + DEP_DAYS + i] = x.days[i] ? 1 : 0;
+            a[b + DEP_ON] = x.on ? 1 : 0;
+            a[PRECOND[k]] = x.climate ? 1 : 0;
+            a[DEFROST[k]] = x.defrost ? 1 : 0;
+        }
+        return a;
+    }
+
+    private static void put(int[] a, int i, int minutes) {
+        if (minutes < 0) return;
+        a[i] = (minutes / 60) % 24;
+        a[i + 1] = (minutes % 60) / 10;
+    }
+
+    // ------------------------------------------------------------ saving presets and places
+
+    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1 (dep: set,min,days,on,climate,defrost) */
+    public String encode() {
+        StringBuilder b = new StringBuilder();
+        b.append(name.replace('|', '/')).append('|').append(acLimit).append('|').append(dcLimit).append('|').append(current).append('|');
+        b.append(win(weekday)).append('|').append(win(weekend));
+        for (Departure x : deps) {
+            int days = 0;
+            for (int i = 0; i < 7; i++) if (x.days[i]) days |= 1 << i;
+            b.append('|').append(x.set ? 1 : 0).append(',').append(x.minutes).append(',').append(days).append(',')
+                .append(x.on ? 1 : 0).append(',').append(x.climate ? 1 : 0).append(',').append(x.defrost ? 1 : 0);
+        }
+        return b.toString();
+    }
+
+    public static ChargePlan decode(String line) {
+        try {
+            String[] p = line.split("\\|", -1);
+            ChargePlan c = new ChargePlan();
+            c.name = p[0];
+            c.acLimit = Integer.parseInt(p[1]); c.dcLimit = Integer.parseInt(p[2]); c.current = Integer.parseInt(p[3]);
+            c.weekday = win(p[4]); c.weekend = win(p[5]);
+            for (int k = 0; k < 2 && 6 + k < p.length; k++) {
+                String[] d = p[6 + k].split(",");
+                Departure x = c.deps[k];
+                x.set = "1".equals(d[0]); x.minutes = Integer.parseInt(d[1]);
+                int days = Integer.parseInt(d[2]);
+                for (int i = 0; i < 7; i++) x.days[i] = (days >> i & 1) == 1;
+                x.on = "1".equals(d[3]); x.climate = "1".equals(d[4]); x.defrost = "1".equals(d[5]);
+            }
+            return c;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String win(int[] w) {
+        return w == null ? "" : w[0] + "," + w[1];
+    }
+
+    private static int[] win(String s) {
+        if (s.isEmpty()) return null;
+        String[] p = s.split(",");
+        return new int[] { Integer.parseInt(p[0]), Integer.parseInt(p[1]) };
+    }
+
+    public static String clock(int minutes) {
+        if (minutes < 0) return "—";
+        int h = minutes / 60 % 24, m = minutes % 60;
+        return (h % 12 == 0 ? 12 : h % 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM");
+    }
+}

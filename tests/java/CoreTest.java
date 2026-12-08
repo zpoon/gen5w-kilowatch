@@ -1,4 +1,5 @@
 import com.nemesis.kilowatch.core.*;
+import com.nemesis.kilowatch.core.MqttTest;
 import java.util.*;
 
 /** Off-car tests for the decoder, the state rules and the session log, with a fake car. */
@@ -18,6 +19,7 @@ public class CoreTest {
         public String read(String n) { return m.get(n); }
         public void write(String n, String t) { m.put(n, t); }
         public void append(String n, String l) { m.put(n, (m.containsKey(n) ? m.get(n) : "") + l + "\n"); }
+        public void delete(String n) { m.remove(n); }
     }
     /** what a 2023 Ioniq 5 US 260903 sent while driving (2026-12-07 log); every value here was seen on the car */
     static Fake driving() { return new Fake().set("DISPLAY_SOC", 194).set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200)
@@ -38,6 +40,119 @@ public class CoreTest {
     static Fake ac() { return realAc().set("DISPLAY_SOC", 104).set("TARGET_SOC_SLOW", 160).set("TARGET_SOC_QUICK", 180)
         .set("ELECTRIC_DTE", 158); }
     static Fake notCharging(Fake f) { return f.set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0); }
+
+    // a made-up car: off-peak 11 PM - 7 AM weekdays, 10 PM - 8:30 AM weekends; departure 1 7:30 weekdays with climate
+    static final int[] ECON = { 23, 0, 7, 0, 22, 0, 8, 3, 1, 0, 0, 0 };
+    static final int[] DEP = { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 20, 1, 0, 0, 22, 1, 1 };
+    static Snapshot carWithPlan() {
+        Fake f = driving().set("VCMS_CHGINCURRMODSTA", 1);
+        Snapshot s = Decoder.decode(f, 0);
+        s.groups.put("getLastEconomicChargeTime", ECON.clone());
+        s.groups.put("getLastDepartTimeNClimateSet", DEP.clone());
+        return s;
+    }
+
+    static void plans() {
+        ChargePlan car = ChargePlan.fromCar(carWithPlan());
+        check(car.acLimit == 100 && car.dcLimit == 100 && car.current == 0, "plan: limits 100/100, current Maximum (raw 1)");
+        check(car.weekday[0] == 23 * 60 && car.weekday[1] == 7 * 60 && car.weekend[1] == 8 * 60 + 30, "plan: off-peak hours, 10-minute steps");
+        check(car.offPeakMode == 1, "plan: off-peak mode kept raw");
+        check(car.deps[0].on && car.deps[0].minutes == 7 * 60 + 30 && "Weekdays".equals(car.deps[0].days()) && car.deps[0].climate,
+            "plan: departure 1 7:30 AM weekdays with climate");
+        check(!car.deps[1].on && "Weekends".equals(car.deps[1].days()) && car.deps[1].defrost, "plan: departure 2 off, weekends, defrost");
+        check(java.util.Arrays.equals(car.econArray(), java.util.Arrays.copyOf(ECON, 9)), "plan: unchanged off-peak gives back the car's 9 values");
+        check(java.util.Arrays.equals(car.departArray(), DEP), "plan: unchanged departures give back the car's 28 values");
+
+        ChargePlan want = new ChargePlan();
+        want.name = "Daily";
+        want.acLimit = 83;
+        Changes ch = Changes.between(car, want);
+        check(ch.commands == Changes.LIMITS && ch.list.size() == 1 && "100%".equals(ch.list.get(0).from) && "83%".equals(ch.list.get(0).to),
+            "changes: only the AC limit, 100% -> 83%");
+        check(ch.limitsRaw()[0] == 166 && ch.limitsRaw()[1] == 200, "changes: limits sent as half steps, DC kept (166, 200)");
+
+        want = new ChargePlan();
+        want.weekday = new int[] { 22 * 60 + 10, 6 * 60 };
+        ChargePlan.Departure d = new ChargePlan.Departure();
+        d.set = true; d.on = true; d.minutes = 8 * 60 + 50; d.days = new boolean[] { true, true, true, true, true, true, true }; d.climate = false; d.defrost = true;
+        want.deps[1] = d;
+        ch = Changes.between(car, want);
+        check(ch.commands == (Changes.OFFPEAK | Changes.DEPARTURE), "changes: off-peak and departure only");
+        int[] e = ch.result.econArray();
+        check(e[0] == 22 && e[1] == 1 && e[2] == 6 && e[3] == 0 && e[4] == 22 && e[8] == 1, "changes: off-peak 10:10 PM - 6 AM, weekend and mode kept");
+        int[] dp = ch.result.departArray();
+        check(dp[10] == 8 && dp[11] == 5 && dp[12] == 1 && dp[18] == 1 && dp[19] == 1 && dp[24] == 0 && dp[27] == 1, "changes: departure 2 at 8:50, every day, on, defrost");
+        check(dp[25] == 22 && dp[26] == 1 && dp[21] == 20 && dp[0] == 7, "changes: climate temperatures and departure 1 kept as read");
+
+        ChargePlan same = new ChargePlan();
+        same.acLimit = 100; same.current = 0;
+        check(Changes.between(car, same).none(), "changes: a plan the car already has sends nothing");
+
+        Snapshot bare = Decoder.decode(driving(), 0);
+        ChargePlan noGroups = ChargePlan.fromCar(bare);
+        want = new ChargePlan();
+        want.weekday = new int[] { 0, 60 };
+        want.current = 1;
+        ch = Changes.between(noGroups, want);
+        check(ch.none() && ch.skipped.size() == 2, "changes: nothing sent for settings the car hasn't reported");
+
+        ChargePlan back = ChargePlan.decode(ch.result.with(want).encode());
+        check(back != null && back.weekday[1] == 60 && back.current == 1, "plan: saved and read back");
+        want = car.copy(); want.name = "Home";
+        ChargePlan b2 = ChargePlan.decode(want.encode());
+        check(b2 != null && b2.deps[0].same(car.deps[0]) && b2.deps[1].same(car.deps[1]) && "Home".equals(b2.name), "plan: departures saved and read back");
+    }
+
+    static void stops() {
+        Snapshot s = Decoder.decode(realAc().set("DISPLAY_SOC", 127).set("TARGET_SOC_SLOW", 160), 0);   // 63.5 %, AC limit 80
+        ChargePlan p = Stop.plan(s);
+        check(p != null && p.acLimit == 60 && p.dcLimit == -1, "stop: AC limit to 60% at 63.5%, DC left alone");
+        Changes ch = Changes.between(ChargePlan.fromCar(s), p);
+        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 120 && ch.limitsRaw()[1] == 200, "stop: one setTargetSOC (120, 200)");
+        check(Stop.plan(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)) == null
+            && Stop.why(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)).contains("below 50%"), "stop: refused below 50% (the lowest limit)");
+        check(Stop.plan(Decoder.decode(driving(), 0)) == null && Stop.why(Decoder.decode(driving(), 0)).contains("isn't charging"), "stop: refused when not charging");
+        Snapshot dc = Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 150).set("TARGET_SOC_QUICK", 180), 0);
+        p = Stop.plan(dc);
+        check(p != null && p.dcLimit == 70 && p.acLimit == -1, "stop: on DC, the DC limit (75% -> 70%)");
+        ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(80, 100));
+        check(ch.none(), "resume: nothing to send when the limits are already back");
+    }
+
+    static void status() {
+        Snapshot s = Decoder.decode(realAc(), 0);
+        String j = StatusJson.of(s, null, null);
+        check(j.contains("\"state\":\"ac\"") && j.contains("\"power_kw\":6.6") && j.contains("\"range\":265.0") && j.contains("\"range_unit\":\"mi\""),
+            "status json: state, power, range in miles");
+        check(!j.contains("VCMS") && !j.contains("PCID"), "status json: no raw signals");
+        j = StatusJson.of(Decoder.decode(driving(), 0), null, null);
+        check(j.contains("\"power_kw\":null") && j.contains("\"minutes_left\":null") && j.endsWith("}"), "status json: unknowns are null");
+    }
+
+    static void mqtt() {
+        byte[] c = MqttTest.connect("kw", "u", "p");
+        check(c[0] == 0x10 && c[1] == c.length - 2 && c[8] == 4 && c[9] == (byte) 0xC2, "mqtt: CONNECT with user and password, clean session");
+        byte[] p = MqttTest.publish("kilowatch/status", "{}", true);
+        check(p[0] == 0x31 && p[1] == 2 + 16 + 2, "mqtt: retained PUBLISH");
+        byte[] big = MqttTest.publish("t", new String(new char[200]).replace('\0', 'x'), false);
+        check(big[0] == 0x30 && (big[1] & 0xff) == (203 % 128 | 0x80) && big[2] == 1, "mqtt: length over 127 in two bytes");
+        String d = Mqtt.discovery("kilowatch", Mqtt.SENSORS[0], "mi");
+        check(d.contains("\"unique_id\":\"kilowatch_battery\"") && d.contains("value_json.battery"), "mqtt: Home Assistant discovery");
+    }
+
+    static void samples() {
+        Mem m = new Mem();
+        Sessions t = new Sessions(m);
+        long sec = 1000;
+        for (int i = 0; i <= 120; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 10), i * 5 * sec));
+        Sessions.Session e = t.update(Decoder.decode(notCharging(realAc()), 121 * 5 * sec));
+        java.util.List<float[]> sm = t.samples(e);
+        check(sm.size() == 21 && Math.abs(sm.get(0)[2] - 6.6f) < 0.01 && sm.get(20)[0] == 10f, "samples: one every 30 s with power, 10 minutes");
+        Sessions t2 = new Sessions(m);
+        t2.update(Decoder.decode(realAc(), 0));
+        Sessions.Session tiny = t2.close();
+        check(tiny == null && !m.m.containsKey("samples-0.csv"), "samples: dropped with a session too short to log");
+    }
 
     public static void main(String[] a) {
         // the bug in 0.1.0: V2L the whole time, driving and charging
@@ -103,6 +218,12 @@ public class CoreTest {
         check(t2.history().size() == 2, "away session logged");
         Sessions t3 = new Sessions(new Mem());
         check(t3.away(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 0)) == null, "no last snapshot -> no away session");
+
+        plans();
+        stops();
+        status();
+        mqtt();
+        samples();
 
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

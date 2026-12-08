@@ -1,0 +1,19 @@
+package android.content;
+
+import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
+
+public class Context {
+    public static final int MODE_PRIVATE = 0;
+    private static final Map<String, SharedPreferences> PREFS = new HashMap<String, SharedPreferences>();
+    public static File files = new File(System.getProperty("java.io.tmpdir"), "kilowatch-preview");
+    public SharedPreferences getSharedPreferences(String name, int mode) {
+        SharedPreferences p = PREFS.get(name);
+        if (p == null) PREFS.put(name, p = new SharedPreferences());
+        return p;
+    }
+    public File getFilesDir() { files.mkdirs(); return files; }
+    public Context getApplicationContext() { return this; }
+    public void startService(Intent i) { }
+}

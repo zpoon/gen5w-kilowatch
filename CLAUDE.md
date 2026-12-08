@@ -7,11 +7,20 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 
 ## Rules
 
-- Read only until each setter is reviewed on its own (`setTargetSOCext`, `setOBCCurrent`/
-  `setVCMSCurrent`, `setEconomicChargeTime`, `setDepartTimeNClimateSet`, V2L limit). With
-  HMG-API, commands go through `hmgapid vehicle-do` once HMG-API offers them.
+- Only the reviewed setters in `Signals.SETTERS` (`setTargetSOC`, `setOBCCurrent`,
+  `setEconomicChargeTime`, `setDepartTimeNClimateSet`; reviews in `notes/vehicle-commands.md`),
+  only through `CarWriter`, only when the owner switched changes on (default off), each shown
+  first, logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
+  ...) needs its own review first. With HMG-API, commands go through `hmgapid vehicle-do`
+  once HMG-API offers them.
+- Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
+  Its one action is stop/resume a charge (owner's call, 2026-12-07): POST `/api/stop` and
+  `/api/resume`, logged in, with our `X-Kilowatch` header and same origin, only with its own
+  switch (`remoteStop`) and "allow changes" both on (off by default). It stops by lowering
+  the limit in use with the reviewed `setTargetSOC` (`core/Stop`), not `setChgStopSta`
+  (argument unknown). Home Assistant (MQTT) only publishes. Both off by default.
 - Never read the Plug & Charge contract ids (`CCM_*PCID*`, `Signals.forbidden`), VIN,
-  serials or location. No manufacturer files or images in the repo.
+  serials or location (places are picked by hand). No manufacturer files or images in the repo.
 - Commits authored as Nick; Claude only as co-author; no links to Claude sessions.
 
 ## Layout
@@ -21,8 +30,19 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (session log, "while the car was off" estimate). Tested by `tests/run.sh`.
 - `HevSource`: the car's EV service by name (reflection): `com.hkmc.Service.HEV_SERVICE`,
   `HEVManager$HEVFlag`, `getHEVStatus(int)` and allowlisted `get*` groups only.
-- `Monitor`: service, polls every 5 s (1 s while the screen is open), logs sessions and
-  raw signal changes (`signals.csv`). `DashView`: the whole UI drawn at 1920x720.
+- `core/ChargePlan` (the car's charge settings from `getLastEconomicChargeTime`/
+  `getLastDepartTimeNClimateSet`, and wanted plans; unknown fields carried as read),
+  `core/Changes` (what a plan would change, which setters), `core/StatusJson`, `core/Mqtt`
+  (publish-only client, Home Assistant discovery), `core/Qr` (QR maker for the remote URL).
+- `Monitor`: service, polls every 5 s (1 s while the screen is open), logs sessions (with
+  30 s samples for the graph) and raw signal and group changes (`signals.csv`); starts
+  `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
+  writer. `Plans`: presets and places. `DashView`: the whole UI drawn at 1920x720 (pages:
+  Charging, Plan + places editor, History + session, Remote, Signals).
+- `tools/preview/run.sh`: draws every screen off-car to PNGs (Java2D stand-ins for
+  android.graphics in `tools/preview/stubs`); look at them after any UI change.
+- Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
+  `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).
 - Build: `tools/build_apk.sh` (d8 crashes on JDK 21 with inner classes: it uses JDK 17),
   `tools/make_package.sh`, `tools/make_hmgapi_mod.sh`. Keys: `~/hmg-private/keys`
   (`kilowatch.jks` for the APK, `kilowatch-mod.key` for the mod), CI secrets
@@ -32,6 +52,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 
 - Calibrate the decoder from real logs. Done for driving and Level 2 AC (Ioniq 5 US 260903,
   2026-12-07: plug `STD_CHA`, charging `CHG_STS`, AC power `OBC_ACPWRDIS` 0.1 kW; `VCMS_V2LMODE`,
-  `CHARGE_STATE` and the inlet types don't change). Still needed: DC, V2L, parked with climate.
+  `CHARGE_STATE` and the inlet types don't change). DC and V2L run on guesses (the owner has
+  no DC charger nearby and doesn't use V2L); parked with climate still needed.
+- Setters on the car (0.2.0): whether 1 % limits stick, the read-back of the current, the
+  10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
+  temperature values mean (kept as read until then).
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

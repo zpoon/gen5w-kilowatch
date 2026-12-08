@@ -1,28 +1,41 @@
 # Kilowatch
 
+<img src="docs/icon.png" width="96" alt="Kilowatch icon">
+
 An EV charging dashboard for Hyundai/Kia/Genesis **Gen5W** head units (Android 4.4),
 installed as a NEMESIS package or as an HMG-API mod. Built for the Ioniq 5 first.
 
-**0.1.0 is read-only:** it reads the car's EV service and never sends anything to the car.
-Changing charge limits, current, off-peak hours and departure times comes later, one
-reviewed setting at a time.
+**Changing settings is off by default.** Switched on (Remote page), Kilowatch can send charge
+limits, AC current, off-peak hours and departure times to the car through the car's own
+settings service: it shows every change first, logs it and reads it back. Each of these
+four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent.
 
 ![Charging screen (mockup)](docs/mockups/charging.png)
 
 ![Places and schedules (mockup)](docs/mockups/places.png)
 
-Mockups of where the app is going: the charging screen, and the planned places and
-schedules editor with 1% charge-limit steps (not in 0.1.0, which is read-only).
+Mockups: the charging screen, and the places and schedules editor with 1% charge-limit
+steps.
 
 ## What it shows
 
 - **Charging:** battery ring with your limit, charging power, time left and when it'll be
   done, range now and at the limit, and V2L output. The battery inside the car drawing
   lights to the charge level and pulses slowly while energy flows.
-- **Schedule:** the charge settings the car has now (read-only in this version).
+- **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
+  Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
+  AC current, off-peak hours and two departures with climate and defrost. Tap one to see
+  what it would change, then send it. You pick the place: Kilowatch never reads the car's
+  location.
 - **History:** every charging session with energy and cost (your home and DC rates), and
   what charged while the car was off (the head unit is suspended then, so that one is
-  worked out from the battery level before and after).
+  worked out from the battery level before and after). Tap a session for its power and
+  battery graph.
+- **Remote:** the switch for changing settings, your rates, a status page for your phone
+  on the same Wi-Fi as the car (PIN, QR code), which can also stop and resume a charge if
+  you allow it (it lowers the charge limit; Resume puts it back), and Home Assistant over MQTT
+  (publish only, with discovery). Both off by default. Either needs the head unit's Wi-Fi
+  client, and while that's connected wireless CarPlay can drop every 1–2 minutes.
 - **Signals:** every raw value the car reports, with **Save to USB**, for checking the
   readings.
 
@@ -39,11 +52,10 @@ unit). Only tested off-car so far.
 
 ## Readings still being checked
 
-Only the battery level's scaling is known for sure. Every other scaling and the charging
-state rules are best guesses from the signal names, kept in one file
-(`app/src/com/nemesis/kilowatch/core/Decoder.java`, marked "TO CHECK") until logs from a
-parked, an AC-charging and a DC-charging car confirm them. AC charging power shows a dash
-until then. Signals → Save to USB writes those logs.
+Driving and Level 2 AC readings come from a real Ioniq 5 log. DC charging and V2L are
+still best guesses from the signal names, kept in one file
+(`app/src/com/nemesis/kilowatch/core/Decoder.java`, marked "TO CHECK"). Signals → Save to
+USB writes the logs that check them, and the log of every change sent to the car.
 
 ## Build
 
@@ -52,6 +64,8 @@ ANDROID_SDK=<sdk> tools/build_apk.sh       # tests, then app/kilowatch.apk (JDK 
 tools/make_package.sh                       # dist/kilowatch.zip + USB bundle
 tools/make_hmgapi_mod.sh "$(tools/get_hmgapi_sdk.sh /tmp/sdk)" <mod key>
 sh tests/run.sh                             # off-car tests only
+tools/preview/run.sh build/preview          # every screen drawn off-car, as PNGs
+tools/make_icons.sh                         # every icon, from docs/assets/*.svg
 ```
 
 Copyright (C) 2026 Nicholas Torkos. AGPL-3.0 (see `LICENSE`), the same licence as HMG-API. The car drawing is our own; no manufacturer files are in this repo.

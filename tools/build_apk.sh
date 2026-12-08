@@ -30,7 +30,7 @@ sh "$ROOT/tests/run.sh" | tail -n 1 | grep -q "all passed" || { sh "$ROOT/tests/
 echo "== R.java =="
 "$BT/aapt" package -f -m -J "$OUT/gen" -M "$APP/AndroidManifest.xml" -S "$APP/res" -I "$AJ"
 echo "== javac =="
-javac -source 8 -target 8 -Xlint:-options -bootclasspath "$AJ" -classpath "$AJ" -d "$OUT/classes" $(find "$APP/src" "$OUT/gen" -name '*.java')
+javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$AJ" -classpath "$AJ" -d "$OUT/classes" $(find "$APP/src" "$OUT/gen" -name '*.java')
 echo "== dex (d8, min-api 19) =="
 "$BT/d8" --release --min-api 19 --lib "$AJ" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
 V=$(sh "$ROOT/tools/version.sh" name); C=$(sh "$ROOT/tools/version.sh" code)

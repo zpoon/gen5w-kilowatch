@@ -34,10 +34,18 @@ public final class Signals {
         "AVG_FCI", "TERM_AVG_FCI",
     };
 
-    /** read-only group getters (no arguments); nothing named set*, req*, reset* is ever called */
+    /** read-only group getters (no arguments) */
     public static final String[] GROUPS = {
         "getLastOBCCurrentInfo", "getLastEconomicChargeTime", "getLastDepartTimeNClimateSet",
         "getRealSchedInfo", "getChargingInfoGen4",
+    };
+
+    /**
+     * The only setters Kilowatch may call, each reviewed on its own in notes/vehicle-commands.md,
+     * and only when the owner has switched "Let Kilowatch change charge settings" on.
+     */
+    public static final String[] SETTERS = {
+        "setTargetSOC", "setOBCCurrent", "setEconomicChargeTime", "setDepartTimeNClimateSet",
     };
 
     /** true for a name Kilowatch may never read (charging contract ids) */

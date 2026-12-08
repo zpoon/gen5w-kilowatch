@@ -23,7 +23,8 @@ import java.util.Map;
  * Runs while the head unit is on: reads the car every few seconds (once a second while
  * the screen is open), keeps the latest snapshot for the screens, logs charging sessions
  * and, for calibrating the readings, every change in the raw signals (signals.csv,
- * 2 MB, then rotated). Sends nothing to the car.
+ * 2 MB, then rotated). Also runs remote viewing and Home Assistant when they're on.
+ * Never sends anything to the car itself: only CarWriter does, from the Plan screen.
  */
 public final class Monitor extends Service {
     static volatile Snapshot latest;
@@ -49,6 +50,7 @@ public final class Monitor extends Service {
         SharedPreferences p = c.getSharedPreferences("settings", MODE_PRIVATE);
         sessions.homeRate = p.getFloat("homeRate", 0.17f);
         sessions.publicRate = p.getFloat("publicRate", 0.48f);
+        sessions.place = p.getString("lastPlan", "");
         return sessions;
     }
 
@@ -56,6 +58,8 @@ public final class Monitor extends Service {
     public void onCreate() {
         super.onCreate();
         sessions(this);
+        Remote.apply(this);
+        HomeAssistant.apply(this);
         h.post(tick);
     }
 
@@ -105,6 +109,13 @@ public final class Monitor extends Service {
     private void logRaw(Snapshot s) {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, Integer> e : s.raw.entrySet()) b.append(e.getKey()).append('=').append(e.getValue()).append(' ');
+        // groups as name=a:b:c, so the charge settings' raw values can be checked too
+        for (Map.Entry<String, int[]> e : s.groups.entrySet()) {
+            b.append(e.getKey()).append('=');
+            int[] v = e.getValue();
+            for (int i = 0; i < v.length; i++) b.append(i > 0 ? ":" : "").append(v[i]);
+            b.append(' ');
+        }
         String now = b.toString();
         if (now.equals(lastRaw)) return;
         lastRaw = now;
@@ -144,6 +155,11 @@ public final class Monitor extends Service {
         @Override
         public void append(String name, String line) {
             save(name, line + "\n", true);
+        }
+
+        @Override
+        public void delete(String name) {
+            new File(dir, name).delete();
         }
 
         private void save(String name, String text, boolean append) {

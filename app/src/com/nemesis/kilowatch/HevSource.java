@@ -13,19 +13,21 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Reads the car's EV service on the head unit (com.hkmc.hev, read only).
+ * The car's EV service on the head unit (com.hkmc.hev).
  *
  * Everything is looked up by name on the unit itself, so a firmware that numbers things
  * differently can't make it read the wrong value: the service name from
  * com.hkmc.Service.HEV_SERVICE, the signal numbers from HEVManager$HEVFlag, and only
  * getHEVStatus(int) plus the get* group getters in Signals.GROUPS are ever called.
- * The service needs no permission for these reads.
+ * The service needs no permission for these reads. The only calls that change anything are
+ * the reviewed setters in Signals.SETTERS, made through set() by CarWriter.
  */
 final class HevSource implements CarSource {
     private static final Set<String> GROUPS = new HashSet<String>(Arrays.asList(Signals.GROUPS));
 
     private Object svc;
     private Method status;
+    private Class<?> itf;
     private final Map<String, Integer> numbers = new HashMap<String, Integer>();
     private final Map<String, Method> getters = new HashMap<String, Method>();
     String error;
@@ -39,7 +41,7 @@ final class HevSource implements CarSource {
             if (binder == null) { error = "EV service not running"; return false; }
             Object s = Class.forName("com.hkmc.hev.IHEVService$Stub")
                 .getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, binder);
-            Class<?> itf = Class.forName("com.hkmc.hev.IHEVService");
+            itf = Class.forName("com.hkmc.hev.IHEVService");
             status = itf.getMethod("getHEVStatus", int.class);
             for (Field f : Class.forName("com.hkmc.hev.HEVManager$HEVFlag").getFields()) {
                 if (Modifier.isStatic(f.getModifiers()) && f.getType() == int.class && !Signals.forbidden(f.getName())) {
@@ -83,6 +85,13 @@ final class HevSource implements CarSource {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** one of the reviewed setters (Signals.SETTERS), for CarWriter only */
+    void set(String name, Class<?>[] types, Object[] args) throws Exception {
+        if (!Arrays.asList(Signals.SETTERS).contains(name)) throw new SecurityException(name);
+        if (svc == null) throw new IllegalStateException("EV service not connected");
+        itf.getMethod(name, types).invoke(svc, args);
     }
 
     static String root(Throwable t) {

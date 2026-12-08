@@ -1,0 +1,46 @@
+package android.graphics;
+
+import java.awt.*;
+import java.awt.geom.*;
+import java.awt.image.BufferedImage;
+
+/** Java2D stand-in for the calls DashView makes, so the screens can be drawn off-car. */
+public class Canvas {
+    final Graphics2D g;
+    private final java.util.ArrayDeque<AffineTransform> stack = new java.util.ArrayDeque<AffineTransform>();
+
+    public Canvas(BufferedImage img) {
+        g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+    }
+
+    public void drawColor(int c) { AffineTransform t = g.getTransform(); g.setTransform(new AffineTransform()); g.setColor(new java.awt.Color(c, true)); g.fillRect(0, 0, 4000, 4000); g.setTransform(t); }
+    public int save() { stack.push(g.getTransform()); return stack.size(); }
+    public void restore() { g.setTransform(stack.pop()); }
+    public void translate(float x, float y) { g.translate(x, y); }
+    public void scale(float x, float y) { g.scale(x, y); }
+
+    void paint(Shape s, Paint p) {
+        p.apply(g);
+        if (p.style == Paint.Style.STROKE) g.draw(s); else g.fill(s);
+    }
+
+    public void drawRect(float l, float t, float r, float b, Paint p) { paint(new Rectangle2D.Float(l, t, r - l, b - t), p); }
+    public void drawRect(RectF r, Paint p) { drawRect(r.left, r.top, r.right, r.bottom, p); }
+    public void drawRoundRect(RectF r, float rx, float ry, Paint p) { paint(new RoundRectangle2D.Float(r.left, r.top, r.width(), r.height(), rx * 2, ry * 2), p); }
+    public void drawOval(RectF r, Paint p) { paint(new Ellipse2D.Float(r.left, r.top, r.width(), r.height()), p); }
+    public void drawCircle(float x, float y, float rad, Paint p) { paint(new Ellipse2D.Float(x - rad, y - rad, rad * 2, rad * 2), p); }
+    public void drawArc(RectF r, float start, float sweep, boolean center, Paint p) { paint(new Arc2D.Float(r.left, r.top, r.width(), r.height(), -start, -sweep, center ? Arc2D.PIE : Arc2D.OPEN), p); }
+    public void drawLine(float a, float b, float c, float d, Paint p) { p.apply(g); g.draw(new Line2D.Float(a, b, c, d)); }
+    public void drawPath(Path path, Paint p) { paint(path.p, p); }
+    public void drawText(String s, float x, float y, Paint p) {
+        p.apply(g);
+        g.setFont(p.font());
+        float w = (float) g.getFontMetrics().getStringBounds(s, g).getWidth();
+        if (p.align == Paint.Align.CENTER) x -= w / 2; else if (p.align == Paint.Align.RIGHT) x -= w;
+        g.setPaint(new java.awt.Color(p.color, true));
+        g.drawString(s, x, y);
+    }
+}
