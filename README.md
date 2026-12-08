@@ -8,14 +8,21 @@ installed as a NEMESIS package or as an HMG-API mod. Built for the Ioniq 5 first
 **Changing settings is off by default.** Switched on (Remote page), Kilowatch can send charge
 limits, AC current, off-peak hours and departure times to the car through the car's own
 settings service: it shows every change first, logs it and reads it back. Each of these
-four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent.
+four was reviewed on its own (`notes/vehicle-commands.md`). Nothing else is ever sent to the car.
 
-![Charging screen (mockup)](docs/mockups/charging.png)
+![Charging](docs/mockups/charging.png)
 
-![Places and schedules (mockup)](docs/mockups/places.png)
+| | |
+|---|---|
+| ![Charge plan](docs/mockups/plan.png) | ![Places editor](docs/mockups/places.png) |
+| ![Send to car](docs/mockups/send-to-car.png) | ![History](docs/mockups/history.png) |
+| ![Session graph](docs/mockups/session.png) | ![Remote and settings](docs/mockups/remote-settings.png) |
 
-Mockups: the charging screen, and the places and schedules editor with 1% charge-limit
-steps.
+| Remote page on your phone | Kilowatch Cloud |
+|---|---|
+| ![Remote page](docs/mockups/remote-page.png) | ![Kilowatch Cloud](docs/mockups/cloud.png) |
+
+Screens of 0.3.0, drawn off-car by `tools/preview` with made-up car data.
 
 ## What it shows
 
