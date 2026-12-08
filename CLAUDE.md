@@ -61,7 +61,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`).
 - `core/Precondition` + `PrecondControl`: the "Precondition" switch on the Charging page
-  (start / keep alive / stop, 2-minute confirm, warm and setting checks). No `Starter` yet:
+  (start / keep alive / stop, 2-minute confirm, warm and setting checks; not offered while
+  fast charging, nor while AC charging unless the car is READY). No `Starter` yet:
   starting needs the route-conditioning commands reviewed first, so a tap only explains;
   the switch and the warming animation follow the car's own indicator meanwhile.
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
