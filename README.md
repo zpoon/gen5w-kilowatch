@@ -1,5 +1,7 @@
 # Kilowatch
 
+<img src="docs/icon.png" width="96" alt="Kilowatch icon">
+
 An EV charging dashboard for Hyundai/Kia/Genesis **Gen5W** head units (Android 4.4),
 installed as a NEMESIS package or as an HMG-API mod. Built for the Ioniq 5 first.
 
@@ -62,6 +64,7 @@ tools/make_package.sh                       # dist/kilowatch.zip + USB bundle
 tools/make_hmgapi_mod.sh "$(tools/get_hmgapi_sdk.sh /tmp/sdk)" <mod key>
 sh tests/run.sh                             # off-car tests only
 tools/preview/run.sh build/preview          # every screen drawn off-car, as PNGs
+tools/make_icons.sh                         # every icon, from docs/assets/*.svg
 ```
 
 Copyright (C) 2026 Nicholas Torkos. AGPL-3.0 (see `LICENSE`), the same licence as HMG-API. The car drawing is our own; no manufacturer files are in this repo.

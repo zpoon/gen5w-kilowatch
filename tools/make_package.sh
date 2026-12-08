@@ -26,6 +26,13 @@ if not re.fullmatch(r"\d+(\.\d+)*", kv.get("package-version", "")): errs.append(
 if len(kv.get("short-desc", "")) > 64: errs.append("short-desc over 64 characters")
 if len(kv.get("detailed-desc", "")) > 256: errs.append("detailed-desc over 256 characters")
 if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", kv.get("id", "")) or ".." in kv["id"]: errs.append("bad id")
+fav = kv.get("favicon", "")
+if fav:
+    import os
+    path = os.path.join(os.path.dirname(sys.argv[1]), fav)
+    if fav.startswith("/") or ".." in fav or not os.path.isfile(path): errs.append("favicon missing: " + fav)
+    elif os.path.getsize(path) > 262144: errs.append("favicon over 256 KiB")
+    elif open(path, "rb").read(8) != b"\x89PNG\r\n\x1a\n": errs.append("favicon is not a PNG")
 if errs: sys.exit("NEMESIS.data: " + "; ".join(errs))
 PY
 ( cd "$STAGE" && zip -r -X "$ROOT/dist/kilowatch.zip" . -x '.*' -x '*/.keep' >/dev/null )

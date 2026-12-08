@@ -9,6 +9,8 @@ detailed-desc=Charging power, time left, limits and range; charge presets and pl
 os=CVEV.*,NEEV.*,NEEV23.*,NEEV23SE.*,CEEV.*
 models=any
 repository=https://github.com/zpoon/gen5w-Kilowatch
+# NEMESIS 1.17+ shows it in the Store, My Packages and Package Manager; 1.16 ignores it
+favicon=favicon.png
 preinstall=scripts/pre.sh
 postinstall=scripts/post.sh
 
