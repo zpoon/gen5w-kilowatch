@@ -39,8 +39,7 @@ Screens drawn off-car by `tools/preview` with made-up car data.
 - **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
   AC current, off-peak hours and two departures with climate and defrost. Tap one to see
-  what it would change, then send it. Battery conditioning switches on or off from its row. You pick the place: Kilowatch never reads the car's
-  location.
+  what it would change, then send it. Battery conditioning switches on or off from its row.
 - **History:** every charging session with energy and cost (your home and DC rates), and
   what charged while the car was off (the head unit is suspended then, so that one is
   worked out from the battery level before and after). Tap a session for its power and
@@ -68,7 +67,9 @@ gets the car's position, VIN or raw signals.
 
 Save a spot for Home or Work (park there, **Save this spot**, pick a radius). Arriving there
 sends that place's charge settings automatically (with changing settings switched on);
-**Anywhere else** is sent when you plug in away from your spots. The position stays on the car.
+**Anywhere else** is sent when you plug in clearly away from them, once at least one spot is
+saved (until then it's never sent, and its card doesn't say "auto"). Set each place's limits
+before saving its spot. The position stays on the car: never logged, exported or sent.
 
 ## Install
 
