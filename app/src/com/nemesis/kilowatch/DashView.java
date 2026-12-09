@@ -1135,6 +1135,12 @@ final class DashView extends View {
         } });
         float y = wrap("Let Kilowatch change the car's charge limits, AC current, off-peak hours and departures from the Plan page.", 160, 136, 440, 19, TEXT);
         y = wrap(allow ? "On. Each change is shown before it's sent, logged, and read back from the car." : "Off: Kilowatch only reads.", 160, y + 6, 440, 18, allow ? CYAN : DIM);
+        // test: readings while the car charges with the head unit off (Awake)
+        final boolean awake = Awake.on(ctx);
+        text("Stay awake while charging", 160, 312, 20, TEXT, regular, Paint.Align.LEFT);
+        text(awake ? "Test: awake while charging, woken every 5 min." : "Test, off: the head unit sleeps as usual.",
+            160, 340, 15, awake ? CYAN : GREY, regular, Paint.Align.LEFT);
+        toggle(552, 290, awake, new Runnable() { public void run() { Awake.set(ctx, !Awake.on(ctx)); } });
         label("Rates", 160, 380);
         row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 160, 608, 430, TEXT, new Runnable() { public void run() {
             ask("AC rate, $ per kWh", String.valueOf(sp.getFloat("homeRate", 0.17f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "homeRate"));

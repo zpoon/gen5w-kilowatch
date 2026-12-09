@@ -4,6 +4,7 @@ import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.location.Location;
 import android.location.LocationListener;
@@ -78,8 +79,14 @@ public final class Monitor extends Service {
         HomeAssistant.apply(this);
         Cloud.apply(this);
         startLocation();
+        Awake.started(this);
+        IntentFilter sf = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        sf.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screen, sf);
         h.post(tick);
     }
+
+    private final Awake.Screen screen = new Awake.Screen();
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
@@ -108,6 +115,7 @@ public final class Monitor extends Service {
         }
         sessions.update(s);
         latest = s;
+        Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
         PrecondControl.step(this, s);
         geofence(s);
@@ -181,6 +189,7 @@ public final class Monitor extends Service {
     @Override
     public void onDestroy() {
         h.removeCallbacks(tick);
+        try { unregisterReceiver(screen); } catch (Throwable ignored) { }
         try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(where); } catch (Throwable ignored) { }
         if (sessions != null) sessions.close();
         super.onDestroy();
