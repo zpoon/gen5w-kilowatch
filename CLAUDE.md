@@ -86,10 +86,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   2026-12-07: plug `STD_CHA`, charging `CHG_STS`, AC power `OBC_ACPWRDIS` 0.1 kW; `VCMS_V2LMODE`,
   `CHARGE_STATE` and the inlet types don't change). DC and V2L run on guesses (the owner has
   no DC charger nearby and doesn't use V2L); parked with climate still needed.
-- Setters on the car: whether 1 % limits stick, the read-back of the current, the
+- Setters on the car: `setTargetSOC` works, also while AC charging (2026-12-08: read back
+  80/80, then the owner's 80 -> 100 % mid-charge took). Still open: whether 1 % limits stick, the read-back of the current, the
   10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
   temperature values mean (kept as read until then).
 - On the car: does the head unit's Android 4.4 reach a self-hosted server (HTTP on the LAN,
-  or HTTPS through the bundled roots), does the nav GPS reach `LocationManager.GPS_PROVIDER`.
+  or HTTPS through the bundled roots). The nav GPS does reach `LocationManager.GPS_PROVIDER`
+  (2026-12-08: the geofence had a fix on plug-in). That plug-in sent the untouched default
+  "Anywhere else" (80/80) at home over the owner's 100 %: it now needs another place with a
+  spot and a fix clearly outside every spot.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

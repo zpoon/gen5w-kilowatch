@@ -132,6 +132,14 @@ public class CoreTest {
         check(g.update(40.7128, -74.0060, 400, false, pl) == -1, "geofence: a fix worse than the radius doesn't count");
         check(g.update(40.80, -74.10, 10, true, pl) == 2, "geofence: plugged in away from every spot sends Anywhere else");
         check(g.update(40.80, -74.10, 10, true, pl) == -1, "geofence: ... once");
+        Geofence n = new Geofence();
+        check(n.update(40.7129, -74.0061, 400, true, pl) == -1, "geofence: plugged in with a fix too rough to rule out home sends nothing");
+        check(n.update(40.7129, -74.0061, 400, false, pl) == -1 && n.update(40.7146, -74.0060, 10, true, pl) == -1,
+            "geofence: plugged in 200 m from home, inside the exit margin, isn't clearly away");
+        ChargePlan[] none = { new ChargePlan(), new ChargePlan(), new ChargePlan() };
+        check(!Geofence.awayArmed(none) && new Geofence().update(40.80, -74.10, 10, true, none) == -1,
+            "geofence: with no spot saved, Anywhere else is never sent (it once overwrote 100% at home)");
+        check(Geofence.awayArmed(pl), "geofence: with a spot saved, Anywhere else is armed");
         Geofence r = new Geofence(0, false);
         check(r.update(40.7128, -74.0060, 10, false, pl) == -1 && r.at == 0, "geofence: starting the car where it was parked isn't an arrival");
         ChargePlan back = ChargePlan.decode(home.encode());
