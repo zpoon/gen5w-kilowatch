@@ -16,7 +16,9 @@ public class Context {
     public File getFilesDir() { files.mkdirs(); return files; }
     public Context getApplicationContext() { return this; }
     public void startService(Intent i) { }
-    public static final String LOCATION_SERVICE = "location";
+    public static final String LOCATION_SERVICE = "location", POWER_SERVICE = "power", ALARM_SERVICE = "alarm";
+    public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { return null; }
+    public void unregisterReceiver(BroadcastReceiver r) { }
     public Object getSystemService(String n) { return new android.location.LocationManager(); }
     public android.content.pm.PackageManager getPackageManager() { return null; }
     public android.content.res.AssetManager getAssets() { return new android.content.res.AssetManager(); }

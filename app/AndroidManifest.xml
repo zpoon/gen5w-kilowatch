@@ -11,6 +11,8 @@
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <!-- Save to USB: on these head units this permission gives the app the media_rw group -->
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+  <!-- "Stay awake while charging" (off by default): a wake lock while charging, a wake-up alarm while plugged in -->
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <application
       android:label="Kilowatch"
       android:icon="@drawable/ic_launcher"
@@ -29,6 +31,7 @@
       </intent-filter>
     </activity>
     <service android:name=".Monitor" android:exported="false" />
+    <receiver android:name=".Awake$Alarm" android:exported="false" />
     <receiver android:name=".Monitor$Boot" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -65,6 +65,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   fast charging, nor while AC charging unless the car is READY). No `Starter` yet:
   starting needs the route-conditioning commands reviewed first, so a tap only explains;
   the switch and the warming animation follow the car's own indicator meanwhile.
+- `Awake` (test, 2026-12-09): "Stay awake while charging" (Remote page, off by default): a
+  partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
+  `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
+  time asleep, wake lock and alarms. To learn whether the readings keep coming while the car
+  charges with the head unit off; before it, the unit woke itself every 30 min for ~2 h after
+  switch-off, then stayed down (Dec 8 logs).
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).
