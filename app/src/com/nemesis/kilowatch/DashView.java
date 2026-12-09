@@ -733,13 +733,16 @@ final class DashView extends View {
             hit(l, t, l + 444, t + 140, new Runnable() { public void run() { open(car, pr); } });
         }
         label("Places", 956, 438);
+        final ChargePlan[] all = new ChargePlan[Plans.PLACES];
+        for (int i = 0; i < Plans.PLACES; i++) all[i] = Plans.place(getContext(), i);
         for (int i = 0; i < Plans.PLACES; i++) {
-            final ChargePlan pl = Plans.place(getContext(), i);
+            final ChargePlan pl = all[i];
+            boolean auto = i == Plans.PLACES - 1 ? com.nemesis.kilowatch.core.Geofence.awayArmed(all) : com.nemesis.kilowatch.core.Geofence.hasSpot(pl);
             float l = 956 + i * 306;
             r.set(l, 456, l + 290, 560);
             p.setColor(0xFF1D2733); c.drawRoundRect(r, 16, 16, p);
             text(pl.name, l + 22, 496, 22, TEXT, regular, Paint.Align.LEFT);
-            text("AC " + pct(pl.acLimit) + " · " + cur(pl.current) + (com.nemesis.kilowatch.core.Geofence.hasSpot(pl) ? " · auto" : ""),
+            text("AC " + pct(pl.acLimit) + " · " + cur(pl.current) + (auto ? " · auto" : ""),
                 l + 22, 532, 17, DIM, regular, Paint.Align.LEFT);
             hit(l, 456, l + 290, 560, new Runnable() { public void run() { open(car, pl); } });
         }
