@@ -118,10 +118,12 @@ jobs:
           rm -f "$RUNNER_TEMP/mod.key" "$RUNNER_TEMP/mod.key.pub"
 
       - name: Name the APK and write checksums
+        shell: bash
         run: |
           V=$(sh tools/version.sh name)
           cp app/kilowatch.apk "dist/kilowatch-$V.apk"
-          ( cd dist && sha256sum gen5w-Kilowatch-USB.zip kilowatch.zip kilowatch-*.zip "kilowatch-$V.apk" > SHA256SUMS )
+          # the mod's zips are there only with the HMGAPI_MOD_KEY secret
+          ( cd dist && shopt -s nullglob && sha256sum gen5w-Kilowatch-USB.zip kilowatch.zip kilowatch-*.zip kilowatch-*.apk > SHA256SUMS )
           cat dist/SHA256SUMS
 
       - uses: actions/upload-artifact@v4
