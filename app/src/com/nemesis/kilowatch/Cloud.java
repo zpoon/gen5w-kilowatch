@@ -154,7 +154,7 @@ final class Cloud implements Runnable {
             String peak = Float.isNaN(s.peakKw) ? "" : String.format(Locale.US, "\"peak_kw\":%.1f,", s.peakKw);
             String j = String.format(Locale.US, "{\"start\":%d,\"end\":%d,\"kind\":\"%s\",\"soc0\":%.1f,\"soc1\":%.1f,\"kwh\":%.2f,"
                 + "\"cost\":%.2f,%s\"estimated\":%s,\"place\":\"%s\"}",
-                s.start, s.end, esc(s.kind), s.soc0, s.soc1, s.kwh, s.cost, peak, s.estimated, esc(s.place));
+                s.start, s.end, esc(s.kind), s.soc0, s.soc1, s.kwh, s.cost, peak, s.estimated, esc(s.where.isEmpty() ? s.place : s.where));
             post(url + "/api/car/session", j, token);
             prefs(app).edit().putLong("cloudSessionsUpTo", s.end).apply();
         }

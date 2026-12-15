@@ -107,7 +107,17 @@ public final class Preview {
         tap(v, 1820, 262);   // change off-peak on
         tap(v, 1820, 446);   // change departures on
         shot(v, out, "5-places-editing");
+        // several places of the owner's own, with costs: Work is free, a friend's place
+        int pw = Plans.add(ctx), pf = Plans.add(ctx), pg = Plans.add(ctx);
+        com.nemesis.kilowatch.core.ChargePlan w = Plans.place(ctx, 1); w.rate = 0; Plans.savePlace(ctx, 1, w);
+        w = Plans.place(ctx, pw); w.name = "Mom's house"; w.rate = 0.21f; w.acLimit = 90; Plans.savePlace(ctx, pw, w);
+        w = Plans.place(ctx, pf); w.name = "Gym"; w.rate = 0.35f; Plans.savePlace(ctx, pf, w);
+        w = Plans.place(ctx, pg); w.name = "Cabin"; Plans.savePlace(ctx, pg, w);
+        w = Plans.place(ctx, 0); w.rate = 0.14f; Plans.savePlace(ctx, 0, w);
+        tap(v, 300, 116 + 1 * 44 + 20);   // Work in the list
+        shot(v, out, "5b-places-many");
         v.editing = false;
+        v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");
         tap(v, 1200, 150); shot(v, out, "7-session");
         v.session = null;

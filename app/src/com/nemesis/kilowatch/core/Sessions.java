@@ -20,11 +20,14 @@ public final class Sessions {
         public float soc0, soc1, kwh, cost, peakKw = Float.NaN;
         public boolean estimated;      // from the battery level change, not watched live
         public String place = "";      // the preset or place last sent to the car, if any
+        public String where = "";      // the saved place the car was at (Geofence), if any
+        public float rate = Float.NaN; // that place's cost, $/kWh; NaN: the AC/DC rate by kind
 
         public String csv() {
-            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s",
+            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s",
                 start, end, kind, soc0, soc1, kwh, cost, Float.isNaN(peakKw) ? "" : String.format(Locale.US, "%.1f", peakKw),
-                estimated ? 1 : 0, place.replace(',', ' '));
+                estimated ? 1 : 0, place.replace(',', ' '), where.replace(',', ' '),
+                Float.isNaN(rate) ? "" : String.format(Locale.US, "%.3f", rate));
         }
 
         /** the file with this session's samples (time, battery %, kW), one every 30 s */
@@ -43,6 +46,8 @@ public final class Sessions {
                 s.peakKw = p[7].isEmpty() ? Float.NaN : Float.parseFloat(p[7]);
                 s.estimated = "1".equals(p[8]);
                 if (p.length > 9) s.place = p[9];
+                if (p.length > 10) s.where = p[10];
+                if (p.length > 11 && !p[11].isEmpty()) s.rate = Float.parseFloat(p[11]);
                 return s;
             } catch (NumberFormatException e) {
                 return null;
@@ -70,6 +75,9 @@ public final class Sessions {
     private long lastSample;
     /** the preset or place the app last sent to the car (set by the app) */
     public String place = "";
+    /** the saved place the car is at and its cost (set by the app; "" and NaN: none) */
+    public String where = "";
+    public float whereRate = Float.NaN;
 
     public Sessions(Store store) {
         this.store = store;
@@ -93,6 +101,8 @@ public final class Sessions {
                 open.kind = s.state == Snapshot.State.DC ? "dc" : "ac";
                 open.soc0 = s.soc;
                 open.place = place;
+                open.where = where;
+                open.rate = whereRate;
                 lastSample = Long.MIN_VALUE / 2;
             }
             if (s.time - lastSample >= SAMPLE_EVERY) {
@@ -143,6 +153,7 @@ public final class Sessions {
             Session s = new Session();
             s.start = t; s.end = now.time; s.kind = "away"; s.estimated = true;
             s.soc0 = soc; s.soc1 = now.soc;
+            s.where = where; s.rate = whereRate;   // where the car is parked now: where it charged
             finish(s, Float.isNaN(cap) ? Decoder.DEFAULT_CAPACITY_KWH : cap);
             store.append(LOG, s.csv());
             return s;
@@ -184,7 +195,13 @@ public final class Sessions {
 
     private void finish(Session s, float cap) {
         s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
-        s.cost = s.kwh * ("dc".equals(s.kind) ? publicRate : homeRate);
+        s.cost = s.kwh * rateFor(s);
+    }
+
+    /** the session's own rate (its place's), else the DC rate for fast charging and the AC rate otherwise */
+    public float rateFor(Session s) {
+        if (!Float.isNaN(s.rate)) return s.rate;
+        return "dc".equals(s.kind) ? publicRate : homeRate;
     }
 
     private static float capacity(Snapshot s) {

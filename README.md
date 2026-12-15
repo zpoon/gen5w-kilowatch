@@ -40,6 +40,9 @@ Screens drawn off-car by `tools/preview` with made-up car data.
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
   AC current, off-peak hours and two departures with climate and defrost. Tap one to see
   what it would change, then send it. Battery conditioning switches on or off from its row.
+- **Places:** Home, Work and up to seven of your own (add, rename and delete them on the
+  places page), plus Anywhere else. Each can have its own charging cost, e.g. free at work:
+  sessions logged while the car is at that place's spot use it, everywhere else your AC/DC rates.
 - **Full charges:** **100% once** raises both limits to 100% until the battery is full, then
   puts your limits back. **Full charge once a month** (off by default) does the same for the AC
   limit 30 days after the last full charge, as the owner's manual recommends (100% once a

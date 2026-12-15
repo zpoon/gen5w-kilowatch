@@ -109,6 +109,7 @@ public final class Monitor extends Service {
     private void sample() {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        whereForSessions();
         if (first && !Float.isNaN(s.soc)) {
             first = false;
             Sessions.Session a = sessions.away(s);
@@ -147,11 +148,23 @@ public final class Monitor extends Service {
         }
     }
 
+    private int fenceList = -1;
+
+    /** the saved place the car is at, and its cost, for the session being logged */
+    private void whereForSessions() {
+        int at = fence != null ? fence.at : getSharedPreferences("settings", MODE_PRIVATE).getInt("fenceAt", -1);
+        ChargePlan[] places = Plans.all(this);
+        boolean ok = at >= 0 && at < places.length - 1;
+        sessions.where = ok ? places[at].name : "";
+        sessions.whereRate = ok ? places[at].rate : Float.NaN;
+    }
+
     private void geofence(final Snapshot s) {
         final SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
+        if (fenceList != Plans.listVersion) { fence = null; fenceList = Plans.listVersion; }   // a place added or deleted
         if (fence == null) fence = new Geofence(p.getInt("fenceAt", -1), s.plugged);
-        final ChargePlan[] places = new ChargePlan[Plans.PLACES];
-        for (int i = 0; i < places.length; i++) places[i] = Plans.place(this, i);
+        final ChargePlan[] places = Plans.all(this);
+        if (fence.at >= places.length) fence.at = -1;
         boolean fresh = System.currentTimeMillis() - fixTime < 120000;
         int before = fence.at;
         final int k = fence.update(fresh ? lat : Double.NaN, fresh ? lon : Double.NaN, accuracy, s.plugged, places);
