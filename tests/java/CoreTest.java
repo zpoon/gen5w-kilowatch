@@ -163,6 +163,76 @@ public class CoreTest {
         check(ch.none(), "resume: nothing to send when the limits are already back");
     }
 
+    static void fullCharges() {
+        long now = 100L * FullCharge.DAY;
+        Snapshot at = Decoder.decode(ac(), now);                    // 52 %, limits AC 80 / DC 90, charging on AC
+        Snapshot up = Decoder.decode(ac().set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200), now);
+        Snapshot full = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 200).set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200), now);
+
+        FullCharge f = new FullCharge();
+        check(f.step(at, now, false) == null && !f.active(), "full: nothing asked, nothing sent");
+        f.once = true;
+        ChargePlan p = f.step(at, now, false);
+        check(p != null && p.acLimit == 100 && p.dcLimit == 100 && f.prevAc == 80 && f.prevDc == 90 && f.kind == FullCharge.ONCE,
+            "full, once: both limits to 100%, 80/90 kept to go back to");
+        Changes ch = Changes.between(ChargePlan.fromCar(at), p);
+        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 200, "full, once: one setTargetSOC (200, 200)");
+        check(f.step(at, now + 1000, false) == null && f.active() && !f.confirmed, "full: waits while the car still shows the old limit");
+        check(f.step(up, now + 5000, false) == null && f.confirmed, "full: the car took 100%");
+        Snapshot unplugged = Decoder.decode(driving().set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200).set("DISPLAY_SOC", 150), now);
+        check(f.step(unplugged, now + FullCharge.DAY, false) == null && f.active(), "full: stays through unplugging and a drive until full");
+        p = f.step(full, now + 2 * FullCharge.DAY, false);
+        check(p != null && p.acLimit == 80 && p.dcLimit == 90 && !f.active() && !f.once && f.lastFull == now + 2 * FullCharge.DAY,
+            "full: at 100% the limits go back to 80/90, once is done, the full charge noted");
+        check(f.step(full, now + 2 * FullCharge.DAY + 5000, false) == null, "full: nothing more after it's done");
+
+        // changed by hand after the car took 100%: leave it
+        f = new FullCharge(); f.once = true;
+        f.step(at, now, false); f.step(up, now + 5000, false);
+        Snapshot hand = Decoder.decode(ac().set("TARGET_SOC_SLOW", 180).set("TARGET_SOC_QUICK", 200), now);
+        check(f.step(hand, now + 10000, false) == null && !f.active() && !f.once && f.note.contains("by hand"), "full: a limit changed by hand stops it, nothing sent");
+        // a remote stop lowers the limit: not a cancel
+        f = new FullCharge(); f.once = true;
+        f.step(at, now, false); f.step(up, now + 5000, false);
+        Snapshot stopped = Decoder.decode(ac().set("TARGET_SOC_SLOW", 100).set("TARGET_SOC_QUICK", 200), now);
+        check(f.step(stopped, now + 10000, true) == null && f.active(), "full: a remote stop isn't a cancel");
+        // the car never shows 100%
+        f = new FullCharge(); f.once = true;
+        f.step(at, now, false);
+        check(f.step(at, now + FullCharge.CONFIRM_MS + 1000, false) == null && !f.active() && f.note.contains("didn't take"), "full: given up if the car never takes 100%");
+
+        // monthly: AC only, due 30 days after the last full charge
+        f = new FullCharge(); f.monthly = true; f.lastFull = now - 10 * FullCharge.DAY;
+        check(f.step(at, now, false) == null && f.nextDue() == now + 20 * FullCharge.DAY, "monthly: not due 10 days after a full charge");
+        p = f.step(at, now + 20 * FullCharge.DAY, false);
+        check(p != null && p.acLimit == 100 && p.dcLimit == -1 && f.kind == FullCharge.MONTHLY, "monthly: due after 30 days, AC limit only");
+        ch = Changes.between(ChargePlan.fromCar(at), p);
+        check(ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 180, "monthly: DC limit left at 90%");
+        ChargePlan home = new ChargePlan(); home.name = "Home"; home.acLimit = 70; home.dcLimit = 80;
+        ChargePlan kept = f.keep(home);
+        check(kept.acLimit == 100 && kept.dcLimit == 80 && f.prevAc == 70 && home.acLimit == 70, "monthly: a place on arrival keeps 100% and becomes the limit to go back to");
+        f.once = true;
+        p = f.step(Decoder.decode(ac().set("TARGET_SOC_SLOW", 200), now), now + 20 * FullCharge.DAY + 1000, false);
+        check(p != null && p.dcLimit == 100 && f.kind == FullCharge.ONCE && f.prevDc == 90, "monthly: 100% once asked meanwhile adds the DC limit");
+        check(new FullCharge().nextDue() == -1, "monthly: off, never due");
+        FullCharge none = new FullCharge(); none.monthly = true;
+        check(none.due(now), "monthly: no full charge known, due now");
+
+        // cancelled by hand: limits back now, counts as the month's
+        f = new FullCharge(); f.monthly = true;
+        f.step(at, now, false);
+        p = f.cancel(now + 1000);
+        check(p != null && p.acLimit == 80 && !f.active() && f.skipped == now + 1000 && !f.due(now + 2000), "monthly: cancel puts 80% back, next one in 30 days");
+
+        // saved and read back
+        f = new FullCharge(); f.monthly = true; f.once = true;
+        f.step(at, now, false);
+        FullCharge g = FullCharge.decode(f.encode());
+        check(g.monthly && g.once && g.kind == FullCharge.ONCE && g.prevAc == 80 && g.prevDc == 90 && g.raisedAt == now, "full: saved and read back");
+        check(!FullCharge.decode("junk").active() && !FullCharge.decode(null).monthly, "full: a bad saved line is ignored");
+        check(FullCharge.full(full) && !FullCharge.full(at), "full: 100% read as full, 52% not");
+    }
+
     static void status() {
         Snapshot s = Decoder.decode(realAc(), 0);
         String j = StatusJson.of(s, null, null);
@@ -307,6 +377,7 @@ public class CoreTest {
 
         plans();
         stops();
+        fullCharges();
         geofence();
         status();
         mqtt();

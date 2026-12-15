@@ -33,7 +33,8 @@ import java.util.Map;
  * the screen is open), keeps the latest snapshot for the screens, logs charging sessions
  * and, for calibrating the readings, every change in the raw signals (signals.csv,
  * 2 MB, then rotated). Also runs remote viewing and Home Assistant when they're on.
- * Never sends anything to the car itself: only CarWriter does, from the Plan screen.
+ * Never sends anything to the car itself: only CarWriter does (the Plan screen, places on
+ * arrival, full charges).
  */
 public final class Monitor extends Service {
     static volatile Snapshot latest;
@@ -118,6 +119,7 @@ public final class Monitor extends Service {
         Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
         PrecondControl.step(this, s);
+        FullChargeControl.step(this, s);   // before places, so a place sent now keeps a full charge's 100 %
         geofence(s);
         status = "ok";
         logRaw(s);
@@ -156,7 +158,7 @@ public final class Monitor extends Service {
         if (fence.at != before) p.edit().putInt("fenceAt", fence.at).apply();
         place = fence.at >= 0 ? places[fence.at].name : "";
         if (k < 0) return;
-        final ChargePlan want = places[k];
+        final ChargePlan want = FullChargeControl.keep(this, places[k]);
         final String here = k == places.length - 1 ? "Away from your places" : "At " + want.name;
         if (!CarWriter.allowed(this)) {
             notice(here + ": not sent (changing settings is off)");

@@ -21,6 +21,7 @@ import android.view.View;
 import android.widget.EditText;
 
 import com.nemesis.kilowatch.core.ChargePlan;
+import com.nemesis.kilowatch.core.FullCharge;
 import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Qr;
 import com.nemesis.kilowatch.core.Sessions;
@@ -699,7 +700,7 @@ final class DashView extends View {
         final ChargePlan car = ChargePlan.fromCar(s);
         card(128, 24, 900, 696);
         text("Charge plan", 160, 84, 36, TEXT, light, Paint.Align.LEFT);
-        text("In the car now", 160, 120, 18, DIM, regular, Paint.Align.LEFT);
+        text("In the car now · a dash: not reported since the head unit started", 160, 120, 18, DIM, regular, Paint.Align.LEFT);
         float y = 176;
         row("AC charge limit", pct(car.acLimit), 160, 868, y, TEXT, null); y += 52;
         row("DC charge limit", pct(car.dcLimit), 160, 868, y, TEXT, null); y += 52;
@@ -717,7 +718,13 @@ final class DashView extends View {
                 w.conditioning = car.conditioning == 1 ? 0 : 1;
                 open(car, w);
             } });
-        text("A dash: the car hasn't reported it since the head unit started.", 160, 670, 16, GREY, regular, Paint.Align.LEFT);
+        // the monthly full charge (FullCharge): the owner's manual recommends 100 % once a month, on AC
+        final Context ctx = getContext();
+        final FullCharge fc = FullChargeControl.get(ctx);
+        text("Full charge once a month", 160, 650, 20, TEXT, regular, Paint.Align.LEFT);
+        String ml = monthlyLine(fc, CarWriter.allowed(ctx));
+        text(ml, 160, 678, 15, fc.monthly ? (ml.startsWith("Needs") ? AMBER : CYAN) : GREY, regular, Paint.Align.LEFT);
+        toggle(812, 628, fc.monthly, new Runnable() { public void run() { FullChargeControl.setMonthly(ctx, !FullChargeControl.get(ctx).monthly); } });
 
         card(924, 24, 1896, 696);
         label("Quick presets", 956, 70);
@@ -751,10 +758,32 @@ final class DashView extends View {
         if (CarWriter.stopped(getContext())) {
             text("Stopped from the remote page: your limits are lowered.", 1210, 612, 18, AMBER, regular, Paint.Align.LEFT);
             button("Put limits back", 1640, 628, 1864, 680, true, ok, new Runnable() { public void run() { resumeNow(); } });
+        } else if (fc.active() || fc.once) {
+            // a full charge under way (or asked for): what goes back when the battery is full
+            button("Cancel 100%", 1196, 600, 1420, 656, false, true, new Runnable() { public void run() {
+                new Thread(new Runnable() { public void run() { FullChargeControl.cancel(ctx); postInvalidate(); } }, "kilowatch-fullcharge-cancel").start();
+            } });
+            String back = fc.active() ? FullCharge.limits(fc.back()) : "";
+            text((fc.kind == FullCharge.ONCE || fc.once ? "100% once" : "Monthly full charge")
+                + (back.isEmpty() ? ": waiting for the car's limits" : ": back to " + back + " when full"),
+                1864, 636, 17, CYAN, regular, Paint.Align.RIGHT);
         } else {
+            button("100% once", 1196, 600, 1420, 656, false, ok, new Runnable() { public void run() {
+                new Thread(new Runnable() { public void run() { FullChargeControl.once(ctx); postInvalidate(); } }, "kilowatch-fullcharge").start();
+            } });
             text(ok ? "Tap a preset or place to see what it would change." : "Sending is off: switch it on in Remote & settings.",
-                1864, 636, 18, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
+                1864, 636, 16, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
         }
+    }
+
+    /** the monthly full charge's line under its switch */
+    private static String monthlyLine(FullCharge fc, boolean allowed) {
+        if (!fc.monthly) return "Off. The owner's manual recommends 100% once a month, on AC.";
+        if (fc.kind == FullCharge.MONTHLY) return "Now: AC limit 100% until full, then back to " + FullCharge.limits(fc.back()) + ".";
+        if (!allowed) return "Needs “Let Kilowatch change charge settings” on.";
+        long n = fc.nextDue();
+        if (n <= System.currentTimeMillis()) return "Due: the AC limit goes to 100% until the battery is full.";
+        return "Next " + FullCharge.day(n) + ": AC limit to 100% until full, then back.";
     }
 
     private void resumeNow() {

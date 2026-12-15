@@ -65,6 +65,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   fast charging, nor while AC charging unless the car is READY). No `Starter` yet:
   starting needs the route-conditioning commands reviewed first, so a tap only explains;
   the switch and the warming animation follow the car's own indicator meanwhile.
+- `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
+  until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
+  (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
+  AC limit only, due 30 days after the last full charge, seeded from session history). Only
+  `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
+  by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
+  (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
 - `Awake` (test, 2026-12-09): "Stay awake while charging" (Remote page, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
