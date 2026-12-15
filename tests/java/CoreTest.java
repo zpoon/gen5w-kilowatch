@@ -310,6 +310,46 @@ public class CoreTest {
         check(tiny == null && !m.m.containsKey("samples-0.csv"), "samples: dropped with a session too short to log");
     }
 
+    static void placeRates() {
+        ChargePlan w = new ChargePlan(); w.name = "Work"; w.acLimit = 70; w.rate = 0f;
+        ChargePlan back = ChargePlan.decode(w.encode());
+        check(back != null && back.rate == 0f && back.acLimit == 70, "place cost: free saved and read back");
+        ChargePlan none = ChargePlan.decode(new ChargePlan().encode());
+        check(none != null && Float.isNaN(none.rate), "place cost: none saved as none");
+        ChargePlan old = ChargePlan.decode("Home|80|80|0|||0,-1,0,0,0,0|0,-1,0,0,0,0|40.1,-74.2,150");
+        check(old != null && Float.isNaN(old.rate) && old.radius == 150, "place cost: a place saved before costs reads with none");
+        check(Float.isNaN(w.copy().rate) == false && w.copy().rate == 0f, "place cost: kept by copy");
+
+        Mem m = new Mem();
+        Sessions t = new Sessions(m);
+        t.homeRate = 0.17f;
+        t.where = "Work"; t.whereRate = 0f;
+        long sec = 1000;
+        for (int i = 0; i <= 60; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), i * 60 * sec));
+        Sessions.Session e = t.update(Decoder.decode(notCharging(realAc()), 61 * 60 * sec));
+        check(e != null && e.kwh > 1 && e.cost == 0f && "Work".equals(e.where), "place cost: a session at a free place costs nothing");
+        Sessions.Session r = Sessions.Session.parse(e.csv());
+        check(r != null && "Work".equals(r.where) && r.rate == 0f, "place cost: where and cost saved with the session");
+        t.where = "Home"; t.whereRate = 0.12f;
+        for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (100 + i) * 60 * sec));
+        e = t.update(Decoder.decode(notCharging(realAc()), 121 * 60 * sec));
+        check(e != null && Math.abs(e.cost - e.kwh * 0.12f) < 0.001, "place cost: the place's own rate, not the AC rate");
+        t.where = ""; t.whereRate = Float.NaN;
+        for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (200 + i) * 60 * sec));
+        e = t.update(Decoder.decode(notCharging(realAc()), 221 * 60 * sec));
+        check(e != null && Math.abs(e.cost - e.kwh * 0.17f) < 0.001 && Float.isNaN(e.rate), "place cost: no place, the AC rate");
+        Sessions.Session oldS = Sessions.Session.parse("1,2,ac,50.0,60.0,7.74,1.32,,0,Daily");
+        check(oldS != null && "".equals(oldS.where) && Float.isNaN(oldS.rate), "place cost: an older log line reads with no place");
+
+        // a geofence over many places: the nearest spot that the car is in
+        ChargePlan[] places = new ChargePlan[6];
+        for (int i = 0; i < 6; i++) { places[i] = new ChargePlan(); places[i].name = "P" + i; }
+        places[3].lat = 40.0; places[3].lon = -74.0;
+        places[4].lat = 40.01; places[4].lon = -74.0;
+        Geofence g = new Geofence();
+        check(g.update(40.0101, -74.0, 10, false, places) == 4 && g.at == 4, "places: the fifth of six places found by its spot");
+    }
+
     public static void main(String[] a) {
         // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
@@ -378,6 +418,7 @@ public class CoreTest {
         plans();
         stops();
         fullCharges();
+        placeRates();
         geofence();
         status();
         mqtt();
