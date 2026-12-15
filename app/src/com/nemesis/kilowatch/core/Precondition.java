@@ -1,14 +1,17 @@
 package com.nemesis.kilowatch.core;
 
 /**
- * The "Precondition battery" switch: what it shows and whether it may start, from the car's
- * readings and what the owner asked for. Plain Java, so the rules are tested off-car.
+ * The "Precondition battery" switch: what it shows, whether it may start, and when to keep
+ * the request alive or cancel it, from the car's readings and what the owner asked for.
+ * Plain Java, so the rules are tested off-car.
  *
- * Sending is not built yet: starting conditioning needs car commands that haven't had their
- * own review (notes/vehicle-commands.md, "Conditioning for a route"). Until a Starter is
- * plugged in, the switch explains that, and the screen still shows conditioning the car runs
- * on its own (navigation to a fast charger, Launchpad, the setting while driving), from its
- * indicator.
+ * The request is the car's own route conditioning (notes/vehicle-commands.md, "Conditioning
+ * for a route"): the commands the navigation app sends with a route to a fast charger, as
+ * paytondev's Launchpad sends them (Starter, in the app: PrecondControl). Starts only with the
+ * car READY, Battery conditioning on, the indicator off and the battery under WARM_C; kept
+ * alive every KEEP_MS; cancelled when the owner switches it off, when the indicator hasn't
+ * come on within confirmMs, when the car stops conditioning, is switched off (not READY) or
+ * the setting is turned off.
  */
 public final class Precondition {
     /** how a request reaches the car; none yet */
@@ -24,6 +27,13 @@ public final class Precondition {
     public static final int WARM_C = 21;
     /** a request the car hasn't confirmed by then is given up (the indicator didn't come on) */
     public static final long CONFIRM_MS = 2 * 60000L;
+    /** the EV6 takes longer to confirm (Launchpad: five minutes) */
+    public static final long CONFIRM_EV6_MS = 5 * 60000L;
+    /** how often the request is refreshed while it runs (the route distance and time) */
+    public static final long KEEP_MS = 5000;
+
+    public long confirmMs = CONFIRM_MS;
+    private long lastKeep;
 
     /** while warming: the battery temperature it started at, and the latest change (whole C) */
     public int startC = Integer.MIN_VALUE, lastC = Integer.MIN_VALUE;
@@ -40,7 +50,7 @@ public final class Precondition {
 
     /** null if a request could be sent now, else why not, in words */
     public static String blocked(Snapshot s, Starter starter) {
-        if (starter == null) return "Kilowatch can't start conditioning yet: the car commands are still being reviewed.";
+        if (starter == null) return "Switch on “Let Kilowatch change charge settings” (Remote & settings) first.";
         if (s == null) return "No reading from the car yet.";
         if (!s.carOn) return "Switch the car on (READY) first.";
         if (!s.conditioning) return "Turn Battery conditioning on in the charge plan first.";
@@ -70,14 +80,21 @@ public final class Precondition {
     public char step(Snapshot s, long now) {
         track(s, now);
         boolean on = running(s);
+        if ((phase == Phase.STARTING || phase == Phase.ON) && s != null) {
+            if (!s.carOn) { set(Phase.STOPPING, now, "The car was switched off: conditioning cancelled."); return 'x'; }
+            if (!s.conditioning) { set(Phase.STOPPING, now, "Battery conditioning was turned off: request cancelled."); return 'x'; }
+        }
         switch (phase) {
             case STARTING:
-                if (on) { set(Phase.ON, now, ""); return 'k'; }
-                if (now - since > CONFIRM_MS) { set(Phase.STOPPING, now, "The car didn't start conditioning within 2 minutes."); return 'x'; }
-                return 'k';
+                if (on) { set(Phase.ON, now, ""); return keep(now); }
+                if (now - since > confirmMs) {
+                    set(Phase.STOPPING, now, "The car didn't start conditioning within " + confirmMs / 60000 + " minutes.");
+                    return 'x';
+                }
+                return keep(now);
             case ON:
                 if (!on) { set(Phase.OFF, now, "The car stopped conditioning."); return 'x'; }
-                return 'k';
+                return keep(now);
             case STOPPING:
                 if (!on || now - since > CONFIRM_MS) set(Phase.OFF, now, note);
                 return 0;
@@ -93,7 +110,15 @@ public final class Precondition {
         if (why != null) { note = why; return 0; }
         if (running(s)) { note = "The car is already conditioning."; return 0; }
         set(Phase.STARTING, now, "");
+        lastKeep = now;
         return 's';
+    }
+
+    /** 'k' at most every KEEP_MS (the screen samples every second) */
+    private char keep(long now) {
+        if (now - lastKeep < KEEP_MS) return 0;
+        lastKeep = now;
+        return 'k';
     }
 
     private void set(Phase p, long now, String n) {

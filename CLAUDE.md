@@ -8,7 +8,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 ## Rules
 
 - Only the reviewed setters in `Signals.SETTERS` (`setTargetSOC`, `setOBCCurrent`,
-  `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`; reviews in `notes/vehicle-commands.md`),
+  `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`, and for the
+  Precondition button only `setBattCondRouteDis`, `setBattCondRemainTime`, `setBattCondEvStation`;
+  reviews in `notes/vehicle-commands.md`),
   only through `CarWriter`, only when the owner switched changes on (default off), each shown
   first, logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
   `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
@@ -62,11 +64,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`).
-- `core/Precondition` + `PrecondControl`: the "Precondition" switch on the Charging page
-  (start / keep alive / stop, 2-minute confirm, warm and setting checks; not offered while
-  fast charging, nor while AC charging unless the car is READY). No `Starter` yet:
-  starting needs the route-conditioning commands reviewed first, so a tap only explains;
-  the switch and the warming animation follow the car's own indicator meanwhile.
+- `core/Precondition` + `PrecondControl`: the "Precondition" button on the Charging page
+  (not offered while fast charging, nor while AC charging unless the car is READY). Starts the
+  car's route conditioning as paytondev's Launchpad does (GPL-3.0 since 2026-12-08, `NOTICE.md`):
+  route distance 9, time 18, station (2, 3); distance and time again every 5 s; cancel 2047,
+  1023, station (0, 0). Only with the car READY, Battery conditioning on, the indicator off, the
+  battery under 21 °C, and "allow changes" on. Cancelled on the owner's tap, no confirmation in
+  2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
+  in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:

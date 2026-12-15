@@ -1,0 +1,17 @@
+# Notices
+
+Kilowatch is licensed under the GNU AGPL-3.0 (`LICENSE`).
+
+## Launchpad
+
+The Precondition button's car requests (`PrecondControl`: which of the car's route-conditioning
+commands, their values, order, timing, keep-alive and cancel) follow paytondev's Launchpad,
+https://github.com/paytondevs/gen5w-preconditioning, licensed under the GNU GPL-3.0 (added
+2026-12-08). Its own README and TEMPERATURE-AND-TIMEOUT.md describe them. Earlier, Launchpad also
+gave the idea of reading the conditioning indicator and the cluster's battery temperature
+(`BatteryInfo`). Kilowatch's code for both is its own; the GPL-3.0 and the AGPL-3.0 allow
+combining (section 13 of each).
+
+## Images
+
+`app/assets/car_top.png`: see `app/assets/NOTICE.md`.

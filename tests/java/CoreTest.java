@@ -256,8 +256,8 @@ public class CoreTest {
         Precondition.Starter st = new Precondition.Starter() {
             public void start() { } public void keepAlive() { } public void stop() { } };
         Snapshot cold = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
-        check(pc.toggle(cold, null, 0) == 0 && pc.phase == Precondition.Phase.OFF && pc.note.contains("can't start"),
-            "precondition: no starter yet, nothing sent, says why");
+        check(pc.toggle(cold, null, 0) == 0 && pc.phase == Precondition.Phase.OFF && pc.note.contains("change charge settings"),
+            "precondition: changes not allowed (no starter), nothing sent, says why");
         pc = new Precondition();
         check(pc.toggle(cold, st, 0) == 's' && pc.shownOn(cold), "precondition: cold, setting on, car on: start");
         check(pc.step(cold, 60000) == 'k' && pc.phase == Precondition.Phase.STARTING, "precondition: waiting for the car, keep alive");
@@ -267,6 +267,23 @@ public class CoreTest {
         pc = new Precondition();
         pc.toggle(cold, st, 0);
         check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        check(pc.step(cold, 1000) == 0 && pc.step(cold, 4999) == 0 && pc.step(cold, 5000) == 'k' && pc.step(cold, 6000) == 0,
+            "precondition: kept alive every 5 s, not with every 1 s sample");
+        Snapshot parked = Decoder.decode(driving().set("EV_RDY", 0).set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.step(parked, 7000) == 'x' && pc.phase == Precondition.Phase.STOPPING && pc.note.contains("switched off"),
+            "precondition: the car switched off (not READY): cancel");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        Snapshot settingOff = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.step(settingOff, 3000) == 'x' && pc.note.contains("turned off"), "precondition: the setting turned off: cancel");
+        pc = new Precondition(); pc.confirmMs = Precondition.CONFIRM_EV6_MS;
+        pc.toggle(cold, st, 0);
+        check(pc.step(cold, Precondition.CONFIRM_MS + 5000) == 'k' && pc.step(cold, Precondition.CONFIRM_EV6_MS + 1) == 'x', "precondition: an EV6 gets five minutes");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        check(pc.toggle(warming, st, 9000) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: switched off by the owner: cancel");
         Snapshot warm = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 24), 0);
         check(new Precondition().toggle(warm, st, 0) == 0, "precondition: battery already warm: nothing sent");
         Snapshot off = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
