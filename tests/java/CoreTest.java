@@ -406,6 +406,16 @@ public class CoreTest {
         return c.getTimeInMillis();
     }
 
+    static void tempUnit() {
+        Snapshot a = Decoder.decode(driving().set("TRIP_UNIT", 2).set("DATC_TEMP_UNIT", 1), 0);
+        check(!a.fahrenheit && a.tempUnitFrom.equals("car"), "temperature unit: the car's own °C wins over miles");
+        Snapshot b = Decoder.decode(driving().set("TRIP_UNIT", 1).set("DATC_TEMP_UNIT", 0).set("HU_REGION_US", 1), 0);
+        check(b.fahrenheit && b.tempUnitFrom.equals("region"), "temperature unit: no valid setting, a US unit is °F");
+        Snapshot c = Decoder.decode(driving().set("TRIP_UNIT", 2), 0);
+        check(c.fahrenheit && c.tempUnitFrom.equals("distance"), "temperature unit: nothing else known, miles means °F");
+        check(StatusJson.of(a, null, null).contains("\"temp_unit\":\"C\""), "temperature unit: in the status for the phone page");
+    }
+
     static void offPeakMode() {
         check("Prioritize off-peak".equals(ChargePlan.modeName(2)) && "Off-peak only".equals(ChargePlan.modeName(3)) && "Off".equals(ChargePlan.modeName(0)),
             "off-peak option: decoded as the car's EV app uses it");
@@ -567,6 +577,7 @@ public class CoreTest {
         timeOfUse();
         pauses();
         offPeakMode();
+        tempUnit();
         geofence();
         status();
         mqtt();

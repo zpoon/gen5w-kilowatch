@@ -35,6 +35,9 @@ public final class Signals {
         // the cluster's lowest battery temperature and its indicator)
         "BMS_BATTCONDFAILPOPUP", "DATC_BATTERYCOMPPWRCON_W",
         "BCM_BATTCONDINDSTA", "XEV_MIN_BATT_TEMP", "VCU_BATT_COND_IND_STA",
+        // the temperature unit (BatteryInfo on the car): the climate service's own setting,
+        // 1 °C or 2 °F, and the head unit's region, 1 on a US unit (ro.build.product .USA.)
+        "DATC_TEMP_UNIT", "HU_REGION_US",
         // efficiency
         "AVG_FCI", "TERM_AVG_FCI",
     };

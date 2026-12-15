@@ -246,7 +246,7 @@ def car_card(car, csrf):
              ("AC limit", fmt(s.get("limit_ac"), 0, "%")), ("DC limit", fmt(s.get("limit_dc"), 0, "%"))]
     if isinstance(s.get("battery_temp_c"), (int, float)):
         t = s["battery_temp_c"]
-        rows.append(("Battery temperature", "%d°F" % round(t * 1.8 + 32) if s.get("range_unit") == "mi" else "%d°C" % round(t)))
+        rows.append(("Battery temperature", "%d°F" % round(t * 1.8 + 32) if s.get("temp_unit", "F" if s.get("range_unit") == "mi" else "C") == "F" else "%d°C" % round(t)))
     if isinstance(s.get("conditioning"), bool):
         rows.append(("Battery conditioning", "Running" if s["conditioning"] else "Not running"))
     pc = {"starting": "Asked the car to warm the battery", "on": "Warming the battery", "stopping": "Cancelling"}

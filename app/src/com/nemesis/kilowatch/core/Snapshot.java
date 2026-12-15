@@ -21,6 +21,8 @@ public final class Snapshot {
     public float rangeKm = Float.NaN;      // now
     public float rangeAtTargetKm = Float.NaN;
     public boolean miles;                  // the car shows miles
+    public boolean fahrenheit;             // the car shows °F (Decoder: its own setting, else region, else miles)
+    public String tempUnitFrom = "";       // "car", "region" or "distance"
     public float capacityKwh = Float.NaN;  // usable pack size, if the car says
     public int v2lStopSoc = -1;
     public int v2lMinutesLeft = -1;

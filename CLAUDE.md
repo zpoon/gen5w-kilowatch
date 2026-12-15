@@ -71,7 +71,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Charging, Plan + places editor, History + session, Remote, Signals).
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
-  through a listener registered for one reply at a time (`notes/vehicle-commands.md`).
+  through a listener registered for one reply at a time (`notes/vehicle-commands.md`). Also the
+  temperature unit: the climate service's own °C/°F setting (`getTemperatureUnit`, 1 C, 2 F),
+  else the head unit's region (`.USA.` °F), else miles = °F (`Decoder`, `Snapshot.fahrenheit`).
 - `core/Precondition` + `PrecondControl`: the "Precondition" button on the Charging page
   (not offered while fast charging, nor while AC charging unless the car is READY). Starts the
   car's route conditioning as paytondev's Launchpad does (GPL-3.0 since 2026-12-08, `NOTICE.md`):

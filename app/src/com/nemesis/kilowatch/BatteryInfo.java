@@ -30,6 +30,7 @@ final class BatteryInfo {
 
     /** the names these values have in the raw signal list (Signals.EXTRAS) */
     static final String IND = "BCM_BATTCONDINDSTA", TEMP = "XEV_MIN_BATT_TEMP", CLU_IND = "VCU_BATT_COND_IND_STA";
+    static final String TEMP_UNIT = "DATC_TEMP_UNIT", REGION_US = "HU_REGION_US";
 
     private static volatile Integer temp, cluInd;
     private static volatile long tempTime, lastAsk;
@@ -42,10 +43,61 @@ final class BatteryInfo {
     /** for HevSource.flag: one of the names above, or null if not known (or too old) */
     static Integer value(String name) {
         if (IND.equals(name)) return indicator();
+        if (TEMP_UNIT.equals(name)) return tempUnit();
+        if (REGION_US.equals(name)) return regionUs();
         boolean fresh = System.currentTimeMillis() - tempTime < 90000;
         if (TEMP.equals(name)) return fresh ? temp : null;
         if (CLU_IND.equals(name)) return fresh ? cluInd : null;
         return null;
+    }
+
+    private static Object datc;
+    private static Method datcUnit, datcCelsius;
+    private static volatile Integer unit;
+    private static volatile long unitTime;
+
+    /**
+     * The temperature unit the car shows: 1 °C, 2 °F, null if not known. From the climate
+     * service (com.hkmc.datc.IDATCService): getTemperatureUnit(), checked with its own
+     * isUnitCelsius(unit). Only 1 and 2 are taken (some older models use 0/1, so 0 isn't
+     * trusted; Battery Watchdog's notes). Asked again at most once a minute.
+     */
+    private static synchronized Integer tempUnit() {
+        long now = System.currentTimeMillis();
+        if (now - unitTime < 60000) return unit;
+        unitTime = now;
+        try {
+            if (datc == null) {
+                String name = (String) Class.forName("com.hkmc.Service").getField("DATC_SERVICE").get(null);
+                Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, name);
+                if (b == null) return unit = null;
+                datc = Class.forName("com.hkmc.datc.IDATCService$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+                Class<?> itf = Class.forName("com.hkmc.datc.IDATCService");
+                datcUnit = itf.getMethod("getTemperatureUnit");
+                datcCelsius = itf.getMethod("isUnitCelsius", int.class);
+            }
+            int u = (Integer) datcUnit.invoke(datc);
+            if (u != 1 && u != 2) return unit = null;
+            return unit = ((Boolean) datcCelsius.invoke(datc, u)) ? 1 : 2;
+        } catch (Throwable t) {
+            error = "temperature unit: " + HevSource.root(t);
+            datc = null;
+            return unit = null;
+        }
+    }
+
+    private static Integer region;
+
+    /** 1 on a US head unit (ro.build.product has .USA.), 0 elsewhere, null if not readable */
+    private static synchronized Integer regionUs() {
+        if (region != null) return region;
+        try {
+            String p = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.build.product");
+            if (p == null || p.isEmpty()) return null;
+            return region = p.toUpperCase(java.util.Locale.US).contains(".USA.") ? 1 : 0;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static synchronized Integer indicator() {
