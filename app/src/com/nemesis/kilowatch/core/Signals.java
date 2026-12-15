@@ -52,6 +52,8 @@ public final class Signals {
     public static final String[] SETTERS = {
         "setTargetSOC", "setOBCCurrent", "setEconomicChargeTime", "setDepartTimeNClimateSet",
         "setBatteryConditioning",
+        // route conditioning (manual preconditioning), only through PrecondControl's Starter
+        "setBattCondRouteDis", "setBattCondRemainTime", "setBattCondEvStation",
     };
 
     /** true for a name Kilowatch may never read (charging contract ids) */

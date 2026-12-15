@@ -33,9 +33,12 @@ Screens drawn off-car by `tools/preview` with made-up car data.
   lights to the charge level and pulses slowly while energy flows. Under the battery: its
   temperature (lowest cell) and whether the car is conditioning it, with heater power. While
   it warms, the pack glows amber and a bar shows the battery temperature rising to about
-  70°F (21°C, where the car stops heating), with the time left at the rate so far. A **Precondition** button sits there too when you're not
-  charging (starting conditioning from Kilowatch isn't wired up yet: for now it shows what
-  the car is doing).
+  70°F (21°C, where the car stops heating), with the time left at the rate so far. A **Precondition** button warms the battery for fast
+  charging: with the car on (READY), Battery conditioning on in the plan and the battery
+  under 70°F, it asks the car to condition as if you were navigating to a fast charger, and
+  cancels when you tap it again, when the car turns off, or if the car hasn't started within
+  2 minutes (5 on an EV6). The car decides whether it actually heats. Needs "Let Kilowatch
+  change charge settings" on. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning).
 - **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
   AC current, off-peak hours and two departures with climate and defrost. Tap one to see
