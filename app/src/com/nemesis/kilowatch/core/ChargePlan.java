@@ -63,6 +63,7 @@ public final class ChargePlan {
     public double lat = Double.NaN, lon = Double.NaN;   // a place's spot (geofence), on the car only
     public int radius = 150;                   // metres
     public float rate = Float.NaN;             // a place's charging cost, $/kWh; NaN: the owner's AC/DC rates
+    public TimeOfUse tou = new TimeOfUse();    // a place's hours with another rate (e.g. free from solar), off by default
 
     /** what the car has now; fields it doesn't report stay unset */
     public static ChargePlan fromCar(Snapshot s) {
@@ -133,7 +134,7 @@ public final class ChargePlan {
         p.weekend = weekend == null ? null : weekend.clone();
         p.offPeakMode = offPeakMode; p.conditioning = conditioning;
         for (int k = 0; k < 2; k++) p.deps[k] = deps[k].copy();
-        p.lat = lat; p.lon = lon; p.radius = radius; p.rate = rate;
+        p.lat = lat; p.lon = lon; p.radius = radius; p.rate = rate; p.tou = tou.copy();
         p.econRaw = econRaw == null ? null : econRaw.clone();
         p.departRaw = departRaw == null ? null : departRaw.clone();
         return p;
@@ -172,7 +173,7 @@ public final class ChargePlan {
 
     // ------------------------------------------------------------ saving presets and places
 
-    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1|lat,lon,radius|rate (dep: set,min,days,on,climate,defrost) */
+    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1|lat,lon,radius|rate|time of use (dep: set,min,days,on,climate,defrost) */
     public String encode() {
         StringBuilder b = new StringBuilder();
         b.append(name.replace('|', '/')).append('|').append(acLimit).append('|').append(dcLimit).append('|').append(current).append('|');
@@ -186,6 +187,7 @@ public final class ChargePlan {
         b.append('|').append(Double.isNaN(lat) ? "" : String.valueOf(lat)).append(',')
             .append(Double.isNaN(lon) ? "" : String.valueOf(lon)).append(',').append(radius);
         b.append('|').append(Float.isNaN(rate) ? "" : String.valueOf(rate));
+        b.append('|').append(tou.encode());
         return b.toString();
     }
 
@@ -214,6 +216,7 @@ public final class ChargePlan {
                 float r = Float.parseFloat(p[9]);
                 if (r >= 0 && r < 100) c.rate = r;
             }
+            if (p.length > 10) c.tou = TimeOfUse.decode(p[10]);
             return c;
         } catch (RuntimeException e) {
             return null;

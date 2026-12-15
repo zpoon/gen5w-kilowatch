@@ -157,6 +157,7 @@ public final class Monitor extends Service {
         boolean ok = at >= 0 && at < places.length - 1;
         sessions.where = ok ? places[at].name : "";
         sessions.whereRate = ok ? places[at].rate : Float.NaN;
+        sessions.whereTou = ok && places[at].tou.on ? places[at].tou : null;
     }
 
     private void geofence(final Snapshot s) {

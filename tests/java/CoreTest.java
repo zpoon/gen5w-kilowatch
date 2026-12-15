@@ -367,6 +367,60 @@ public class CoreTest {
         check(g.update(40.0101, -74.0, 10, false, places) == 4 && g.at == 4, "places: the fifth of six places found by its spot");
     }
 
+    /** ms for a local time on Monday 2026-12-14 + days */
+    static long at(int day, int h, int m) {
+        Calendar c = Calendar.getInstance();
+        c.clear(); c.set(2026, Calendar.DECEMBER, 14 + day, h, m, 0);
+        return c.getTimeInMillis();
+    }
+
+    static void timeOfUse() {
+        TimeOfUse t = new TimeOfUse(); t.on = true; t.start = 9 * 60; t.end = 17 * 60; t.rate = 0;
+        check(t.inside(at(0, 9, 0)) && t.inside(at(0, 16, 59)) && !t.inside(at(0, 17, 0)) && !t.inside(at(0, 8, 59)),
+            "time of use: 9 AM-5 PM, 9:00 in, 5:00 PM out");
+        check("free 9 AM–5 PM".equals(t.text()), "time of use: in words, free 9 AM–5 PM");
+        TimeOfUse n = new TimeOfUse(); n.on = true; n.start = 23 * 60; n.end = 7 * 60; n.rate = 0.08f;
+        n.days = new boolean[] { false, false, false, false, false, true, true };   // starts Sat and Sun nights
+        check(n.inside(at(5, 23, 30)) && n.inside(at(6, 6, 0)) && n.inside(at(7, 3, 0)) && !n.inside(at(7, 23, 30)) && !n.inside(at(5, 3, 0)),
+            "time of use: across midnight, counted on the day it starts (Sat/Sun nights, into Mon morning)");
+        check(n.text().endsWith(" weekends"), "time of use: weekends in words");
+        TimeOfUse all = new TimeOfUse(); all.on = true; all.start = all.end = 0;
+        all.days = new boolean[] { false, false, false, false, false, true, true };
+        check(all.inside(at(5, 13, 0)) && !all.inside(at(4, 13, 0)), "time of use: same start and end, the whole day (weekends)");
+        check(!new TimeOfUse().inside(at(0, 12, 0)), "time of use: off, never inside");
+        check(Math.abs(t.share(at(0, 13, 0), at(0, 21, 0)) - 0.5f) < 0.01, "time of use: 1-9 PM, half of it in 9-5");
+        TimeOfUse back = TimeOfUse.decode(n.encode());
+        check(back.on && back.start == 23 * 60 && back.end == 7 * 60 && back.days[5] && !back.days[0] && back.rate == 0.08f, "time of use: saved and read back");
+        ChargePlan home = new ChargePlan(); home.name = "Home"; home.rate = 0.14f; home.tou = t;
+        ChargePlan hb = ChargePlan.decode(home.encode());
+        check(hb != null && hb.tou.on && hb.tou.start == 9 * 60 && hb.rate == 0.14f && hb.copy().tou.end == 17 * 60, "time of use: kept with the place");
+        check(!ChargePlan.decode("Home|80|80|0|||0,-1,0,0,0,0|0,-1,0,0,0,0|40.1,-74.2,150|0.14").tou.on, "time of use: a place saved before it: off");
+
+        // a live session 3 PM to 7 PM at home: free until 5 PM (solar), $0.14 after
+        Mem m = new Mem();
+        Sessions ss = new Sessions(m);
+        ss.where = "Home"; ss.whereRate = 0.14f; ss.whereTou = t;
+        for (int i = 0; i <= 240; i++) ss.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 6), at(0, 15, 0) + i * 60000L));
+        Sessions.Session e = ss.update(Decoder.decode(notCharging(realAc()), at(0, 19, 1)));
+        float half = e.kwh / 2;
+        check(e != null && Math.abs(e.touKwh - half) < 0.6f && Math.abs(e.cost - (e.kwh - e.touKwh) * 0.14f) < 0.001f && e.cost > 0,
+            "time of use: 3-7 PM split, the 3-5 PM half free, the rest at $0.14");
+        Sessions.Session r = Sessions.Session.parse(e.csv());
+        check(r != null && Math.abs(r.touKwh - e.touKwh) < 0.01 && r.touRate == 0f, "time of use: the split saved with the session");
+        // all inside: free
+        ss.whereTou = t;
+        for (int i = 0; i <= 60; i++) ss.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 3), at(1, 10, 0) + i * 60000L));
+        e = ss.update(Decoder.decode(notCharging(realAc()), at(1, 11, 1)));
+        check(e != null && e.cost == 0f && Math.abs(e.touKwh - e.kwh) < 0.01, "time of use: all in solar hours, free");
+        // charged while off from 1 PM to 9 PM: half the energy in the free hours (an estimate)
+        m.write(Sessions.LAST, at(2, 13, 0) + ",50.0,1,77.4");
+        Sessions s2 = new Sessions(m);
+        s2.where = "Home"; s2.whereRate = 0.14f; s2.whereTou = t;
+        Sessions.Session away = s2.away(Decoder.decode(driving().set("DISPLAY_SOC", 160), at(2, 21, 0)));
+        check(away != null && away.estimated && Math.abs(away.touKwh - away.kwh / 2) < 0.2 && Math.abs(away.cost - away.kwh / 2 * 0.14f) < 0.03,
+            "time of use: charged while off, split by the time in the free hours");
+    }
+
     public static void main(String[] a) {
         // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
@@ -436,6 +490,7 @@ public class CoreTest {
         stops();
         fullCharges();
         placeRates();
+        timeOfUse();
         geofence();
         status();
         mqtt();

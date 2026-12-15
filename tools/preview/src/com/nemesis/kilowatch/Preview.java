@@ -52,6 +52,15 @@ public final class Preview {
         for (String[] x : past) {
             long t0 = now - Integer.parseInt(x[0]) * day;
             ss.place = x[2];
+            // the one 4 days ago charged at Home from 3:30 PM: free from solar until 5 PM, $0.14 after
+            ss.where = ""; ss.whereRate = Float.NaN; ss.whereTou = null;
+            if (x[0].equals("4")) {
+                java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(t0);
+                k.set(java.util.Calendar.HOUR_OF_DAY, 15); k.set(java.util.Calendar.MINUTE, 30); t0 = k.getTimeInMillis();
+                com.nemesis.kilowatch.core.TimeOfUse solar = new com.nemesis.kilowatch.core.TimeOfUse();
+                solar.on = true; solar.start = 9 * 60; solar.end = 17 * 60; solar.rate = 0;
+                ss.where = "Home"; ss.whereRate = 0.14f; ss.whereTou = solar;
+            }
             boolean dc = x[1].equals("dc");
             for (int i = 0; i <= (dc ? 30 : 180); i++) {
                 Car c = ac().set("DISPLAY_SOC", (dc ? 40 : 90) + i * (dc ? 4 : 1) / 2);
@@ -116,10 +125,16 @@ public final class Preview {
         w = Plans.place(ctx, 0); w.rate = 0.14f; Plans.savePlace(ctx, 0, w);
         tap(v, 300, 116 + 1 * 44 + 20);   // Work in the list
         shot(v, out, "5b-places-many");
+        // Home's cost: $0.14/kWh, free 9 AM-5 PM every day (solar)
+        w = Plans.place(ctx, 0); w.tou.on = true; w.tou.start = 9 * 60; w.tou.end = 17 * 60; w.tou.rate = 0; Plans.savePlace(ctx, 0, w);
+        tap(v, 300, 116 + 20);   // Home
+        shot(v, out, "5c-home-cost");
+        v.costEdit = true; shot(v, out, "5d-cost-sheet"); v.costEdit = false;
         v.editing = false;
         v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");
         tap(v, 1200, 150); shot(v, out, "7-session");
+        v.session = null; tap(v, 1200, 208); shot(v, out, "7b-session-time-of-use");
         v.session = null;
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")

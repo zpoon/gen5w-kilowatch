@@ -63,7 +63,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
   writer. `Plans`: presets and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
   own, then "Anywhere else" always last; each with an optional cost per kWh, `ChargePlan.rate`,
-  used for sessions logged while the car is at its spot: `Session.where`/`rate`). `DashView`: the whole UI drawn at 1920x720 (pages:
+  used for sessions logged while the car is at its spot: `Session.where`/`rate`; and optional
+  time-of-use hours, `core/TimeOfUse`: one window on chosen days with its own rate, e.g. free
+  solar hours; `Sessions.price` prices each rise in the level by the time it went in, a
+  charged-while-off session splits by the share of its time in the window; `Session.touKwh`/
+  `touRate`; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
   Charging, Plan + places editor, History + session, Remote, Signals).
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
