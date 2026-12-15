@@ -92,6 +92,9 @@ final class PrecondControl {
         setup(c);
         char a = state.toggle(s, starter(c), System.currentTimeMillis());
         if (a == 0 && state.phase == Precondition.Phase.OFF && !state.note.isEmpty()) Monitor.notice(state.note);
+        // replaces an earlier "why not" (e.g. changes switched off) that would otherwise stay up
+        if (a == 's') Monitor.notice("Precondition: asked the car to warm the battery");
+        if (a == 'x') Monitor.notice("Precondition: cancelled");
         act(c, a, "owner");
     }
 

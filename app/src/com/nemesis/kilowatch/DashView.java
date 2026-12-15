@@ -489,7 +489,8 @@ final class DashView extends View {
 
         // battery cells: 2 rows of 6, lit to the battery level, a slow wave while charging
         int lit = Float.isNaN(s.soc) ? 0 : Math.round(s.soc / 100f * 6);
-        float x0 = 786, y0 = 295, cw = 60, ch = 86, gap = 6;
+        // centred on the car body: its outline in car_top.png spans rows 28-318 (centre 173 + CAR_T = 395)
+        float x0 = 786, y0 = 306, cw = 60, ch = 86, gap = 6;
         for (int row = 0; row < 2; row++) {
             for (int col = 0; col < 6; col++) {
                 boolean on = col < lit;
