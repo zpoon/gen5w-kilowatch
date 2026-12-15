@@ -20,7 +20,7 @@ final class Export {
     private Export() {}
 
     static final String[] ROOTS = { "/storage/usb0", "/storage/usb1", "/storage/usb2", "/mnt/media_rw/usb0", "/mnt/media_rw/usb1" };
-    static final String[] FILES = { "signals.csv", "signals.1.csv", "sessions.csv", "commands.log" };
+    static final String[] FILES = { "signals.csv", "signals.1.csv", "sessions.csv", "commands.log", "power.log", "power.1.log" };
 
     static String run(Context c) {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());

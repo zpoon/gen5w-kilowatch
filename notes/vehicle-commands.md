@@ -97,7 +97,7 @@ Added 2026-12-08 (owner's request: "settings the stock screen doesn't make easy"
 
 Not setters: what the Charging page, the remote page, the server and Home Assistant show about
 conditioning. The idea of reading the indicator and the cluster's battery temperature comes
-from paytondev's Launchpad (gen5w-preconditioning, no license, so none of its code is used);
+from paytondev's Launchpad (gen5w-preconditioning, GPL-3.0 since 2026-12-08; `NOTICE.md`);
 every call below was read from the car's own framework (260903) and is looked up by name.
 
 - **Indicator:** `IBCMService.getBattCondIndSta()` on the body control service
@@ -122,26 +122,45 @@ every call below was read from the car's own framework (260903) and is looked up
   running) / "OFF" under the battery ring; `battery_temp_c` and `conditioning` in the status
   JSON, the remote page, the server and Home Assistant.
 
-## Conditioning for a route (navigation): not called
+## Conditioning for a route (navigation): the Precondition button
 
-The Charging page already has the switch for it (`core/Precondition`, `PrecondControl`), with
-no way to send: `PrecondControl.STARTER` is null until these commands have their review.
-What the switch will do once they have it: start only with the car READY, Battery
-conditioning on, the indicator off and the battery under 21 °C; keep the request alive while
-it runs; cancel if the indicator hasn't come on within 2 minutes or when the owner switches
-it off; log each start and stop to `commands.log`.
+Added 2026-12-15 (owner's request: "implement preconditioning, use Launchpad as a template").
 
-
-`setBattCondEvStation(flag, type)` (`0xc68`, two 4-bit values, then 7/7 "Invalid" after
-120 ms), `setBattCondEvStationFlag` (`0xc63`), `setBattCondEvStationType` (`0xc64`),
-`setBattCondRouteDis` (`0xc66`: distance, 16 bits big-endian) and
-`setBattCondRemainTime` (`0xc65`: minutes, 16 bits big-endian); the last two are not reset. Only the navigation app calls
-them (`HKMC_Navi_ExSL`, `NativeCall`, from its native route code): with a route to a fast
-charger the car warms the battery on its own. Pretending to the car that we navigate to a
-charger (e.g. while Android Auto or CarPlay guides) would be useful, but the navigation app
-sends its own values whenever it routes, the meaning of flag and type isn't in the Java code,
-and a wrong distance or time could keep the battery heating. Not built; needs its own review
-with the native code and a car test.
+- Framework (260903, `IHEVService`): `setBattCondEvStation(flag, type)` (`0x3e`; service packet
+  `0xc68`, two 4-bit values, then 7/7 "Invalid" after 120 ms), `setBattCondEvStationFlag`
+  (`0x3f`, not used), `setBattCondEvStationType` (`0x40`, not used), `setBattCondRouteDis`
+  (`0x41`; `0xc66`, distance, 16 bits big-endian) and `setBattCondRemainTime` (`0x42`; `0xc65`,
+  minutes, 16 bits big-endian); the last two are not reset. `HEVManager`'s wrappers only call
+  the service. Only the navigation app calls them (`HKMC_Navi_ExSL`, `NativeCall`, from its
+  native route code): with a route to a fast charger the car warms the battery on its own.
+- What Kilowatch sends, as paytondev's Launchpad sends it (its `PreconditioningProfile`, used on
+  EV6 and Ioniq 5/6 US and KR cars; on the Ioniq 5 NEEV23 US the car's indicator came on
+  60–70 s after a start; on the Ioniq 5 US 260903 a live reading was shown):
+  - start: `setBattCondRouteDis(9)`, `setBattCondRemainTime(18)`, 10 ms, then
+    `setBattCondEvStation(2, 3)`, then 130 ms so a fast stop can't land inside the service's
+    120 ms reset;
+  - keep alive every 5 s: `setBattCondRouteDis(9)`, `setBattCondRemainTime(18)` (never the
+    station event again);
+  - cancel: `setBattCondRouteDis(2047)`, `setBattCondRemainTime(1023)` (all bits: no route),
+    `setBattCondEvStation(0, 0)`, each tried even if one before failed, then 130 ms.
+  What flag 2 / type 3 mean isn't in the Java code (the navigation app's native code picks
+  them); they're the values the car has confirmed with in Launchpad's use.
+- When: only with the car READY (`EV_RDY`), Battery conditioning on (`EV_BATTERYCONDITIONING`
+  2), the indicator (`getBattCondIndSta`) off and the battery under 21 °C (the owner-reported
+  Ioniq 5 cutoff; the car won't heat above it). Not offered while fast charging (the car
+  manages the battery then) or AC charging with the car not READY.
+- Ends: on the owner's tap; when the indicator hasn't come on within 2 minutes (5 on an EV6,
+  Launchpad's deadlines); when the indicator goes off after it was on; when the car is no
+  longer READY; when the setting is turned off. Each of those sends the cancel.
+- Safety: the car's battery management decides whether and how long it heats; if the
+  keep-alive stops (head unit off) the route data goes stale and the navigation app's next
+  route overwrites it. A request of ours is written to the settings (`precondOwned`) before
+  the start goes out and cleared after the cancel, so a service that restarts with one left
+  sends the cancel first and never a start. With the car's own navigation routing at the
+  same time, its values and ours both reach the service; the cancel can end conditioning the
+  navigation asked for (Launchpad has the same limit). Needs "allow changes" on; start and
+  cancel go to `commands.log` (the keep-alive doesn't, every 5 s).
+- Not on the remote page or the cloud: starting needs READY, i.e. someone in the car.
 
 ## setChgStopSta(int): known now, not used yet
 
@@ -185,7 +204,7 @@ doesn't answer.
 ## Not called
 
 Everything else, among them `setV2LMode`, `setV2XDischrgLimSocVal`, `setV2XInstantRun`,
-`setBattCond*` (route conditioning, above), `setPnCModeSta`, `setQckChrgCustom`,
+`setBattCondEvStationFlag`, `setBattCondEvStationType`, `setPnCModeSta`, `setQckChrgCustom`,
 `setMaxPowerModVal`, `setSchedUpdate`, `setChgStopSta`, `setVCMSCurrent`, `setEVReset`,
 `setDepartTime` (PHEV), `reqChargingTimeInfo`, and the USM settings the EV app sets
 (`SetChargingConnectorLockingMode`, `SetSmartRegeneration`, ...).

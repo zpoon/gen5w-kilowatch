@@ -169,10 +169,20 @@ final class CarWriter {
     }
 
     private static void call(Context c, HevSource car, String name, Class<?>[] types, Object... args) throws Exception {
+        command(c, car, name, true, types, args);
+    }
+
+    /**
+     * One reviewed setter, for the other writers in this package (PrecondControl's Starter).
+     * logged: false for the keep-alive that repeats every few seconds (its start and stop are).
+     */
+    static void command(Context c, HevSource car, String name, boolean logged, Class<?>[] types, Object... args) throws Exception {
         if (!Arrays.asList(Signals.SETTERS).contains(name)) throw new SecurityException(name + " is not a reviewed setter");
-        StringBuilder b = new StringBuilder(name).append('(');
-        for (int i = 0; i < args.length; i++) b.append(i > 0 ? ", " : "").append(args[i] instanceof int[] ? Arrays.toString((int[]) args[i]) : String.valueOf(args[i]));
-        log(c, b.append(')').toString());
+        if (logged) {
+            StringBuilder b = new StringBuilder(name).append('(');
+            for (int i = 0; i < args.length; i++) b.append(i > 0 ? ", " : "").append(args[i] instanceof int[] ? Arrays.toString((int[]) args[i]) : String.valueOf(args[i]));
+            log(c, b.append(')').toString());
+        }
         car.set(name, types, args);
     }
 

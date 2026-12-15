@@ -8,7 +8,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 ## Rules
 
 - Only the reviewed setters in `Signals.SETTERS` (`setTargetSOC`, `setOBCCurrent`,
-  `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`; reviews in `notes/vehicle-commands.md`),
+  `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`, and for the
+  Precondition button only `setBattCondRouteDis`, `setBattCondRemainTime`, `setBattCondEvStation`;
+  reviews in `notes/vehicle-commands.md`),
   only through `CarWriter`, only when the owner switched changes on (default off), each shown
   first, logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
   `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
@@ -36,10 +38,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
 - Version stays 0.1.0 until the first release (owner's call, 2026-12-08): test builds don't
-  bump it (`VERSION`, the manifest, `kilowatch/mod.json`); tell them apart by file name
-  (`-testN`): build them with `KWT_VERSION_SUFFIX=-testN KWT_VERSION_CODE=N`, so the
-  release outranks every test build.
-- Commits authored as Nick; Claude only as co-author; no links to Claude sessions.
+  bump it (`VERSION`, the manifest, `kilowatch/mod.json`). Builds come from GitHub Actions
+  (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
+  `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
+  the hand-made test1-test13, codes 1-13); a pre-release tagged `v<VERSION>-beta.<k>` builds
+  that name; a release tagged `v<VERSION>` builds plain VERSION (code ...999, above every beta).
+  The release's files are attached by CI. Secrets: `KWT_KEYSTORE_B64` (base64 of
+  `kilowatch.jks`), `HMGAPI_MOD_KEY` (`kilowatch-mod.key`). Don't hand out builds made here.
+- Commits authored as Nick (`Nick <n.torkos@gmail.com>`); Claude only as co-author; no links to Claude sessions.
 
 ## Layout
 
@@ -55,15 +61,34 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - `Monitor`: service, polls every 5 s (1 s while the screen is open), logs sessions (with
   30 s samples for the graph) and raw signal and group changes (`signals.csv`); starts
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
-  writer. `Plans`: presets and places. `DashView`: the whole UI drawn at 1920x720 (pages:
+  writer. `Plans`: presets and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
+  own, then "Anywhere else" always last; each with an optional cost per kWh, `ChargePlan.rate`,
+  used for sessions logged while the car is at its spot: `Session.where`/`rate`). `DashView`: the whole UI drawn at 1920x720 (pages:
   Charging, Plan + places editor, History + session, Remote, Signals).
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`).
-- `core/Precondition` + `PrecondControl`: the "Precondition" switch on the Charging page
-  (start / keep alive / stop, 2-minute confirm, warm and setting checks). No `Starter` yet:
-  starting needs the route-conditioning commands reviewed first, so a tap only explains;
-  the switch and the warming animation follow the car's own indicator meanwhile.
+- `core/Precondition` + `PrecondControl`: the "Precondition" button on the Charging page
+  (not offered while fast charging, nor while AC charging unless the car is READY). Starts the
+  car's route conditioning as paytondev's Launchpad does (GPL-3.0 since 2026-12-08, `NOTICE.md`):
+  route distance 9, time 18, station (2, 3); distance and time again every 5 s; cancel 2047,
+  1023, station (0, 0). Only with the car READY, Battery conditioning on, the indicator off, the
+  battery under 21 °C, and "allow changes" on. Cancelled on the owner's tap, no confirmation in
+  2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
+  in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
+- `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
+  until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
+  (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
+  AC limit only, due 30 days after the last full charge, seeded from session history). Only
+  `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
+  by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
+  (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
+- `Awake` (test, 2026-12-09): "Stay awake while charging" (Remote page, off by default): a
+  partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
+  `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
+  time asleep, wake lock and alarms. To learn whether the readings keep coming while the car
+  charges with the head unit off; before it, the unit woke itself every 30 min for ~2 h after
+  switch-off, then stayed down (Dec 8 logs).
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).
@@ -74,6 +99,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).
+- Package updates: NEMESIS (1.17.3, `pkg.c`) updates a package by running the old one's
+  preuninstall, then `pm uninstall` of its app (deleting the app's data), then installing the
+  new one. So `package/scripts/preun.sh` copies the app's `files/` and `shared_prefs/` to
+  `/data/nemesis/state/kilowatch/keep` and `post.sh` puts them back (owner from the data
+  folder; only into a fresh install). Test: `tests/test_keep.sh`. Works from the first version
+  with preun.sh onward (test13): updating from an older one still loses the data. HMG-API mod
+  updates use `pm install -r` and keep it anyway.
 - Build: `tools/build_apk.sh` (d8 crashes on JDK 21 with inner classes: it uses JDK 17),
   `tools/make_package.sh`, `tools/make_hmgapi_mod.sh`. Keys: `~/hmg-private/keys`
   (`kilowatch.jks` for the APK, `kilowatch-mod.key` for the mod), CI secrets
@@ -85,10 +117,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   2026-12-07: plug `STD_CHA`, charging `CHG_STS`, AC power `OBC_ACPWRDIS` 0.1 kW; `VCMS_V2LMODE`,
   `CHARGE_STATE` and the inlet types don't change). DC and V2L run on guesses (the owner has
   no DC charger nearby and doesn't use V2L); parked with climate still needed.
-- Setters on the car: whether 1 % limits stick, the read-back of the current, the
+- Setters on the car: `setTargetSOC` works, also while AC charging (2026-12-08: read back
+  80/80, then the owner's 80 -> 100 % mid-charge took). Still open: whether 1 % limits stick, the read-back of the current, the
   10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
   temperature values mean (kept as read until then).
 - On the car: does the head unit's Android 4.4 reach a self-hosted server (HTTP on the LAN,
-  or HTTPS through the bundled roots), does the nav GPS reach `LocationManager.GPS_PROVIDER`.
+  or HTTPS through the bundled roots). The nav GPS does reach `LocationManager.GPS_PROVIDER`
+  (2026-12-08: the geofence had a fix on plug-in). That plug-in sent the untouched default
+  "Anywhere else" (80/80) at home over the owner's 100 %: it now needs another place with a
+  spot and a fix clearly outside every spot.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

@@ -13,6 +13,7 @@ repository=https://github.com/zpoon/gen5w-Kilowatch
 favicon=favicon.png
 preinstall=scripts/pre.sh
 postinstall=scripts/post.sh
+preuninstall=scripts/preun.sh
 
 [app.0]
 kind=apk

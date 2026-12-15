@@ -132,6 +132,14 @@ public class CoreTest {
         check(g.update(40.7128, -74.0060, 400, false, pl) == -1, "geofence: a fix worse than the radius doesn't count");
         check(g.update(40.80, -74.10, 10, true, pl) == 2, "geofence: plugged in away from every spot sends Anywhere else");
         check(g.update(40.80, -74.10, 10, true, pl) == -1, "geofence: ... once");
+        Geofence n = new Geofence();
+        check(n.update(40.7129, -74.0061, 400, true, pl) == -1, "geofence: plugged in with a fix too rough to rule out home sends nothing");
+        check(n.update(40.7129, -74.0061, 400, false, pl) == -1 && n.update(40.7146, -74.0060, 10, true, pl) == -1,
+            "geofence: plugged in 200 m from home, inside the exit margin, isn't clearly away");
+        ChargePlan[] none = { new ChargePlan(), new ChargePlan(), new ChargePlan() };
+        check(!Geofence.awayArmed(none) && new Geofence().update(40.80, -74.10, 10, true, none) == -1,
+            "geofence: with no spot saved, Anywhere else is never sent (it once overwrote 100% at home)");
+        check(Geofence.awayArmed(pl), "geofence: with a spot saved, Anywhere else is armed");
         Geofence r = new Geofence(0, false);
         check(r.update(40.7128, -74.0060, 10, false, pl) == -1 && r.at == 0, "geofence: starting the car where it was parked isn't an arrival");
         ChargePlan back = ChargePlan.decode(home.encode());
@@ -153,6 +161,76 @@ public class CoreTest {
         check(p != null && p.dcLimit == 70 && p.acLimit == -1, "stop: on DC, the DC limit (75% -> 70%)");
         ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(80, 100));
         check(ch.none(), "resume: nothing to send when the limits are already back");
+    }
+
+    static void fullCharges() {
+        long now = 100L * FullCharge.DAY;
+        Snapshot at = Decoder.decode(ac(), now);                    // 52 %, limits AC 80 / DC 90, charging on AC
+        Snapshot up = Decoder.decode(ac().set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200), now);
+        Snapshot full = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 200).set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200), now);
+
+        FullCharge f = new FullCharge();
+        check(f.step(at, now, false) == null && !f.active(), "full: nothing asked, nothing sent");
+        f.once = true;
+        ChargePlan p = f.step(at, now, false);
+        check(p != null && p.acLimit == 100 && p.dcLimit == 100 && f.prevAc == 80 && f.prevDc == 90 && f.kind == FullCharge.ONCE,
+            "full, once: both limits to 100%, 80/90 kept to go back to");
+        Changes ch = Changes.between(ChargePlan.fromCar(at), p);
+        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 200, "full, once: one setTargetSOC (200, 200)");
+        check(f.step(at, now + 1000, false) == null && f.active() && !f.confirmed, "full: waits while the car still shows the old limit");
+        check(f.step(up, now + 5000, false) == null && f.confirmed, "full: the car took 100%");
+        Snapshot unplugged = Decoder.decode(driving().set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200).set("DISPLAY_SOC", 150), now);
+        check(f.step(unplugged, now + FullCharge.DAY, false) == null && f.active(), "full: stays through unplugging and a drive until full");
+        p = f.step(full, now + 2 * FullCharge.DAY, false);
+        check(p != null && p.acLimit == 80 && p.dcLimit == 90 && !f.active() && !f.once && f.lastFull == now + 2 * FullCharge.DAY,
+            "full: at 100% the limits go back to 80/90, once is done, the full charge noted");
+        check(f.step(full, now + 2 * FullCharge.DAY + 5000, false) == null, "full: nothing more after it's done");
+
+        // changed by hand after the car took 100%: leave it
+        f = new FullCharge(); f.once = true;
+        f.step(at, now, false); f.step(up, now + 5000, false);
+        Snapshot hand = Decoder.decode(ac().set("TARGET_SOC_SLOW", 180).set("TARGET_SOC_QUICK", 200), now);
+        check(f.step(hand, now + 10000, false) == null && !f.active() && !f.once && f.note.contains("by hand"), "full: a limit changed by hand stops it, nothing sent");
+        // a remote stop lowers the limit: not a cancel
+        f = new FullCharge(); f.once = true;
+        f.step(at, now, false); f.step(up, now + 5000, false);
+        Snapshot stopped = Decoder.decode(ac().set("TARGET_SOC_SLOW", 100).set("TARGET_SOC_QUICK", 200), now);
+        check(f.step(stopped, now + 10000, true) == null && f.active(), "full: a remote stop isn't a cancel");
+        // the car never shows 100%
+        f = new FullCharge(); f.once = true;
+        f.step(at, now, false);
+        check(f.step(at, now + FullCharge.CONFIRM_MS + 1000, false) == null && !f.active() && f.note.contains("didn't take"), "full: given up if the car never takes 100%");
+
+        // monthly: AC only, due 30 days after the last full charge
+        f = new FullCharge(); f.monthly = true; f.lastFull = now - 10 * FullCharge.DAY;
+        check(f.step(at, now, false) == null && f.nextDue() == now + 20 * FullCharge.DAY, "monthly: not due 10 days after a full charge");
+        p = f.step(at, now + 20 * FullCharge.DAY, false);
+        check(p != null && p.acLimit == 100 && p.dcLimit == -1 && f.kind == FullCharge.MONTHLY, "monthly: due after 30 days, AC limit only");
+        ch = Changes.between(ChargePlan.fromCar(at), p);
+        check(ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 180, "monthly: DC limit left at 90%");
+        ChargePlan home = new ChargePlan(); home.name = "Home"; home.acLimit = 70; home.dcLimit = 80;
+        ChargePlan kept = f.keep(home);
+        check(kept.acLimit == 100 && kept.dcLimit == 80 && f.prevAc == 70 && home.acLimit == 70, "monthly: a place on arrival keeps 100% and becomes the limit to go back to");
+        f.once = true;
+        p = f.step(Decoder.decode(ac().set("TARGET_SOC_SLOW", 200), now), now + 20 * FullCharge.DAY + 1000, false);
+        check(p != null && p.dcLimit == 100 && f.kind == FullCharge.ONCE && f.prevDc == 90, "monthly: 100% once asked meanwhile adds the DC limit");
+        check(new FullCharge().nextDue() == -1, "monthly: off, never due");
+        FullCharge none = new FullCharge(); none.monthly = true;
+        check(none.due(now), "monthly: no full charge known, due now");
+
+        // cancelled by hand: limits back now, counts as the month's
+        f = new FullCharge(); f.monthly = true;
+        f.step(at, now, false);
+        p = f.cancel(now + 1000);
+        check(p != null && p.acLimit == 80 && !f.active() && f.skipped == now + 1000 && !f.due(now + 2000), "monthly: cancel puts 80% back, next one in 30 days");
+
+        // saved and read back
+        f = new FullCharge(); f.monthly = true; f.once = true;
+        f.step(at, now, false);
+        FullCharge g = FullCharge.decode(f.encode());
+        check(g.monthly && g.once && g.kind == FullCharge.ONCE && g.prevAc == 80 && g.prevDc == 90 && g.raisedAt == now, "full: saved and read back");
+        check(!FullCharge.decode("junk").active() && !FullCharge.decode(null).monthly, "full: a bad saved line is ignored");
+        check(FullCharge.full(full) && !FullCharge.full(at), "full: 100% read as full, 52% not");
     }
 
     static void status() {
@@ -178,8 +256,8 @@ public class CoreTest {
         Precondition.Starter st = new Precondition.Starter() {
             public void start() { } public void keepAlive() { } public void stop() { } };
         Snapshot cold = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
-        check(pc.toggle(cold, null, 0) == 0 && pc.phase == Precondition.Phase.OFF && pc.note.contains("can't start"),
-            "precondition: no starter yet, nothing sent, says why");
+        check(pc.toggle(cold, null, 0) == 0 && pc.phase == Precondition.Phase.OFF && pc.note.contains("change charge settings"),
+            "precondition: changes not allowed (no starter), nothing sent, says why");
         pc = new Precondition();
         check(pc.toggle(cold, st, 0) == 's' && pc.shownOn(cold), "precondition: cold, setting on, car on: start");
         check(pc.step(cold, 60000) == 'k' && pc.phase == Precondition.Phase.STARTING, "precondition: waiting for the car, keep alive");
@@ -189,11 +267,33 @@ public class CoreTest {
         pc = new Precondition();
         pc.toggle(cold, st, 0);
         check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        check(pc.step(cold, 1000) == 0 && pc.step(cold, 4999) == 0 && pc.step(cold, 5000) == 'k' && pc.step(cold, 6000) == 0,
+            "precondition: kept alive every 5 s, not with every 1 s sample");
+        Snapshot parked = Decoder.decode(driving().set("EV_RDY", 0).set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.step(parked, 7000) == 'x' && pc.phase == Precondition.Phase.STOPPING && pc.note.contains("switched off"),
+            "precondition: the car switched off (not READY): cancel");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        Snapshot settingOff = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(pc.step(settingOff, 3000) == 'x' && pc.note.contains("turned off"), "precondition: the setting turned off: cancel");
+        pc = new Precondition(); pc.confirmMs = Precondition.CONFIRM_EV6_MS;
+        pc.toggle(cold, st, 0);
+        check(pc.step(cold, Precondition.CONFIRM_MS + 5000) == 'k' && pc.step(cold, Precondition.CONFIRM_EV6_MS + 1) == 'x', "precondition: an EV6 gets five minutes");
+        pc = new Precondition();
+        pc.toggle(cold, st, 0);
+        check(pc.toggle(warming, st, 9000) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: switched off by the owner: cancel");
         Snapshot warm = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 24), 0);
         check(new Precondition().toggle(warm, st, 0) == 0, "precondition: battery already warm: nothing sent");
         Snapshot off = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
         check(new Precondition().toggle(off, st, 0) == 0, "precondition: setting off: nothing sent");
         check(new Precondition().shownOn(warming), "precondition: switch shows on while the car conditions on its own");
+        check(new Precondition().offered(cold), "precondition: offered while driving");
+        Snapshot acOff = Decoder.decode(ac(), 0);
+        check(acOff.charging && !acOff.carOn && !new Precondition().offered(acOff), "precondition: not offered while AC charging with the car off");
+        Precondition mine = new Precondition(); mine.phase = Precondition.Phase.ON;
+        check(mine.offered(acOff), "precondition: still offered while our own request runs, so it can be stopped");
         pc = new Precondition();
         pc.step(warming, 0);
         check(pc.progress(warming) == 0f && pc.minutesLeft() == -1, "precondition: warming from 2 C: bar empty, no estimate yet");
@@ -225,6 +325,46 @@ public class CoreTest {
         t2.update(Decoder.decode(realAc(), 0));
         Sessions.Session tiny = t2.close();
         check(tiny == null && !m.m.containsKey("samples-0.csv"), "samples: dropped with a session too short to log");
+    }
+
+    static void placeRates() {
+        ChargePlan w = new ChargePlan(); w.name = "Work"; w.acLimit = 70; w.rate = 0f;
+        ChargePlan back = ChargePlan.decode(w.encode());
+        check(back != null && back.rate == 0f && back.acLimit == 70, "place cost: free saved and read back");
+        ChargePlan none = ChargePlan.decode(new ChargePlan().encode());
+        check(none != null && Float.isNaN(none.rate), "place cost: none saved as none");
+        ChargePlan old = ChargePlan.decode("Home|80|80|0|||0,-1,0,0,0,0|0,-1,0,0,0,0|40.1,-74.2,150");
+        check(old != null && Float.isNaN(old.rate) && old.radius == 150, "place cost: a place saved before costs reads with none");
+        check(Float.isNaN(w.copy().rate) == false && w.copy().rate == 0f, "place cost: kept by copy");
+
+        Mem m = new Mem();
+        Sessions t = new Sessions(m);
+        t.homeRate = 0.17f;
+        t.where = "Work"; t.whereRate = 0f;
+        long sec = 1000;
+        for (int i = 0; i <= 60; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), i * 60 * sec));
+        Sessions.Session e = t.update(Decoder.decode(notCharging(realAc()), 61 * 60 * sec));
+        check(e != null && e.kwh > 1 && e.cost == 0f && "Work".equals(e.where), "place cost: a session at a free place costs nothing");
+        Sessions.Session r = Sessions.Session.parse(e.csv());
+        check(r != null && "Work".equals(r.where) && r.rate == 0f, "place cost: where and cost saved with the session");
+        t.where = "Home"; t.whereRate = 0.12f;
+        for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (100 + i) * 60 * sec));
+        e = t.update(Decoder.decode(notCharging(realAc()), 121 * 60 * sec));
+        check(e != null && Math.abs(e.cost - e.kwh * 0.12f) < 0.001, "place cost: the place's own rate, not the AC rate");
+        t.where = ""; t.whereRate = Float.NaN;
+        for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (200 + i) * 60 * sec));
+        e = t.update(Decoder.decode(notCharging(realAc()), 221 * 60 * sec));
+        check(e != null && Math.abs(e.cost - e.kwh * 0.17f) < 0.001 && Float.isNaN(e.rate), "place cost: no place, the AC rate");
+        Sessions.Session oldS = Sessions.Session.parse("1,2,ac,50.0,60.0,7.74,1.32,,0,Daily");
+        check(oldS != null && "".equals(oldS.where) && Float.isNaN(oldS.rate), "place cost: an older log line reads with no place");
+
+        // a geofence over many places: the nearest spot that the car is in
+        ChargePlan[] places = new ChargePlan[6];
+        for (int i = 0; i < 6; i++) { places[i] = new ChargePlan(); places[i].name = "P" + i; }
+        places[3].lat = 40.0; places[3].lon = -74.0;
+        places[4].lat = 40.01; places[4].lon = -74.0;
+        Geofence g = new Geofence();
+        check(g.update(40.0101, -74.0, 10, false, places) == 4 && g.at == 4, "places: the fifth of six places found by its spot");
     }
 
     public static void main(String[] a) {
@@ -294,6 +434,8 @@ public class CoreTest {
 
         plans();
         stops();
+        fullCharges();
+        placeRates();
         geofence();
         status();
         mqtt();

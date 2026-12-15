@@ -4,6 +4,7 @@ import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.location.Location;
 import android.location.LocationListener;
@@ -32,7 +33,8 @@ import java.util.Map;
  * the screen is open), keeps the latest snapshot for the screens, logs charging sessions
  * and, for calibrating the readings, every change in the raw signals (signals.csv,
  * 2 MB, then rotated). Also runs remote viewing and Home Assistant when they're on.
- * Never sends anything to the car itself: only CarWriter does, from the Plan screen.
+ * Never sends anything to the car itself: only CarWriter does (the Plan screen, places on
+ * arrival, full charges).
  */
 public final class Monitor extends Service {
     static volatile Snapshot latest;
@@ -78,8 +80,14 @@ public final class Monitor extends Service {
         HomeAssistant.apply(this);
         Cloud.apply(this);
         startLocation();
+        Awake.started(this);
+        IntentFilter sf = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        sf.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screen, sf);
         h.post(tick);
     }
+
+    private final Awake.Screen screen = new Awake.Screen();
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
@@ -101,6 +109,7 @@ public final class Monitor extends Service {
     private void sample() {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        whereForSessions();
         if (first && !Float.isNaN(s.soc)) {
             first = false;
             Sessions.Session a = sessions.away(s);
@@ -108,8 +117,10 @@ public final class Monitor extends Service {
         }
         sessions.update(s);
         latest = s;
+        Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
         PrecondControl.step(this, s);
+        FullChargeControl.step(this, s);   // before places, so a place sent now keeps a full charge's 100 %
         geofence(s);
         status = "ok";
         logRaw(s);
@@ -137,18 +148,30 @@ public final class Monitor extends Service {
         }
     }
 
+    private int fenceList = -1;
+
+    /** the saved place the car is at, and its cost, for the session being logged */
+    private void whereForSessions() {
+        int at = fence != null ? fence.at : getSharedPreferences("settings", MODE_PRIVATE).getInt("fenceAt", -1);
+        ChargePlan[] places = Plans.all(this);
+        boolean ok = at >= 0 && at < places.length - 1;
+        sessions.where = ok ? places[at].name : "";
+        sessions.whereRate = ok ? places[at].rate : Float.NaN;
+    }
+
     private void geofence(final Snapshot s) {
         final SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
+        if (fenceList != Plans.listVersion) { fence = null; fenceList = Plans.listVersion; }   // a place added or deleted
         if (fence == null) fence = new Geofence(p.getInt("fenceAt", -1), s.plugged);
-        final ChargePlan[] places = new ChargePlan[Plans.PLACES];
-        for (int i = 0; i < places.length; i++) places[i] = Plans.place(this, i);
+        final ChargePlan[] places = Plans.all(this);
+        if (fence.at >= places.length) fence.at = -1;
         boolean fresh = System.currentTimeMillis() - fixTime < 120000;
         int before = fence.at;
         final int k = fence.update(fresh ? lat : Double.NaN, fresh ? lon : Double.NaN, accuracy, s.plugged, places);
         if (fence.at != before) p.edit().putInt("fenceAt", fence.at).apply();
         place = fence.at >= 0 ? places[fence.at].name : "";
         if (k < 0) return;
-        final ChargePlan want = places[k];
+        final ChargePlan want = FullChargeControl.keep(this, places[k]);
         final String here = k == places.length - 1 ? "Away from your places" : "At " + want.name;
         if (!CarWriter.allowed(this)) {
             notice(here + ": not sent (changing settings is off)");
@@ -181,6 +204,7 @@ public final class Monitor extends Service {
     @Override
     public void onDestroy() {
         h.removeCallbacks(tick);
+        try { unregisterReceiver(screen); } catch (Throwable ignored) { }
         try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(where); } catch (Throwable ignored) { }
         if (sessions != null) sessions.close();
         super.onDestroy();

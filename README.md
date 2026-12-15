@@ -33,13 +33,23 @@ Screens drawn off-car by `tools/preview` with made-up car data.
   lights to the charge level and pulses slowly while energy flows. Under the battery: its
   temperature (lowest cell) and whether the car is conditioning it, with heater power. While
   it warms, the pack glows amber and a bar shows the battery temperature rising to about
-  70°F (21°C, where the car stops heating), with the time left at the rate so far. A **Precondition** switch sits there too (starting
-  conditioning from Kilowatch isn't wired up yet: for now it shows what the car is doing).
+  70°F (21°C, where the car stops heating), with the time left at the rate so far. A **Precondition** button warms the battery for fast
+  charging: with the car on (READY), Battery conditioning on in the plan and the battery
+  under 70°F, it asks the car to condition as if you were navigating to a fast charger, and
+  cancels when you tap it again, when the car turns off, or if the car hasn't started within
+  2 minutes (5 on an EV6). The car decides whether it actually heats. Needs "Let Kilowatch
+  change charge settings" on. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning).
 - **Plan:** the charge settings the car has now, four quick presets (Daily, Road trip,
   Battery care, Quiet) and three places (Home, Work, Anywhere else) with limits in 1% steps,
   AC current, off-peak hours and two departures with climate and defrost. Tap one to see
-  what it would change, then send it. Battery conditioning switches on or off from its row. You pick the place: Kilowatch never reads the car's
-  location.
+  what it would change, then send it. Battery conditioning switches on or off from its row.
+- **Places:** Home, Work and up to seven of your own (add, rename and delete them on the
+  places page), plus Anywhere else. Each can have its own charging cost, e.g. free at work:
+  sessions logged while the car is at that place's spot use it, everywhere else your AC/DC rates.
+- **Full charges:** **100% once** raises both limits to 100% until the battery is full, then
+  puts your limits back. **Full charge once a month** (off by default) does the same for the AC
+  limit 30 days after the last full charge, as the owner's manual recommends (100% once a
+  month, on AC). Changing the limit yourself meanwhile ends it and leaves your limit.
 - **History:** every charging session with energy and cost (your home and DC rates), and
   what charged while the car was off (the head unit is suspended then, so that one is
   worked out from the battery level before and after). Tap a session for its power and
@@ -67,7 +77,9 @@ gets the car's position, VIN or raw signals.
 
 Save a spot for Home or Work (park there, **Save this spot**, pick a radius). Arriving there
 sends that place's charge settings automatically (with changing settings switched on);
-**Anywhere else** is sent when you plug in away from your spots. The position stays on the car.
+**Anywhere else** is sent when you plug in clearly away from them, once at least one spot is
+saved (until then it's never sent, and its card doesn't say "auto"). Set each place's limits
+before saving its spot. The position stays on the car: never logged, exported or sent.
 
 ## Install
 
@@ -76,6 +88,11 @@ sends that place's charge settings automatically (with changing settings switche
 - **HMG-API:** install `kilowatch-<version>.zip` from the HMG-API app (or
   `kilowatch-<version>-nemesis.zip` on a stick). Use one or the other: the NEMESIS package
   refuses to install while the HMG-API mod is on.
+- **Updating:** install the new version over the old one; your history, places and settings
+  are kept. (NEMESIS removes the old app before installing the new one, so the package saves
+  them first and puts them back. Versions before this one didn't, so updating from those
+  starts fresh.) After an uninstall the saved copy stays in `/data/nemesis/state/kilowatch/keep`
+  and comes back with the next install; delete that folder to start fresh.
 
 Cars: Ioniq 5, Ioniq 6, EV6 (any firmware: every reading is looked up by name on the
 unit). Only tested off-car so far.

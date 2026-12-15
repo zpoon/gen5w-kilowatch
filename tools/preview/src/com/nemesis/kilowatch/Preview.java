@@ -107,7 +107,17 @@ public final class Preview {
         tap(v, 1820, 262);   // change off-peak on
         tap(v, 1820, 446);   // change departures on
         shot(v, out, "5-places-editing");
+        // several places of the owner's own, with costs: Work is free, a friend's place
+        int pw = Plans.add(ctx), pf = Plans.add(ctx), pg = Plans.add(ctx);
+        com.nemesis.kilowatch.core.ChargePlan w = Plans.place(ctx, 1); w.rate = 0; Plans.savePlace(ctx, 1, w);
+        w = Plans.place(ctx, pw); w.name = "Mom's house"; w.rate = 0.21f; w.acLimit = 90; Plans.savePlace(ctx, pw, w);
+        w = Plans.place(ctx, pf); w.name = "Gym"; w.rate = 0.35f; Plans.savePlace(ctx, pf, w);
+        w = Plans.place(ctx, pg); w.name = "Cabin"; Plans.savePlace(ctx, pg, w);
+        w = Plans.place(ctx, 0); w.rate = 0.14f; Plans.savePlace(ctx, 0, w);
+        tap(v, 300, 116 + 1 * 44 + 20);   // Work in the list
+        shot(v, out, "5b-places-many");
         v.editing = false;
+        v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");
         tap(v, 1200, 150); shot(v, out, "7-session");
         v.session = null;
@@ -116,6 +126,25 @@ public final class Preview {
             .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8090").apply();
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         shot(v, out, "8-remote");
+        // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
+        long fcDay = com.nemesis.kilowatch.core.FullCharge.DAY;
+        com.nemesis.kilowatch.core.FullCharge fc = new com.nemesis.kilowatch.core.FullCharge();
+        fc.monthly = true; fc.lastFull = System.currentTimeMillis() - 18 * fcDay;
+        fc.once = true; fc.kind = com.nemesis.kilowatch.core.FullCharge.ONCE; fc.prevAc = 80; fc.prevDc = 90; fc.confirmed = true;
+        FullChargeControl.state = fc;
+        Monitor.latest = Decoder.decode(ac().set("TARGET_SOC_SLOW", 200).set("TARGET_SOC_QUICK", 200), now);
+        Monitor.notice = null;
+        v.page = 1; shot(v, out, "2b-plan-100-once");
+        // the monthly one under way (AC only)
+        fc = new com.nemesis.kilowatch.core.FullCharge();
+        fc.monthly = true; fc.lastFull = System.currentTimeMillis() - 31 * fcDay;
+        fc.kind = com.nemesis.kilowatch.core.FullCharge.MONTHLY; fc.prevAc = 80; fc.prevDc = 90; fc.confirmed = true;
+        FullChargeControl.state = fc;
+        Monitor.latest = Decoder.decode(ac().set("TARGET_SOC_SLOW", 200), now);
+        shot(v, out, "2c-plan-monthly");
+        FullChargeControl.state = new com.nemesis.kilowatch.core.FullCharge();
+        Monitor.latest = Decoder.decode(ac(), now);
+        v.page = 3;
         v.page = 4; shot(v, out, "9-signals");
         Monitor.awaySession = ss.history().get(0);
         v.page = 0; shot(v, out, "10-away");

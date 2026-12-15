@@ -10,6 +10,7 @@ public class SharedPreferences {
     public int getInt(String k, int d) { Object v = m.get(k); return v == null ? d : (Integer) v; }
     public float getFloat(String k, float d) { Object v = m.get(k); return v == null ? d : (Float) v; }
     public long getLong(String k, long d) { Object v = m.get(k); return v == null ? d : (Long) v; }
+    public boolean contains(String k) { return m.containsKey(k); }
     public Editor edit() { return new Editor(); }
     public class Editor {
         public Editor putString(String k, String v) { m.put(k, v); return this; }
