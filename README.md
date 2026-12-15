@@ -80,6 +80,8 @@ Hyundai Ioniq 5, Ioniq 6 and Kia EV6 with the Gen5W navigation head unit, on any
 
 DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Signals → Save to USB).
 
+**Ioniq 5, Ioniq 6 and EV6 only.** NEMESIS Manager and HMG-API show Kilowatch as not compatible on other cars, including other Hyundai and Kia EVs (Kona Electric, Niro EV, Soul EV, Ioniq Electric): they share the same software, but nothing has been checked on them yet. If you'd like to help bring one in, please [open an issue](../../issues).
+
 **Navigation trims only.** Cars without built-in navigation have a different head unit ("Display Audio") that isn't supported.
 
 ## Install
