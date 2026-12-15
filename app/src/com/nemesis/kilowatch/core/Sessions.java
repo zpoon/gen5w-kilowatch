@@ -78,6 +78,12 @@ public final class Sessions {
 
     private final Store store;
     public float homeRate = 0.17f, publicRate = 0.48f;   // $/kWh, from the settings
+    /**
+     * A pause while still plugged in shorter than this stays in the same session: solar
+     * charging that stops and starts with the clouds, a charger that pauses, a top-up after the
+     * limit. Longer (or unplugging) ends it, at the last time it charged.
+     */
+    public static final long PAUSE_MS = 60 * 60000L;
     private Session open;
     private long lastSample;
     /** the preset or place the app last sent to the car (set by the app) */
@@ -103,6 +109,7 @@ public final class Sessions {
     public Session update(Snapshot s) {
         Session ended = null;
         boolean live = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC;
+        if (live && open != null && !open.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac")) ended = close();   // AC to DC: a new one
         if (live && !Float.isNaN(s.soc)) {
             if (open == null) {
                 open = new Session();
@@ -123,8 +130,8 @@ public final class Sessions {
             open.soc1 = s.soc;
             if (!Float.isNaN(s.powerKw) && (Float.isNaN(open.peakKw) || s.powerKw > open.peakKw)) open.peakKw = s.powerKw;
             price(open, s.time, capacity(s));
-        } else if (open != null) {
-            ended = close();
+        } else if (open != null && !(s.plugged && s.time - open.end < PAUSE_MS)) {
+            ended = close();   // unplugged, or paused longer than PAUSE_MS
         }
         if (!Float.isNaN(s.soc)) {
             store.write(LAST, s.time + "," + s.soc + "," + (s.plugged ? 1 : 0) + "," + capacity(s));
@@ -236,6 +243,21 @@ public final class Sessions {
             s.lastSoc = s.soc1;
         }
         s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
+    }
+
+    /** this calendar month (local time) so far: { kWh, cost, kWh in free time-of-use hours } */
+    public float[] month(long now) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(now);
+        int m = c.get(java.util.Calendar.MONTH), y = c.get(java.util.Calendar.YEAR);
+        float kwh = 0, cost = 0, free = 0;
+        for (Session x : history()) {
+            c.setTimeInMillis(x.end);
+            if (c.get(java.util.Calendar.MONTH) != m || c.get(java.util.Calendar.YEAR) != y) continue;
+            kwh += x.kwh; cost += x.cost;
+            if (x.touRate == 0f) free += x.touKwh;
+        }
+        return new float[] { kwh, cost, free };
     }
 
     /** the session's own rate (its place's), else the DC rate for fast charging and the AC rate otherwise */

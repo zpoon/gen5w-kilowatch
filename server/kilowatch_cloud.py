@@ -55,7 +55,8 @@ MAX_BODY = 64 * 1024
 STATUS_KEYS = {"state", "time", "battery", "limit_ac", "limit_dc", "plugged", "charging", "power_kw",
                "minutes_left", "range", "range_unit", "session_kwh", "last_session_end", "last_session_kwh",
                "battery_temp_c", "conditioning",
-               "control", "stopped", "can_stop", "stop_note", "place", "app_version"}
+               "control", "stopped", "can_stop", "stop_note", "place", "app_version",
+               "precondition", "full_charge", "full_charge_back", "month_kwh", "month_cost", "month_free_kwh"}
 SESSION_KEYS = {"start", "end", "kind", "soc0", "soc1", "kwh", "cost", "peak_kw", "estimated", "place"}
 
 _lock = threading.Lock()
@@ -248,8 +249,19 @@ def car_card(car, csrf):
         rows.append(("Battery temperature", "%d°F" % round(t * 1.8 + 32) if s.get("range_unit") == "mi" else "%d°C" % round(t)))
     if isinstance(s.get("conditioning"), bool):
         rows.append(("Battery conditioning", "Running" if s["conditioning"] else "Not running"))
+    pc = {"starting": "Asked the car to warm the battery", "on": "Warming the battery", "stopping": "Cancelling"}
+    if s.get("precondition") in pc:
+        rows.append(("Preconditioning", pc[s["precondition"]]))
+    if s.get("full_charge") in ("once", "monthly"):
+        back = s.get("full_charge_back")
+        rows.append(("100% once" if s["full_charge"] == "once" else "Monthly full charge",
+                     "To 100%" + (", then back to " + e(back) if isinstance(back, str) and back else "")))
     if s.get("place"):
         rows.append(("Place", e(s["place"])))
+    if isinstance(s.get("month_kwh"), (int, float)):
+        free = s.get("month_free_kwh")
+        rows.append(("This month", fmt(s["month_kwh"], 1, " kWh") + " · $" + fmt(s.get("month_cost"), 2, "")
+                     + (" · " + fmt(free, 1, " kWh free") if isinstance(free, (int, float)) and free >= 0.05 else "")))
     pend = q("SELECT kind, state, result, created FROM commands WHERE car=? ORDER BY id DESC LIMIT 1", car["id"])
     out = ["<div class=c><div class=l>%s</div>" % e(car["name"]),
            "<div style='font-size:44px;font-weight:300'>%s</div>" % fmt(s.get("battery"), 0, "%"),

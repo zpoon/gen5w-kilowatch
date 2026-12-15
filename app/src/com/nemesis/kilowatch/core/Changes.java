@@ -46,6 +46,10 @@ public final class Changes {
             if (!Arrays.equals(to.weekday, car.weekday)) c.add(OFFPEAK, "Off-peak, weekdays", window(car.weekday), window(to.weekday));
             if (!Arrays.equals(to.weekend, car.weekend)) c.add(OFFPEAK, "Off-peak, weekends", window(car.weekend), window(to.weekend));
         }
+        if (to.offPeakMode != car.offPeakMode) {
+            if (!car.hasOffPeak()) c.skipped.add("off-peak option (the car hasn't reported it yet)");
+            else c.add(OFFPEAK, "Off-peak option", ChargePlan.modeName(car.offPeakMode), ChargePlan.modeName(to.offPeakMode));
+        }
         for (int k = 0; k < 2; k++) {
             if (to.deps[k].same(car.deps[k])) continue;
             if (!car.hasDepartures()) { c.skipped.add("departure " + (k + 1) + " (the car hasn't reported it yet)"); continue; }

@@ -44,6 +44,20 @@ public final class FullCharge {
     /** what the last step did, in words, for the screen and the log (empty: nothing new) */
     public String note = "";
 
+    /**
+     * Free or cheaper hours (a place's time of use): set by the app before each step. When some
+     * place has them (anyCheap), the monthly full charge happens only at such a place inside its
+     * hours (cheapHere: the place the car is at, or null), e.g. on solar; outside them its limit
+     * goes back and it waits for the next window. "100% once" never waits.
+     */
+    public boolean anyCheap;
+    public TimeOfUse cheapHere;
+
+    /** whether the monthly one may run now (no cheap hours anywhere, or inside this place's) */
+    public boolean monthlyWindow(long now) {
+        return !anyCheap || (cheapHere != null && cheapHere.inside(now));
+    }
+
     public boolean active() { return kind != NONE; }
 
     /** the battery is full, as the car shows it */
@@ -90,6 +104,12 @@ public final class FullCharge {
                 note = "100% once: " + limits(raise()) + " until the battery is full, then back to " + limits(back());
                 return raise();
             }
+            if (kind == MONTHLY && !monthlyWindow(now)) {   // out of the free hours: back, and wait for the next
+                ChargePlan back = back();
+                note = "Monthly full charge: outside the free hours, back to " + limits(back) + " until the next";
+                kind = NONE; prevAc = prevDc = -1; confirmed = false;
+                return back;
+            }
             boolean at100 = s.targetAc == 100 && (kind != ONCE || s.targetDc == 100);
             if (at100) { confirmed = true; return null; }
             if (remoteStop) return null;
@@ -103,7 +123,7 @@ public final class FullCharge {
             return null;
         }
 
-        int want = once ? ONCE : due(now) ? MONTHLY : NONE;
+        int want = once ? ONCE : due(now) && monthlyWindow(now) ? MONTHLY : NONE;
         if (want == NONE) return null;
         kind = want;
         prevAc = s.targetAc;

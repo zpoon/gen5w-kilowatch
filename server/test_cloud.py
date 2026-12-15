@@ -106,11 +106,16 @@ class SelfHosted(unittest.TestCase):
 
         # status, then a stop queued from the page reaches the car on its next check-in
         st, r = api(base, "/api/car/status", {"state": "ac", "battery": 63.0, "power_kw": 6.6, "charging": True,
-                                             "control": True, "stopped": False, "vin": "SHOULD-NOT-BE-KEPT"}, tok)
+                                             "control": True, "stopped": False, "vin": "SHOULD-NOT-BE-KEPT",
+                                             "precondition": "on", "full_charge": "monthly", "full_charge_back": "AC 80%",
+                                             "month_kwh": 120.4, "month_cost": 9.5, "month_free_kwh": 40.0}, tok)
         self.assertEqual((st, r["commands"]), (200, []))
         self.assertNotIn("vin", k.q1("SELECT status FROM cars")["status"], "only known status keys are kept")
         page = b.get("/")
         self.assertIn("63%", page)
+        self.assertIn("Warming the battery", page)
+        self.assertIn("then back to AC 80%", page)
+        self.assertIn("40.0 kWh free", page)
         self.assertIn("Stop charging", page)
         car = k.q1("SELECT id FROM cars")["id"]
         self.assertEqual(b.post("/car/%d/stop" % car, {"csrf": "wrong"})[0], 200)   # redirected to login, nothing queued

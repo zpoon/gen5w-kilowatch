@@ -3,7 +3,10 @@ package com.nemesis.kilowatch;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.nemesis.kilowatch.core.FullCharge;
+import com.nemesis.kilowatch.core.Precondition;
 import com.nemesis.kilowatch.core.Sessions;
+import com.nemesis.kilowatch.core.Snapshot;
 import com.nemesis.kilowatch.core.StatusJson;
 import com.nemesis.kilowatch.core.Stop;
 
@@ -181,7 +184,30 @@ final class Remote implements Runnable {
             List<Sessions.Session> h = Monitor.sessions.history();
             if (!h.isEmpty()) last = h.get(h.size() - 1);
         }
-        return StatusJson.of(Monitor.latest, Monitor.sessions == null ? null : Monitor.sessions.current(), last);
+        return StatusJson.of(Monitor.latest, Monitor.sessions == null ? null : Monitor.sessions.current(), last, extra());
+    }
+
+    /** read-only app state for the page, Home Assistant and the server: place, preconditioning, full charge, month */
+    static StatusJson.Extra extra() {
+        StatusJson.Extra x = new StatusJson.Extra();
+        x.place = Monitor.place;
+        Precondition pc = PrecondControl.state;
+        Snapshot s = Monitor.latest;
+        if (pc.phase != Precondition.Phase.OFF || (s != null && pc.offered(s)))
+            x.precondition = pc.phase.name().toLowerCase(java.util.Locale.US);
+        Context app = Monitor.app;
+        if (app != null) {
+            FullCharge f = FullChargeControl.get(app);
+            if (f.active()) {
+                x.fullCharge = f.kind == FullCharge.ONCE ? "once" : "monthly";
+                x.fullChargeBack = FullCharge.limits(f.back());
+            } else if (f.once) x.fullCharge = "once";
+        }
+        if (Monitor.sessions != null) {
+            float[] m = Monitor.sessions.month(System.currentTimeMillis());
+            x.monthKwh = m[0]; x.monthCost = m[1]; x.monthFreeKwh = m[2];
+        }
+        return x;
     }
 
     /** the status plus what a remote page may offer: stop or resume (only with its switch on) */
@@ -191,7 +217,7 @@ final class Remote implements Runnable {
         String why = Stop.why(Monitor.latest);
         String extra = ",\"control\":" + control + ",\"stopped\":" + CarWriter.stopped(app)
             + ",\"can_stop\":" + (control && why == null) + (control && why != null ? ",\"stop_note\":\"" + why + "\"" : "")
-            + ",\"place\":\"" + Monitor.place.replace("\\", "").replace("\"", "") + "\"";
+            ;
         return j.substring(0, j.length() - 1) + extra + "}";
     }
 

@@ -155,6 +155,18 @@ public final class Precondition {
         return (int) Math.ceil((WARM_C - lastC) / perMs / 60000.0);
     }
 
+    /** below this the battery charges noticeably slower on a fast charger: worth suggesting */
+    public static final int COLD_C = 10;
+
+    /**
+     * Whether to suggest the button: the car on (READY), not charging, Battery conditioning on,
+     * nothing running, and the battery under COLD_C. Only a hint on the screen: it never starts.
+     */
+    public boolean suggest(Snapshot s) {
+        return s != null && phase == Phase.OFF && !running(s) && s.carOn && !s.charging && s.conditioning
+            && s.battTempC != Integer.MIN_VALUE && s.battTempC < COLD_C;
+    }
+
     /** the line under the switch */
     public String status(Snapshot s, long now) {
         boolean on = running(s);
@@ -166,6 +178,7 @@ public final class Precondition {
                 if (on) return "The car is conditioning the battery";
                 if (!note.isEmpty() && note.length() <= 40) return note;   // longer ones go to the notice line
                 if (s != null && s.battTempC != Integer.MIN_VALUE && s.battTempC >= WARM_C) return "Battery warm: no need";
+                if (suggest(s)) return "Cold battery: warm it before a fast charge";
                 return "Warms the battery for fast charging";
         }
     }

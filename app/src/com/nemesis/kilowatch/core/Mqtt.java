@@ -101,6 +101,12 @@ public final class Mqtt {
         { "range", "Range", "", "distance" },
         { "session_kwh", "Energy this session", "kWh", "energy" },
         { "battery_temp_c", "Battery temperature (lowest cell)", "°C", "temperature" },
+        { "place", "Place", "", "" },
+        { "precondition", "Preconditioning", "", "" },
+        { "full_charge", "Full charge", "", "" },
+        { "month_kwh", "Energy this month", "kWh", "energy" },
+        { "month_cost", "Charging cost this month", "", "" },
+        { "month_free_kwh", "Energy in free hours this month", "kWh", "energy" },
     };
 
     /** the discovery message for one sensor (retained, so Home Assistant keeps it) */

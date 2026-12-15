@@ -364,10 +364,14 @@ final class DashView extends View {
             boolean shown = pc.shownOn(s);
             final Snapshot snap = s;
             precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
+            if (!shown && pc.suggest(s)) {   // cold: an amber outline as a hint (it never starts on its own)
+                r.set(152, 598, 504, 654); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2);
+                p.setColor(tint(AMBER, 0xB0)); c.drawRoundRect(r, 28, 28, p); p.setStyle(Paint.Style.FILL);
+            }
             String ps = pc.status(s, System.currentTimeMillis());
             p.setTextSize(15); p.setTypeface(regular);
             while (ps.length() > 4 && p.measureText(ps) > 348) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
-            text(ps, cx, 680, 15, shown ? tint(AMBER, 0xD0) : GREY, regular, Paint.Align.CENTER);
+            text(ps, cx, 680, 15, shown || pc.suggest(s) ? tint(AMBER, 0xD0) : GREY, regular, Paint.Align.CENTER);
         } else {
             // charging: no button (fast charging looks after the battery itself; starting needs READY)
             p.setColor(LINE); c.drawRect(154, 612, 502, 613, p);
@@ -712,7 +716,7 @@ final class DashView extends View {
         row("AC charging current", cur(car.current), 160, 868, y, TEXT, null); y += 52;
         row("Off-peak · weekdays", Changes.window(car.weekday), 160, 868, y, TEXT, null); y += 52;
         row("Off-peak · weekends", Changes.window(car.weekend), 160, 868, y, TEXT, null); y += 52;
-        row("Off-peak setting", car.offPeakMode < 0 ? Format.DASH : "as set in the car (" + car.offPeakMode + ")", 160, 868, y, TEXT, null); y += 52;
+        row("Off-peak option", car.offPeakMode < 0 ? Format.DASH : ChargePlan.modeName(car.offPeakMode), 160, 868, y, TEXT, null); y += 52;
         row("Departure 1", car.hasDepartures() ? Changes.dep(car.deps[0]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
         row("Departure 2", car.hasDepartures() ? Changes.dep(car.deps[1]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
         // the one setting here that can be changed straight from the row (a tap opens "Send to car?")
@@ -758,10 +762,10 @@ final class DashView extends View {
             if (n > 3) t = 452 + (i / cols) * (chh + 8);
             r.set(l, t, l + cw, t + chh);
             p.setColor(0xFF1D2733); c.drawRoundRect(r, 16, 16, p);
-            String sub = "AC " + pct(pl.acLimit) + (Float.isNaN(pl.rate) ? "" : " · " + rateText(pl.rate)) + (auto ? " · auto" : "");
+            String sub = "AC " + pct(pl.acLimit) + (Float.isNaN(pl.rate) ? "" : " · " + rateText(pl.rate)) + touTag(pl) + (auto ? " · auto" : "");
             if (n <= 3) {
                 text(pl.name, l + 22, t + 40, 22, TEXT, regular, Paint.Align.LEFT);
-                text("AC " + pct(pl.acLimit) + " · " + (Float.isNaN(pl.rate) ? cur(pl.current) : rateText(pl.rate)) + (auto ? " · auto" : ""),
+                text("AC " + pct(pl.acLimit) + " · " + (Float.isNaN(pl.rate) ? cur(pl.current) : rateText(pl.rate)) + touTag(pl) + (auto ? " · auto" : ""),
                     l + 22, t + 76, 17, DIM, regular, Paint.Align.LEFT);
             } else {
                 text(fit(pl.name, 18), l + 18, t + 28, 19, TEXT, regular, Paint.Align.LEFT);
@@ -808,7 +812,9 @@ final class DashView extends View {
         if (fc.kind == FullCharge.MONTHLY) return "Now: AC limit 100% until full, then back to " + FullCharge.limits(fc.back()) + ".";
         if (!allowed) return "Needs “Let Kilowatch change charge settings” on.";
         long n = fc.nextDue();
-        if (n <= System.currentTimeMillis()) return "Due: the AC limit goes to 100% until the battery is full.";
+        if (n <= System.currentTimeMillis())
+            return fc.monthlyWindow(System.currentTimeMillis()) ? "Due: the AC limit goes to 100% until the battery is full."
+                : "Due: waits for a place's free hours, then 100% on AC.";
         return "Next " + FullCharge.day(n) + ": AC limit to 100% until full, then back.";
     }
 
@@ -927,7 +933,7 @@ final class DashView extends View {
             p.setColor(on ? 0xFF18303A : 0xFF1D2733); c.drawRoundRect(r, 12, 12, p);
             if (on) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(CYAN); c.drawRoundRect(r, 12, 12, p); p.setStyle(Paint.Style.FILL); }
             text(fit(pl.name, 20), 172, t + 27, 19, TEXT, regular, Paint.Align.LEFT);
-            text((Float.isNaN(pl.rate) ? "" : rateText(pl.rate) + " · ") + pct(pl.acLimit), 516, t + 27, 17, on ? CYAN : DIM, regular, Paint.Align.RIGHT);
+            text((pl.tou.on ? (pl.tou.rate <= 0 ? "free hrs · " : "2 rates · ") : Float.isNaN(pl.rate) ? "" : rateText(pl.rate) + " · ") + pct(pl.acLimit), 516, t + 27, 17, on ? CYAN : DIM, regular, Paint.Align.RIGHT);
             hit(152, t, 536, t + 40, new Runnable() { public void run() { editPlace(k); } });
         }
         spot();
@@ -965,7 +971,7 @@ final class DashView extends View {
         label("Off-peak hours", 616, 268);
         text("Change", 1780, 268, 17, DIM, regular, Paint.Align.RIGHT);
         toggle(1800, 246, e.weekday != null, new Runnable() { public void run() {
-            if (e.weekday != null) { e.weekday = null; e.weekend = null; }
+            if (e.weekday != null) { e.weekday = null; e.weekend = null; e.offPeakMode = -1; }
             else {
                 e.weekday = car.weekday != null ? car.weekday.clone() : new int[] { 23 * 60, 7 * 60 };
                 e.weekend = car.weekend != null ? car.weekend.clone() : new int[] { 23 * 60, 7 * 60 };
@@ -985,7 +991,13 @@ final class DashView extends View {
                 stepper(1200, y, ChargePlan.clock(w[1]), 130, new Runnable() { public void run() { w[1] = addMin(w[1], -30); } },
                     new Runnable() { public void run() { w[1] = addMin(w[1], 30); } });
             }
-            text("30-minute steps", 1864, 388, 16, GREY, regular, Paint.Align.RIGHT);
+            text("30-minute steps · the car's own screen sets weekdays only", 1864, 420, 16, GREY, regular, Paint.Align.RIGHT);
+            // the option, only between the two values the car's own app uses while off-peak is on
+            if (ChargePlan.modeOn(car.offPeakMode)) {
+                final int now = ChargePlan.modeOn(e.offPeakMode) ? e.offPeakMode : car.offPeakMode;
+                chip("Prioritize", 1400, 298, 1620, 342, now == ChargePlan.MODE_PRIORITY, new Runnable() { public void run() { e.offPeakMode = ChargePlan.MODE_PRIORITY; } });
+                chip("Only", 1640, 298, 1860, 342, now == ChargePlan.MODE_ONLY, new Runnable() { public void run() { e.offPeakMode = ChargePlan.MODE_ONLY; } });
+            }
         }
 
         label("Departures", 616, 452);
@@ -1033,6 +1045,11 @@ final class DashView extends View {
     }
 
     /** the cost button's text: "Your AC/DC rates", "$0.14/kWh", "$0.14/kWh · free 9 AM–5 PM" */
+    /** short time-of-use mark for a place's card */
+    private static String touTag(ChargePlan pl) {
+        return !pl.tou.on ? "" : pl.tou.rate <= 0 ? " · free hrs" : " · " + rateText(pl.tou.rate) + " hrs";
+    }
+
     private static String costSummary(ChargePlan e) {
         String base = Float.isNaN(e.rate) ? "Your AC/DC rates" : e.rate <= 0 ? "Free" : rateText(e.rate);
         return e.tou.on ? (Float.isNaN(e.rate) ? "Usual rates" : base) + " · " + e.tou.text() : base;

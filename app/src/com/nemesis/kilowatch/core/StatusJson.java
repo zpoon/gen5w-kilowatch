@@ -9,7 +9,20 @@ import java.util.Locale;
 public final class StatusJson {
     private StatusJson() {}
 
+    /** what the app adds beyond the car's readings (all read-only) */
+    public static final class Extra {
+        public String place = "";            // the saved place the car is at ("" none)
+        public String precondition = "";     // "off", "starting", "on", "stopping" ("" not offered)
+        public String fullCharge = "";       // "once", "monthly" or "" (none under way)
+        public String fullChargeBack = "";   // the limits that go back once full, e.g. "AC 80%, DC 90%"
+        public float monthKwh = Float.NaN, monthCost = Float.NaN, monthFreeKwh = Float.NaN;
+    }
+
     public static String of(Snapshot s, Sessions.Session open, Sessions.Session last) {
+        return of(s, open, last, null);
+    }
+
+    public static String of(Snapshot s, Sessions.Session open, Sessions.Session last, Extra x) {
         StringBuilder b = new StringBuilder("{");
         if (s == null) return b.append("\"state\":\"unknown\"}").toString();
         str(b, "state", s.state.name().toLowerCase(Locale.US));
@@ -31,6 +44,15 @@ public final class StatusJson {
         if (last != null) {
             num(b, "last_session_end", last.end);
             num(b, "last_session_kwh", last.kwh);
+        }
+        if (x != null) {
+            str(b, "place", x.place);
+            if (!x.precondition.isEmpty()) str(b, "precondition", x.precondition);
+            str(b, "full_charge", x.fullCharge.isEmpty() ? "none" : x.fullCharge);
+            if (!x.fullChargeBack.isEmpty()) str(b, "full_charge_back", x.fullChargeBack);
+            num(b, "month_kwh", x.monthKwh);
+            num(b, "month_cost", x.monthCost);
+            num(b, "month_free_kwh", x.monthFreeKwh);
         }
         b.setLength(b.length() - 1);
         return b.append('}').toString();
