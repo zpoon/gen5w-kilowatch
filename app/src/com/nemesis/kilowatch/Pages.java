@@ -11,7 +11,7 @@ final class Pages {
         + ".b{display:flex;align-items:center;gap:10px;color:#3DC4E6;font-weight:600;letter-spacing:.08em;font-size:13px}"
         + ".c{background:linear-gradient(160deg,#1C2A37,#0F171F);border:1px solid #22303D;border-radius:18px;padding:20px;margin-top:16px}"
         + ".l{color:#A9B4C0;font-size:12px;letter-spacing:.08em;text-transform:uppercase}"
-        + ".r{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #1E2A36}.r:first-child{border:0}"
+        + ".r{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #1E2A36}.r:first-child{border:0}.r span:first-child{white-space:nowrap;margin-right:12px}.r span+span{text-align:right}"
         + ".r span:first-child{color:#A9B4C0}"
         + "input{width:100%;box-sizing:border-box;font-size:28px;letter-spacing:.3em;text-align:center;background:#0A1016;color:#E8EDF2;border:1px solid #2A3A48;border-radius:12px;padding:14px}"
         + "button{margin-top:14px;width:100%;font-size:18px;padding:14px;border:0;border-radius:26px;background:#3DC4E6;color:#06161C;font-weight:600}"

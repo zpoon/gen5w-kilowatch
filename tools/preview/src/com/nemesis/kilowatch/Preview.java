@@ -34,7 +34,7 @@ public final class Preview {
             .set("CHG_STS", 1).set("STD_CHA", 1).set("OBC_ACPWRDIS", 66).set("CHARGING_INTEGRATED_REM_TIME", 135).set("ELECTRIC_DTE", 180)
             .set("DTE_SLOW_CHARGER_SOC", 370).set("TRIP_UNIT", 2).set("EV_RDY", 0).set("VCMS_CHGINCURRMODSTA", 1).set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 9)
             .set("VCMS_V2L_EST_DISCHG_RMNTIME", 65535).set("VCU_DTE_V2L_VAL", 65535).set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40).set("VCMS_CHGSTOP_STA", 255);
-        c.g.put("getLastEconomicChargeTime", new int[] { 23, 0, 7, 0, 22, 0, 8, 3, 1, 0, 0, 0 });
+        c.g.put("getLastEconomicChargeTime", new int[] { 23, 0, 7, 0, 22, 0, 8, 3, 2, 0, 0, 0 });
         c.g.put("getLastDepartTimeNClimateSet", new int[] { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 20, 1, 0, 0, 22, 1, 1 });
         return c;
     }
@@ -93,6 +93,10 @@ public final class Preview {
         PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
         PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = 9 * 60000;
         shot(v, out, "12-conditioning");
+        // parked and READY on a cold morning, conditioning switched on but not running: the button is suggested
+        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
+            .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
+        shot(v, out, "13-cold-suggest");
         if (System.getProperty("kw.anim") != null) {   // frames of the warming animation (tools/preview/run.sh anim)
             File fr = new File(out, "anim");
             fr.mkdirs();
@@ -116,6 +120,8 @@ public final class Preview {
         tap(v, 1820, 262);   // change off-peak on
         tap(v, 1820, 446);   // change departures on
         shot(v, out, "5-places-editing");
+        tap(v, 1750, 320);   // Only
+        shot(v, out, "5e-places-off-peak-only");
         // several places of the owner's own, with costs: Work is free, a friend's place
         int pw = Plans.add(ctx), pf = Plans.add(ctx), pg = Plans.add(ctx);
         com.nemesis.kilowatch.core.ChargePlan w = Plans.place(ctx, 1); w.rate = 0; Plans.savePlace(ctx, 1, w);
@@ -157,6 +163,12 @@ public final class Preview {
         FullChargeControl.state = fc;
         Monitor.latest = Decoder.decode(ac().set("TARGET_SOC_SLOW", 200), now);
         shot(v, out, "2c-plan-monthly");
+        // monthly due, but Home has free hours and it's outside them: it waits
+        fc = new com.nemesis.kilowatch.core.FullCharge();
+        fc.monthly = true; fc.lastFull = System.currentTimeMillis() - 31 * fcDay; fc.anyCheap = true; fc.cheapHere = null;
+        FullChargeControl.state = fc;
+        Monitor.latest = Decoder.decode(ac(), now);
+        shot(v, out, "2e-plan-monthly-waits");
         FullChargeControl.state = new com.nemesis.kilowatch.core.FullCharge();
         Monitor.latest = Decoder.decode(ac(), now);
         v.page = 3;
