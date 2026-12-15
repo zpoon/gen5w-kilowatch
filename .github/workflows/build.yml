@@ -126,7 +126,7 @@ jobs:
           ( cd dist && shopt -s nullglob && sha256sum gen5w-Kilowatch-USB.zip kilowatch.zip kilowatch-*.zip kilowatch-*.apk > SHA256SUMS )
           cat dist/SHA256SUMS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Kilowatch-${{ github.sha }}
           path: |
@@ -136,7 +136,7 @@ jobs:
             dist/kilowatch-*.apk
             dist/SHA256SUMS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Kilowatch-screens-${{ github.sha }}
           path: build/preview/*.png

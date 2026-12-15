@@ -63,11 +63,28 @@ final class FullChargeControl {
         FullCharge f = get(c);
         boolean allowed = CarWriter.allowed(c);
         if (!allowed && !f.active()) return;   // nothing raised: nothing to do until changes are allowed
+        cheapHours(c, f);
         String before = f.encode();
         ChargePlan send = f.step(s, System.currentTimeMillis(), CarWriter.stopped(c));
         if (!f.encode().equals(before)) save(c);
         if (!f.note.isEmpty()) report(c, f.note);
         if (send != null) send(c, send, f.note);
+    }
+
+    /** places with free or cheaper hours, and the one the car is at (Monitor.place) */
+    static void cheapHours(Context c, FullCharge f) {
+        ChargePlan[] all = Plans.all(c);
+        float home = Monitor.sessions != null ? Monitor.sessions.homeRate : Float.NaN;
+        f.anyCheap = false;
+        f.cheapHere = null;
+        for (int i = 0; i < all.length - 1; i++) {
+            ChargePlan p = all[i];
+            float base = Float.isNaN(p.rate) ? home : p.rate;
+            boolean cheap = p.tou.on && (p.tou.rate <= 0 || Float.isNaN(base) || p.tou.rate < base);
+            if (!cheap) continue;
+            f.anyCheap = true;
+            if (p.name.equals(Monitor.place)) f.cheapHere = p.tou;
+        }
     }
 
     /** a place sent on arrival keeps the 100 % while a full charge is under way */

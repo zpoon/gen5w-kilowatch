@@ -56,13 +56,32 @@ public final class ChargePlan {
     public int acLimit = -1, dcLimit = -1;     // %
     public int current = -1;                   // index in CURRENT
     public int[] weekday, weekend;             // { start, end } minutes of the day; null = leave
-    public int offPeakMode = -1;               // CR_EV_ChgCtrMode as the car gives it (not decoded yet)
+    /**
+     * CR_EV_ChgCtrMode, as the car's EV app uses it (HKMC_TAppEV3, 260903): 2 = prioritize
+     * off-peak (may go on past the window to reach the limit), 3 = charge only during off-peak;
+     * 0 and 1 = off-peak charging off (the app hides the window). A plan can switch between 2
+     * and 3 only; -1 leaves it as the car has it.
+     */
+    public int offPeakMode = -1;
+    public static final int MODE_PRIORITY = 2, MODE_ONLY = 3;
+
+    public static String modeName(int m) {
+        switch (m) {
+            case 0: case 1: return "Off";
+            case MODE_PRIORITY: return "Prioritize off-peak";
+            case MODE_ONLY: return "Off-peak only";
+            default: return m < 0 ? "not reported" : "unknown (" + m + ")";
+        }
+    }
+
+    public static boolean modeOn(int m) { return m == MODE_PRIORITY || m == MODE_ONLY; }
     public int conditioning = -1;              // battery conditioning: 1 on, 0 off, -1 leave / not reported
     public final Departure[] deps = { new Departure(), new Departure() };
     int[] econRaw, departRaw;                  // as read, carried into what is sent
     public double lat = Double.NaN, lon = Double.NaN;   // a place's spot (geofence), on the car only
     public int radius = 150;                   // metres
     public float rate = Float.NaN;             // a place's charging cost, $/kWh; NaN: the owner's AC/DC rates
+    public TimeOfUse tou = new TimeOfUse();    // a place's hours with another rate (e.g. free from solar), off by default
 
     /** what the car has now; fields it doesn't report stay unset */
     public static ChargePlan fromCar(Snapshot s) {
@@ -116,6 +135,7 @@ public final class ChargePlan {
         if (want.conditioning >= 0) p.conditioning = want.conditioning;
         if (want.weekday != null) p.weekday = want.weekday.clone();
         if (want.weekend != null) p.weekend = want.weekend.clone();
+        if (modeOn(want.offPeakMode) && modeOn(offPeakMode)) p.offPeakMode = want.offPeakMode;   // only between the two known ones
         for (int k = 0; k < 2; k++) {
             if (!want.deps[k].set) continue;
             int keep = p.deps[k].minutes;
@@ -133,7 +153,7 @@ public final class ChargePlan {
         p.weekend = weekend == null ? null : weekend.clone();
         p.offPeakMode = offPeakMode; p.conditioning = conditioning;
         for (int k = 0; k < 2; k++) p.deps[k] = deps[k].copy();
-        p.lat = lat; p.lon = lon; p.radius = radius; p.rate = rate;
+        p.lat = lat; p.lon = lon; p.radius = radius; p.rate = rate; p.tou = tou.copy();
         p.econRaw = econRaw == null ? null : econRaw.clone();
         p.departRaw = departRaw == null ? null : departRaw.clone();
         return p;
@@ -145,6 +165,7 @@ public final class ChargePlan {
         int[] a = econRaw.clone();
         put(a, 0, weekday[0]); put(a, 2, weekday[1]);
         put(a, 4, weekend[0]); put(a, 6, weekend[1]);
+        if (modeOn(offPeakMode)) a[8] = offPeakMode;
         return a;
     }
 
@@ -172,7 +193,7 @@ public final class ChargePlan {
 
     // ------------------------------------------------------------ saving presets and places
 
-    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1|lat,lon,radius|rate (dep: set,min,days,on,climate,defrost) */
+    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1|lat,lon,radius|rate|time of use (dep: set,min,days,on,climate,defrost) */
     public String encode() {
         StringBuilder b = new StringBuilder();
         b.append(name.replace('|', '/')).append('|').append(acLimit).append('|').append(dcLimit).append('|').append(current).append('|');
@@ -186,6 +207,8 @@ public final class ChargePlan {
         b.append('|').append(Double.isNaN(lat) ? "" : String.valueOf(lat)).append(',')
             .append(Double.isNaN(lon) ? "" : String.valueOf(lon)).append(',').append(radius);
         b.append('|').append(Float.isNaN(rate) ? "" : String.valueOf(rate));
+        b.append('|').append(tou.encode());
+        b.append('|').append(offPeakMode);
         return b.toString();
     }
 
@@ -214,6 +237,8 @@ public final class ChargePlan {
                 float r = Float.parseFloat(p[9]);
                 if (r >= 0 && r < 100) c.rate = r;
             }
+            if (p.length > 10) c.tou = TimeOfUse.decode(p[10]);
+            if (p.length > 11 && !p[11].isEmpty()) { int m = Integer.parseInt(p[11]); c.offPeakMode = modeOn(m) ? m : -1; }
             return c;
         } catch (RuntimeException e) {
             return null;

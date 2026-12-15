@@ -40,6 +40,8 @@ public class CoreTest {
     static Fake ac() { return realAc().set("DISPLAY_SOC", 104).set("TARGET_SOC_SLOW", 160).set("TARGET_SOC_QUICK", 180)
         .set("ELECTRIC_DTE", 158); }
     static Fake notCharging(Fake f) { return f.set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0); }
+    /** charging over and the cable out: ends a session (a pause while plugged in doesn't) */
+    static Fake unplugged(Fake f) { return notCharging(f).set("STD_CHA", 0).set("STD_CHA_120V", 0).set("FAST_CHARGING", 0); }
 
     // a made-up car: off-peak 11 PM - 7 AM weekdays, 10 PM - 8:30 AM weekends; departure 1 7:30 weekdays with climate
     static final int[] ECON = { 23, 0, 7, 0, 22, 0, 8, 3, 1, 0, 0, 0 };
@@ -218,6 +220,23 @@ public class CoreTest {
         FullCharge none = new FullCharge(); none.monthly = true;
         check(none.due(now), "monthly: no full charge known, due now");
 
+        // free hours somewhere: the monthly one waits for them, and goes back outside them
+        TimeOfUse solar = new TimeOfUse(); solar.on = true; solar.start = 9 * 60; solar.end = 17 * 60;
+        f = new FullCharge(); f.monthly = true; f.anyCheap = true; f.cheapHere = null;
+        check(f.step(at, at(0, 12, 0), false) == null && !f.active(), "monthly + free hours: not at that place, waits");
+        f.cheapHere = solar;
+        check(f.step(at, at(0, 8, 0), false) == null && !f.active(), "monthly + free hours: at home before 9 AM, waits");
+        p = f.step(at, at(0, 10, 0), false);
+        check(p != null && p.acLimit == 100 && f.kind == FullCharge.MONTHLY, "monthly + free hours: at home at 10 AM, AC limit to 100%");
+        f.step(Decoder.decode(ac().set("TARGET_SOC_SLOW", 200), now), at(0, 10, 1), false);
+        p = f.step(Decoder.decode(ac().set("TARGET_SOC_SLOW", 200), now), at(0, 17, 5), false);
+        check(p != null && p.acLimit == 80 && !f.active() && f.due(at(0, 17, 5)) && f.note.contains("outside the free hours"),
+            "monthly + free hours: at 5 PM not full yet, back to 80% and still due");
+        p = f.step(at, at(1, 9, 30), false);
+        check(p != null && p.acLimit == 100, "monthly + free hours: raised again the next morning");
+        f = new FullCharge(); f.once = true; f.anyCheap = true;
+        check(f.step(at, at(0, 20, 0), false) != null && f.kind == FullCharge.ONCE, "100% once never waits for free hours");
+
         // cancelled by hand: limits back now, counts as the month's
         f = new FullCharge(); f.monthly = true;
         f.step(at, now, false);
@@ -248,6 +267,15 @@ public class CoreTest {
         check(bc.condActive == 1 && bc.battTempC == -5 && bc.heaterW == 4200f, "conditioning: indicator on, battery -5 C, heating 4.2 kW");
         j = StatusJson.of(bc, null, null);
         check(j.contains("\"battery_temp_c\":-5.0") && j.contains("\"conditioning\":true"), "status json: battery temperature and conditioning");
+        StatusJson.Extra x = new StatusJson.Extra();
+        x.place = "Home"; x.precondition = "on"; x.fullCharge = "monthly"; x.fullChargeBack = "AC 80%";
+        x.monthKwh = 120.4f; x.monthCost = 9.5f; x.monthFreeKwh = 40f;
+        j = StatusJson.of(bc, null, null, x);
+        check(j.contains("\"place\":\"Home\"") && j.contains("\"precondition\":\"on\"") && j.contains("\"full_charge\":\"monthly\"")
+            && j.contains("\"full_charge_back\":\"AC 80%\"") && j.contains("\"month_free_kwh\":40.0") && j.endsWith("}"),
+            "status json: place, preconditioning, full charge and the month");
+        j = StatusJson.of(bc, null, null, new StatusJson.Extra());
+        check(j.contains("\"full_charge\":\"none\"") && !j.contains("precondition") && j.contains("\"month_kwh\":null"), "status json: nothing under way");
         bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 7).set("XEV_MIN_BATT_TEMP", 99), 0);
         check(bc.condActive == -1 && bc.battTempC == Integer.MIN_VALUE, "conditioning: unknown indicator and 99 C taken as no reading");
 
@@ -267,8 +295,12 @@ public class CoreTest {
         pc = new Precondition();
         pc.toggle(cold, st, 0);
         check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
+        check(new Precondition().suggest(cold) && new Precondition().status(cold, 0).startsWith("Cold battery"), "precondition: suggested on a cold battery, car on");
+        Snapshot mild = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 15), 0);
+        check(!new Precondition().suggest(mild), "precondition: not suggested at 15 C");
         pc = new Precondition();
         pc.toggle(cold, st, 0);
+        check(!pc.suggest(cold), "precondition: not suggested while it runs");
         check(pc.step(cold, 1000) == 0 && pc.step(cold, 4999) == 0 && pc.step(cold, 5000) == 'k' && pc.step(cold, 6000) == 0,
             "precondition: kept alive every 5 s, not with every 1 s sample");
         Snapshot parked = Decoder.decode(driving().set("EV_RDY", 0).set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 2), 0);
@@ -318,7 +350,7 @@ public class CoreTest {
         Sessions t = new Sessions(m);
         long sec = 1000;
         for (int i = 0; i <= 120; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 10), i * 5 * sec));
-        Sessions.Session e = t.update(Decoder.decode(notCharging(realAc()), 121 * 5 * sec));
+        Sessions.Session e = t.update(Decoder.decode(unplugged(realAc()), 121 * 5 * sec));
         java.util.List<float[]> sm = t.samples(e);
         check(sm.size() == 21 && Math.abs(sm.get(0)[2] - 6.6f) < 0.01 && sm.get(20)[0] == 10f, "samples: one every 30 s with power, 10 minutes");
         Sessions t2 = new Sessions(m);
@@ -343,17 +375,17 @@ public class CoreTest {
         t.where = "Work"; t.whereRate = 0f;
         long sec = 1000;
         for (int i = 0; i <= 60; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), i * 60 * sec));
-        Sessions.Session e = t.update(Decoder.decode(notCharging(realAc()), 61 * 60 * sec));
+        Sessions.Session e = t.update(Decoder.decode(unplugged(realAc()), 61 * 60 * sec));
         check(e != null && e.kwh > 1 && e.cost == 0f && "Work".equals(e.where), "place cost: a session at a free place costs nothing");
         Sessions.Session r = Sessions.Session.parse(e.csv());
         check(r != null && "Work".equals(r.where) && r.rate == 0f, "place cost: where and cost saved with the session");
         t.where = "Home"; t.whereRate = 0.12f;
         for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (100 + i) * 60 * sec));
-        e = t.update(Decoder.decode(notCharging(realAc()), 121 * 60 * sec));
+        e = t.update(Decoder.decode(unplugged(realAc()), 121 * 60 * sec));
         check(e != null && Math.abs(e.cost - e.kwh * 0.12f) < 0.001, "place cost: the place's own rate, not the AC rate");
         t.where = ""; t.whereRate = Float.NaN;
         for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (200 + i) * 60 * sec));
-        e = t.update(Decoder.decode(notCharging(realAc()), 221 * 60 * sec));
+        e = t.update(Decoder.decode(unplugged(realAc()), 221 * 60 * sec));
         check(e != null && Math.abs(e.cost - e.kwh * 0.17f) < 0.001 && Float.isNaN(e.rate), "place cost: no place, the AC rate");
         Sessions.Session oldS = Sessions.Session.parse("1,2,ac,50.0,60.0,7.74,1.32,,0,Daily");
         check(oldS != null && "".equals(oldS.where) && Float.isNaN(oldS.rate), "place cost: an older log line reads with no place");
@@ -365,6 +397,102 @@ public class CoreTest {
         places[4].lat = 40.01; places[4].lon = -74.0;
         Geofence g = new Geofence();
         check(g.update(40.0101, -74.0, 10, false, places) == 4 && g.at == 4, "places: the fifth of six places found by its spot");
+    }
+
+    /** ms for a local time on Monday 2026-12-14 + days */
+    static long at(int day, int h, int m) {
+        Calendar c = Calendar.getInstance();
+        c.clear(); c.set(2026, Calendar.DECEMBER, 14 + day, h, m, 0);
+        return c.getTimeInMillis();
+    }
+
+    static void offPeakMode() {
+        check("Prioritize off-peak".equals(ChargePlan.modeName(2)) && "Off-peak only".equals(ChargePlan.modeName(3)) && "Off".equals(ChargePlan.modeName(0)),
+            "off-peak option: decoded as the car's EV app uses it");
+        Snapshot sn = carWithPlan();
+        int[] econ = ECON.clone(); econ[8] = 2;
+        sn.groups.put("getLastEconomicChargeTime", econ);
+        ChargePlan car = ChargePlan.fromCar(sn);
+        ChargePlan want = new ChargePlan(); want.offPeakMode = 3;
+        Changes ch = Changes.between(car, want);
+        check(ch.commands == Changes.OFFPEAK && ch.result.econArray()[8] == 3 && ch.list.get(0).to.equals("Off-peak only"),
+            "off-peak option: Prioritize to Only, sent with the car's windows");
+        econ = ECON.clone(); econ[8] = 0; sn.groups.put("getLastEconomicChargeTime", econ);
+        car = ChargePlan.fromCar(sn);
+        check(Changes.between(car, want).none(), "off-peak option: never switched on from off (that value isn't known)");
+        ChargePlan back = ChargePlan.decode(want.encode());
+        check(back != null && back.offPeakMode == 3, "off-peak option: saved with a place");
+    }
+
+    static void pauses() {
+        long min = 60000;
+        Mem m = new Mem();
+        Sessions t = new Sessions(m);
+        // solar: charges 30 min, a cloud stops it for 20 min while plugged in, charges 30 min more
+        for (int i = 0; i <= 30; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 3), i * min));
+        Sessions.Session e = null;
+        for (int i = 31; i <= 50; i++) if (e == null) e = t.update(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 110), i * min));
+        check(e == null && t.current() != null, "pause: 20 minutes stopped while plugged in, still one session");
+        for (int i = 51; i <= 80; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 110 + (i - 51) / 3), i * min));
+        e = t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 120), 81 * min));
+        check(e != null && e.start == 0 && e.end == 80 * min && e.soc0 == 50f && e.soc1 == 59.5f, "pause: logged as one session from the first start to the last charge");
+        // a pause longer than an hour ends it at the last time it charged
+        for (int i = 100; i <= 110; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 120 + (i - 100)), i * min));
+        e = t.update(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 130), 150 * min));
+        check(e == null, "pause: 40 minutes, still open");
+        e = t.update(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 130), 171 * min));
+        check(e != null && e.end == 110 * min, "pause: over an hour, ended at the last charge");
+        // AC then DC is two sessions
+        for (int i = 200; i <= 210; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 130 + (i - 200)), i * min));
+        e = t.update(Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 141), 211 * min));
+        check(e != null && "ac".equals(e.kind) && t.current() != null && "dc".equals(t.current().kind), "pause: AC then DC, two sessions");
+    }
+
+    static void timeOfUse() {
+        TimeOfUse t = new TimeOfUse(); t.on = true; t.start = 9 * 60; t.end = 17 * 60; t.rate = 0;
+        check(t.inside(at(0, 9, 0)) && t.inside(at(0, 16, 59)) && !t.inside(at(0, 17, 0)) && !t.inside(at(0, 8, 59)),
+            "time of use: 9 AM-5 PM, 9:00 in, 5:00 PM out");
+        check("free 9 AM–5 PM".equals(t.text()), "time of use: in words, free 9 AM–5 PM");
+        TimeOfUse n = new TimeOfUse(); n.on = true; n.start = 23 * 60; n.end = 7 * 60; n.rate = 0.08f;
+        n.days = new boolean[] { false, false, false, false, false, true, true };   // starts Sat and Sun nights
+        check(n.inside(at(5, 23, 30)) && n.inside(at(6, 6, 0)) && n.inside(at(7, 3, 0)) && !n.inside(at(7, 23, 30)) && !n.inside(at(5, 3, 0)),
+            "time of use: across midnight, counted on the day it starts (Sat/Sun nights, into Mon morning)");
+        check(n.text().endsWith(" weekends"), "time of use: weekends in words");
+        TimeOfUse all = new TimeOfUse(); all.on = true; all.start = all.end = 0;
+        all.days = new boolean[] { false, false, false, false, false, true, true };
+        check(all.inside(at(5, 13, 0)) && !all.inside(at(4, 13, 0)), "time of use: same start and end, the whole day (weekends)");
+        check(!new TimeOfUse().inside(at(0, 12, 0)), "time of use: off, never inside");
+        check(Math.abs(t.share(at(0, 13, 0), at(0, 21, 0)) - 0.5f) < 0.01, "time of use: 1-9 PM, half of it in 9-5");
+        TimeOfUse back = TimeOfUse.decode(n.encode());
+        check(back.on && back.start == 23 * 60 && back.end == 7 * 60 && back.days[5] && !back.days[0] && back.rate == 0.08f, "time of use: saved and read back");
+        ChargePlan home = new ChargePlan(); home.name = "Home"; home.rate = 0.14f; home.tou = t;
+        ChargePlan hb = ChargePlan.decode(home.encode());
+        check(hb != null && hb.tou.on && hb.tou.start == 9 * 60 && hb.rate == 0.14f && hb.copy().tou.end == 17 * 60, "time of use: kept with the place");
+        check(!ChargePlan.decode("Home|80|80|0|||0,-1,0,0,0,0|0,-1,0,0,0,0|40.1,-74.2,150|0.14").tou.on, "time of use: a place saved before it: off");
+
+        // a live session 3 PM to 7 PM at home: free until 5 PM (solar), $0.14 after
+        Mem m = new Mem();
+        Sessions ss = new Sessions(m);
+        ss.where = "Home"; ss.whereRate = 0.14f; ss.whereTou = t;
+        for (int i = 0; i <= 240; i++) ss.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 6), at(0, 15, 0) + i * 60000L));
+        Sessions.Session e = ss.update(Decoder.decode(unplugged(realAc()), at(0, 19, 1)));
+        float half = e.kwh / 2;
+        check(e != null && Math.abs(e.touKwh - half) < 0.6f && Math.abs(e.cost - (e.kwh - e.touKwh) * 0.14f) < 0.001f && e.cost > 0,
+            "time of use: 3-7 PM split, the 3-5 PM half free, the rest at $0.14");
+        Sessions.Session r = Sessions.Session.parse(e.csv());
+        check(r != null && Math.abs(r.touKwh - e.touKwh) < 0.01 && r.touRate == 0f, "time of use: the split saved with the session");
+        // all inside: free
+        ss.whereTou = t;
+        for (int i = 0; i <= 60; i++) ss.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 3), at(1, 10, 0) + i * 60000L));
+        e = ss.update(Decoder.decode(unplugged(realAc()), at(1, 11, 1)));
+        check(e != null && e.cost == 0f && Math.abs(e.touKwh - e.kwh) < 0.01, "time of use: all in solar hours, free");
+        // charged while off from 1 PM to 9 PM: half the energy in the free hours (an estimate)
+        m.write(Sessions.LAST, at(2, 13, 0) + ",50.0,1,77.4");
+        Sessions s2 = new Sessions(m);
+        s2.where = "Home"; s2.whereRate = 0.14f; s2.whereTou = t;
+        Sessions.Session away = s2.away(Decoder.decode(driving().set("DISPLAY_SOC", 160), at(2, 21, 0)));
+        check(away != null && away.estimated && Math.abs(away.touKwh - away.kwh / 2) < 0.2 && Math.abs(away.cost - away.kwh / 2 * 0.14f) < 0.03,
+            "time of use: charged while off, split by the time in the free hours");
     }
 
     public static void main(String[] a) {
@@ -418,13 +546,13 @@ public class CoreTest {
         Sessions t = new Sessions(m);
         long min = 60000;
         for (int i = 0; i <= 30; i++) t.update(Decoder.decode(ac().set("DISPLAY_SOC", 104 + i), i * min));
-        Sessions.Session e = t.update(Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 134), 31 * min));
+        Sessions.Session e = t.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 134), 31 * min));
         check(e != null && "ac".equals(e.kind), "a session ends when charging stops");
         check(e != null && Math.abs(e.kwh - 15 / 100f * Decoder.DEFAULT_CAPACITY_KWH) < 0.01, "energy from 52 -> 67 % of 77.4 kWh");
         check(e != null && Math.abs(e.cost - e.kwh * 0.17f) < 0.001, "AC cost at the home rate");
         check(t.history().size() == 1, "logged once");
         Sessions t2 = new Sessions(m);
-        check(t2.update(Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 134), 32 * min)) == null, "no session from one non-charging look");
+        check(t2.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 134), 32 * min)) == null, "no session from one non-charging look");
 
         Sessions.Session away = t2.away(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 600 * min));
         check(away != null && away.estimated && away.soc0 == 67f && away.soc1 == 80f, "battery rose while off -> estimated 'away' session");
@@ -436,6 +564,9 @@ public class CoreTest {
         stops();
         fullCharges();
         placeRates();
+        timeOfUse();
+        pauses();
+        offPeakMode();
         geofence();
         status();
         mqtt();

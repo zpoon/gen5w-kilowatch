@@ -46,6 +46,7 @@ public final class Monitor extends Service {
     static volatile float accuracy = Float.NaN;
     static volatile long fixTime;
     static volatile String place = "";      // the saved place the car is at, if any
+    static volatile android.content.Context app;   // the application, for status readers without one
     static volatile String notice;          // what an automatic send did, for the Charging page
     static volatile long noticeTime;
     private Geofence fence;
@@ -75,6 +76,7 @@ public final class Monitor extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        app = getApplicationContext();
         sessions(this);
         Remote.apply(this);
         HomeAssistant.apply(this);
@@ -157,6 +159,7 @@ public final class Monitor extends Service {
         boolean ok = at >= 0 && at < places.length - 1;
         sessions.where = ok ? places[at].name : "";
         sessions.whereRate = ok ? places[at].rate : Float.NaN;
+        sessions.whereTou = ok && places[at].tou.on ? places[at].tou : null;
     }
 
     private void geofence(final Snapshot s) {

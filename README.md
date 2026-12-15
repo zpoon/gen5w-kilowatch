@@ -38,6 +38,7 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 - **Settings for each place you charge.** Home, Work and up to seven of your own, plus "Anywhere else".
 - **Sent automatically when you arrive.** Save a spot (park there, tap *Save this spot*, pick a radius), and the place's limits, current and schedule go to the car when you get there. "Anywhere else" is sent when you plug in clearly away from all of them.
 - **A charging cost per place.** Free at work, your home rate at home: each session uses the cost of the place it charged at.
+- **Time-of-use costs.** Give a place hours with a different rate on chosen days, e.g. free from 9 AM to 5 PM while your solar covers it and your grid rate the rest of the time. Energy is priced by when it went in, so a charge that runs from the afternoon into the evening is split, and History shows how much came in free hours.
 - **Your position stays on the car.** It's only used to tell which place you're at, and is never logged, exported or sent anywhere.
 
 ![Places](docs/mockups/places.png)
@@ -78,6 +79,8 @@ Hyundai Ioniq 5, Ioniq 6 and Kia EV6 with the Gen5W navigation head unit, on any
 | Hyundai Ioniq 5, Ioniq 6, Kia EV6 (other regions and firmware) | Expected to work, not yet tested |
 
 DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Signals → Save to USB).
+
+**Ioniq 5, Ioniq 6 and EV6 only.** NEMESIS Manager and HMG-API show Kilowatch as not compatible on other cars, including other Hyundai and Kia EVs (Kona Electric, Niro EV, Soul EV, Ioniq Electric): they share the same software, but nothing has been checked on them yet. If you'd like to help bring one in, please [open an issue](../../issues).
 
 **Navigation trims only.** Cars without built-in navigation have a different head unit ("Display Audio") that isn't supported.
 

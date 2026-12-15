@@ -22,12 +22,18 @@ public final class Sessions {
         public String place = "";      // the preset or place last sent to the car, if any
         public String where = "";      // the saved place the car was at (Geofence), if any
         public float rate = Float.NaN; // that place's cost, $/kWh; NaN: the AC/DC rate by kind
+        public float touKwh;           // energy that went in during the place's time-of-use hours
+        public float touRate = Float.NaN;   // their rate; NaN: the place has none
+        TimeOfUse tou;                 // while open: the place's hours, for pricing as it charges
+        float lastSoc = Float.NaN;     // while open: the level last priced
 
         public String csv() {
-            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s",
+            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s,%s,%s",
                 start, end, kind, soc0, soc1, kwh, cost, Float.isNaN(peakKw) ? "" : String.format(Locale.US, "%.1f", peakKw),
                 estimated ? 1 : 0, place.replace(',', ' '), where.replace(',', ' '),
-                Float.isNaN(rate) ? "" : String.format(Locale.US, "%.3f", rate));
+                Float.isNaN(rate) ? "" : String.format(Locale.US, "%.3f", rate),
+                Float.isNaN(touRate) ? "" : String.format(Locale.US, "%.2f", touKwh),
+                Float.isNaN(touRate) ? "" : String.format(Locale.US, "%.3f", touRate));
         }
 
         /** the file with this session's samples (time, battery %, kW), one every 30 s */
@@ -48,6 +54,7 @@ public final class Sessions {
                 if (p.length > 9) s.place = p[9];
                 if (p.length > 10) s.where = p[10];
                 if (p.length > 11 && !p[11].isEmpty()) s.rate = Float.parseFloat(p[11]);
+                if (p.length > 13 && !p[13].isEmpty()) { s.touKwh = Float.parseFloat(p[12]); s.touRate = Float.parseFloat(p[13]); }
                 return s;
             } catch (NumberFormatException e) {
                 return null;
@@ -71,6 +78,12 @@ public final class Sessions {
 
     private final Store store;
     public float homeRate = 0.17f, publicRate = 0.48f;   // $/kWh, from the settings
+    /**
+     * A pause while still plugged in shorter than this stays in the same session: solar
+     * charging that stops and starts with the clouds, a charger that pauses, a top-up after the
+     * limit. Longer (or unplugging) ends it, at the last time it charged.
+     */
+    public static final long PAUSE_MS = 60 * 60000L;
     private Session open;
     private long lastSample;
     /** the preset or place the app last sent to the car (set by the app) */
@@ -78,6 +91,8 @@ public final class Sessions {
     /** the saved place the car is at and its cost (set by the app; "" and NaN: none) */
     public String where = "";
     public float whereRate = Float.NaN;
+    /** that place's time-of-use hours, or null */
+    public TimeOfUse whereTou;
 
     public Sessions(Store store) {
         this.store = store;
@@ -94,6 +109,7 @@ public final class Sessions {
     public Session update(Snapshot s) {
         Session ended = null;
         boolean live = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC;
+        if (live && open != null && !open.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac")) ended = close();   // AC to DC: a new one
         if (live && !Float.isNaN(s.soc)) {
             if (open == null) {
                 open = new Session();
@@ -103,6 +119,7 @@ public final class Sessions {
                 open.place = place;
                 open.where = where;
                 open.rate = whereRate;
+                if (whereTou != null && whereTou.on) { open.tou = whereTou.copy(); open.touRate = whereTou.rate; }
                 lastSample = Long.MIN_VALUE / 2;
             }
             if (s.time - lastSample >= SAMPLE_EVERY) {
@@ -112,9 +129,9 @@ public final class Sessions {
             open.end = s.time;
             open.soc1 = s.soc;
             if (!Float.isNaN(s.powerKw) && (Float.isNaN(open.peakKw) || s.powerKw > open.peakKw)) open.peakKw = s.powerKw;
-            finish(open, capacity(s));
-        } else if (open != null) {
-            ended = close();
+            price(open, s.time, capacity(s));
+        } else if (open != null && !(s.plugged && s.time - open.end < PAUSE_MS)) {
+            ended = close();   // unplugged, or paused longer than PAUSE_MS
         }
         if (!Float.isNaN(s.soc)) {
             store.write(LAST, s.time + "," + s.soc + "," + (s.plugged ? 1 : 0) + "," + capacity(s));
@@ -154,6 +171,7 @@ public final class Sessions {
             s.start = t; s.end = now.time; s.kind = "away"; s.estimated = true;
             s.soc0 = soc; s.soc1 = now.soc;
             s.where = where; s.rate = whereRate;   // where the car is parked now: where it charged
+            if (whereTou != null && whereTou.on) { s.tou = whereTou.copy(); s.touRate = whereTou.rate; }
             finish(s, Float.isNaN(cap) ? Decoder.DEFAULT_CAPACITY_KWH : cap);
             store.append(LOG, s.csv());
             return s;
@@ -193,9 +211,53 @@ public final class Sessions {
         return out;
     }
 
+    /**
+     * A session the car charged while off (no samples): energy from the level change, and with
+     * time-of-use hours, split by the share of the time between the two readings that was in
+     * them (an estimate, like the session itself).
+     */
     private void finish(Session s, float cap) {
         s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
-        s.cost = s.kwh * rateFor(s);
+        if (s.tou != null) {
+            s.touKwh = s.kwh * s.tou.share(s.start, s.end);
+            s.cost = s.touKwh * s.tou.rate + (s.kwh - s.touKwh) * rateFor(s);
+        } else {
+            s.cost = s.kwh * rateFor(s);
+        }
+    }
+
+    /**
+     * A session watched live: each rise in the battery level is priced at the rate of the time
+     * it went in (the time-of-use hours' rate inside them, the session's rate outside), so a
+     * charge from the afternoon into the evening is split. Energy as before: level change x
+     * pack size.
+     */
+    private void price(Session s, long now, float cap) {
+        if (Float.isNaN(s.lastSoc)) { s.lastSoc = s.soc0; s.cost = 0; s.touKwh = 0; }
+        float d = s.soc1 - s.lastSoc;
+        if (d > 0) {
+            float e = d / 100f * cap;
+            boolean in = s.tou != null && s.tou.inside(now);
+            if (in) s.touKwh += e;
+            s.cost += e * (in ? s.tou.rate : rateFor(s));
+            s.lastSoc = s.soc1;
+        }
+        s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
+    }
+
+    /** this calendar month (local time) so far: { kWh, cost, kWh in free time-of-use hours } */
+    public float[] month(long now) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(now);
+        int m = c.get(java.util.Calendar.MONTH), y = c.get(java.util.Calendar.YEAR);
+        float kwh = 0, cost = 0, free = 0;
+        for (Session x : history()) {
+            c.setTimeInMillis(x.end);
+            if (c.get(java.util.Calendar.MONTH) != m || c.get(java.util.Calendar.YEAR) != y) continue;
+            kwh += x.kwh; cost += x.cost;
+            if (x.touRate == 0f) free += x.touKwh;
+        }
+        return new float[] { kwh, cost, free };
     }
 
     /** the session's own rate (its place's), else the DC rate for fast charging and the AC rate otherwise */
