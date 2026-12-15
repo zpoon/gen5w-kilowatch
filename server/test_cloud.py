@@ -183,7 +183,9 @@ class Hosted(unittest.TestCase):
         b2 = Browser(base)
         b2.post("/signup", {"email": "b@example.com", "password": "another long password"})
         self.assertIn("Subscribe", b2.get("/"), "open sign-up when hosted")
-        self.assertNotIn("51", b2.get("/"), "accounts don't see each other's cars")
+        # (random tokens on the page, the sign-out form's csrf, can hold "51" by chance)
+        page = re.sub(r"[0-9a-f]{16,}", "", b2.get("/"))
+        self.assertNotIn("51", page, "accounts don't see each other's cars")
 
 
 if __name__ == "__main__":
