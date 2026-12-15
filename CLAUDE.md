@@ -38,10 +38,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
 - Version stays 0.1.0 until the first release (owner's call, 2026-12-08): test builds don't
-  bump it (`VERSION`, the manifest, `kilowatch/mod.json`); tell them apart by file name
-  (`-testN`): build them with `KWT_VERSION_SUFFIX=-testN KWT_VERSION_CODE=N`, so the
-  release outranks every test build.
-- Commits authored as Nick; Claude only as co-author; no links to Claude sessions.
+  bump it (`VERSION`, the manifest, `kilowatch/mod.json`). Builds come from GitHub Actions
+  (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
+  `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
+  the hand-made test1-test13, codes 1-13); a pre-release tagged `v<VERSION>-beta.<k>` builds
+  that name; a release tagged `v<VERSION>` builds plain VERSION (code ...999, above every beta).
+  The release's files are attached by CI. Secrets: `KWT_KEYSTORE_B64` (base64 of
+  `kilowatch.jks`), `HMGAPI_MOD_KEY` (`kilowatch-mod.key`). Don't hand out builds made here.
+- Commits authored as Nick (`Nick <n.torkos@gmail.com>`); Claude only as co-author; no links to Claude sessions.
 
 ## Layout
 
