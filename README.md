@@ -88,6 +88,11 @@ before saving its spot. The position stays on the car: never logged, exported or
 - **HMG-API:** install `kilowatch-<version>.zip` from the HMG-API app (or
   `kilowatch-<version>-nemesis.zip` on a stick). Use one or the other: the NEMESIS package
   refuses to install while the HMG-API mod is on.
+- **Updating:** install the new version over the old one; your history, places and settings
+  are kept. (NEMESIS removes the old app before installing the new one, so the package saves
+  them first and puts them back. Versions before this one didn't, so updating from those
+  starts fresh.) After an uninstall the saved copy stays in `/data/nemesis/state/kilowatch/keep`
+  and comes back with the next install; delete that folder to start fresh.
 
 Cars: Ioniq 5, Ioniq 6, EV6 (any firmware: every reading is looked up by name on the
 unit). Only tested off-car so far.

@@ -95,6 +95,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).
+- Package updates: NEMESIS (1.17.3, `pkg.c`) updates a package by running the old one's
+  preuninstall, then `pm uninstall` of its app (deleting the app's data), then installing the
+  new one. So `package/scripts/preun.sh` copies the app's `files/` and `shared_prefs/` to
+  `/data/nemesis/state/kilowatch/keep` and `post.sh` puts them back (owner from the data
+  folder; only into a fresh install). Test: `tests/test_keep.sh`. Works from the first version
+  with preun.sh onward (test13): updating from an older one still loses the data. HMG-API mod
+  updates use `pm install -r` and keep it anyway.
 - Build: `tools/build_apk.sh` (d8 crashes on JDK 21 with inner classes: it uses JDK 17),
   `tools/make_package.sh`, `tools/make_hmgapi_mod.sh`. Keys: `~/hmg-private/keys`
   (`kilowatch.jks` for the APK, `kilowatch-mod.key` for the mod), CI secrets
