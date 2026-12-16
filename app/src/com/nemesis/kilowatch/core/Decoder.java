@@ -68,6 +68,11 @@ public final class Decoder {
 
         s.miles = get(s, "TRIP_UNIT") == 2;                   // 2 on a US car showing miles; TO CHECK which is km
         s.rangeKm = range(get(s, "ELECTRIC_DTE"), s.miles);
+        // °C or °F: the climate service's setting (1 C, 2 F), else the region, else the distance unit
+        int tu = get(s, "DATC_TEMP_UNIT"), us = get(s, "HU_REGION_US");
+        if (tu == 1 || tu == 2) { s.fahrenheit = tu == 2; s.tempUnitFrom = "car"; }
+        else if (us == 0 || us == 1) { s.fahrenheit = us == 1; s.tempUnitFrom = "region"; }
+        else { s.fahrenheit = s.miles; s.tempUnitFrom = "distance"; }
         // ELECTRIC_DTE read 0 for 3 s at 95 % (17:14:13 in the log): a blip, not an empty battery
         if (s.rangeKm == 0 && !(s.soc < 5)) s.rangeKm = Float.NaN;
         // 460 at 100 % while ELECTRIC_DTE said 270 mi at 97 %: km whatever the unit. TO CHECK

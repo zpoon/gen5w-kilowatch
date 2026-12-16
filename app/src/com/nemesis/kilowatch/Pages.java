@@ -54,7 +54,7 @@ final class Pages {
             + "if(j.minutes_left!=null)h+=row('Ready by',new Date(j.time+j.minutes_left*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}"
             + "if(j.session_kwh!=null)h+=row('Added this session',f(j.session_kwh,1)+' kWh');"
             + "h+=row('Range',f(j.range,0)+' '+j.range_unit)+row('AC limit',j.limit_ac==null?'—':j.limit_ac+'%')+row('DC limit',j.limit_dc==null?'—':j.limit_dc+'%');"
-            + "if(j.battery_temp_c!=null)h+=row('Battery temperature',j.range_unit=='mi'?Math.round(j.battery_temp_c*1.8+32)+'°F':j.battery_temp_c+'°C');"
+            + "if(j.battery_temp_c!=null)h+=row('Battery temperature',(j.temp_unit?j.temp_unit=='F':j.range_unit=='mi')?Math.round(j.battery_temp_c*1.8+32)+'°F':j.battery_temp_c+'°C');"
             + "if(j.conditioning!=null)h+=row('Battery conditioning',j.conditioning?'Running':'Not running');"
             + "var P={starting:'Asked the car to warm the battery',on:'Warming the battery',stopping:'Cancelling'};"
             + "if(P[j.precondition])h+=row('Preconditioning',P[j.precondition]);"
