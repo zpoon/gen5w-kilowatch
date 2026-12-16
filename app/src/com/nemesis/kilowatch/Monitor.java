@@ -114,6 +114,7 @@ public final class Monitor extends Service {
         whereForSessions();
         if (first && !Float.isNaN(s.soc)) {
             first = false;
+            sessions.recover();   // left open when the head unit went off
             Sessions.Session a = sessions.away(s);
             if (a != null) awaySession = a;
         }

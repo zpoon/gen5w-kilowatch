@@ -75,6 +75,8 @@ public final class Sessions {
     static final long SAMPLE_EVERY = 30000;
 
     public static final String LAST = "last.txt", LOG = "sessions.csv";
+    /** the open session as of its last sample: the head unit can go off without warning */
+    public static final String OPEN = "open.csv";
 
     private final Store store;
     public float homeRate = 0.17f, publicRate = 0.48f;   // $/kWh, from the settings
@@ -93,6 +95,26 @@ public final class Sessions {
     public float whereRate = Float.NaN;
     /** that place's time-of-use hours, or null */
     public TimeOfUse whereTou;
+
+    private boolean save;
+
+    /**
+     * On start-up, before away(): a session that was still open when the app last stopped
+     * (the head unit went off while charging, or within PAUSE_MS of charging stopping) is
+     * logged as of its last saved sample, and returned. Whatever charged after that is
+     * away()'s, from the last snapshot.
+     */
+    public Session recover() {
+        String line = store.read(OPEN);
+        store.delete(OPEN);
+        if (line == null || line.trim().isEmpty()) return null;
+        Session s;
+        try { s = Session.parse(line.trim()); } catch (RuntimeException e) { return null; }
+        if (s == null || s.soc1 - s.soc0 < 0.5f) { if (s != null) store.delete(s.samplesFile()); return null; }
+        store.append(LOG, s.csv());
+        trimSamples();
+        return s;
+    }
 
     public Sessions(Store store) {
         this.store = store;
@@ -125,11 +147,13 @@ public final class Sessions {
             if (s.time - lastSample >= SAMPLE_EVERY) {
                 lastSample = s.time;
                 store.append(open.samplesFile(), s.time + "," + s.soc + "," + (Float.isNaN(s.powerKw) ? "" : String.format(Locale.US, "%.1f", s.powerKw)));
+                save = true;
             }
             open.end = s.time;
             open.soc1 = s.soc;
             if (!Float.isNaN(s.powerKw) && (Float.isNaN(open.peakKw) || s.powerKw > open.peakKw)) open.peakKw = s.powerKw;
             price(open, s.time, capacity(s));
+            if (save) { store.write(OPEN, open.csv()); save = false; }
         } else if (open != null && !(s.plugged && s.time - open.end < PAUSE_MS)) {
             ended = close();   // unplugged, or paused longer than PAUSE_MS
         }
@@ -143,6 +167,7 @@ public final class Sessions {
     public Session close() {
         Session s = open;
         open = null;
+        store.delete(OPEN);
         if (s != null && s.soc1 - s.soc0 >= 0.5f) {
             store.append(LOG, s.csv());
             trimSamples();

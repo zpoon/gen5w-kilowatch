@@ -448,6 +448,27 @@ public class CoreTest {
         check(e != null && "ac".equals(e.kind) && t.current() != null && "dc".equals(t.current().kind), "pause: AC then DC, two sessions");
     }
 
+    static void recover() {
+        long min = 60000;
+        Mem m = new Mem();
+        Sessions t = new Sessions(m);
+        // charges 40 minutes, stops at the limit still plugged in, then the head unit goes off
+        for (int i = 0; i <= 40; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 2), i * min));
+        t.update(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 120), 45 * min));
+        check(m.read(Sessions.LOG) == null && m.read(Sessions.OPEN) != null, "recover: open session saved while still open");
+        // next start: a new app, the same files
+        Sessions t2 = new Sessions(m);
+        Sessions.Session r = t2.recover();
+        check(r != null && r.soc0 == 50f && r.soc1 >= 59.5f && m.read(Sessions.LOG) != null && m.read(Sessions.OPEN) == null,
+            "recover: logged on the next start");
+        check(t2.recover() == null && t2.history().size() == 1, "recover: only once");
+        // a session closed normally leaves nothing to recover
+        Mem m2 = new Mem(); Sessions t3 = new Sessions(m2);
+        for (int i = 0; i <= 10; i++) t3.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), i * min));
+        t3.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 110), 11 * min));
+        check(m2.read(Sessions.OPEN) == null && new Sessions(m2).recover() == null, "recover: nothing after a normal end");
+    }
+
     static void timeOfUse() {
         TimeOfUse t = new TimeOfUse(); t.on = true; t.start = 9 * 60; t.end = 17 * 60; t.rate = 0;
         check(t.inside(at(0, 9, 0)) && t.inside(at(0, 16, 59)) && !t.inside(at(0, 17, 0)) && !t.inside(at(0, 8, 59)),
@@ -566,6 +587,7 @@ public class CoreTest {
         placeRates();
         timeOfUse();
         pauses();
+        recover();
         offPeakMode();
         geofence();
         status();
