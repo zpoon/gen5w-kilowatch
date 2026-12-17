@@ -116,6 +116,17 @@ final class DashView extends View {
         ox = (getWidth() - W * scale) / 2;
         oy = (getHeight() - H * scale) / 2;
         canvas.drawColor(0xFF080D12);
+        // The car's own top bar (time, back, home) stays visible, as in the stock apps, so the
+        // view is shorter than 720 and the 1920x720 drawing is scaled down and centred. The
+        // side rail's strip reaches the left edge, so the narrow gap left there doesn't show.
+        if (ox > 0) {
+            float edge = ox + 104 * scale;
+            p.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, edge, getHeight(), p);
+            p.setShader(null);
+            p.setColor(0xFF1E2A36);
+            canvas.drawRect(edge - scale, 0, edge, getHeight(), p);
+        }
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(scale, scale);
