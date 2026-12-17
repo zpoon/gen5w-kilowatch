@@ -1149,6 +1149,9 @@ final class DashView extends View {
 
     // ---------------------------------------------------------------- history and one session
 
+    /** History's six-month chart: false energy charged, true driving efficiency */
+    private static boolean effChart;
+
     /** the pack size for the efficiency figures: the car's, else the default */
     private static float capKwh() {
         Snapshot s = Monitor.latest;
@@ -1180,31 +1183,55 @@ final class DashView extends View {
             text("DC " + Math.round((1 - f) * 100) + "%", 608, 346, 18, AMBER, regular, Paint.Align.RIGHT);
             if (free >= 0.05f) text(Format.num(free, 1) + " kWh in free hours (e.g. solar)", 160, 378, 16, CYAN, regular, Paint.Align.LEFT);
         }
-        // last six months
+        // last six months: energy charged, or driving efficiency with the outside temperature
         if (h != null && !h.isEmpty()) {
-            float[] m = new float[6];
+            Snapshot ls = Monitor.latest;
+            boolean eff = effChart && ls != null;
             String[] names = new String[6];
             Calendar k = Calendar.getInstance();
+            int lastMonth = k.get(Calendar.YEAR) * 12 + k.get(Calendar.MONTH);
+            float[] m = new float[6];
             for (int i = 5; i >= 0; i--) {
                 names[i] = new java.text.SimpleDateFormat("MMM", java.util.Locale.US).format(k.getTime());
                 int mm = k.get(Calendar.MONTH), yy = k.get(Calendar.YEAR);
                 for (Sessions.Session x : h) { cal.setTimeInMillis(x.end); if (cal.get(Calendar.MONTH) == mm && cal.get(Calendar.YEAR) == yy) m[i] += x.kwh; }
                 k.add(Calendar.MONTH, -1);
             }
-            float max = 1;
-            for (float v : m) max = Math.max(max, v);
+            float[][] e = eff ? Sessions.monthly(h, capKwh(), lastMonth - 5, 6, java.util.TimeZone.getDefault()) : null;
             label("Last six months", 160, 410);
-            for (int i = 0; i < 6; i++) {
-                float x = 170 + i * 74, top = 556 - 120 * m[i] / max;
-                r.set(x, top, x + 46, 556); p.setColor(i == 5 ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p);
-                text(names[i], x + 23, 584, 16, DIM, regular, Paint.Align.CENTER);
+            if (ls != null) {
+                chip("kWh", 420, 388, 500, 420, !eff, new Runnable() { public void run() { effChart = false; } });
+                chip(ls.miles ? "mi/kWh" : "kWh/100", 510, 388, 608, 420, eff, new Runnable() { public void run() { effChart = true; } });
             }
+            float[] v = new float[6];
+            float max = 0;
+            for (int i = 0; i < 6; i++) {
+                if (eff) v[i] = e[i][1] > 0 ? (ls.miles ? e[i][0] / 1.609344f / e[i][1] : e[i][1] / e[i][0] * 100) : 0;
+                else v[i] = m[i];
+                max = Math.max(max, v[i]);
+            }
+            if (max <= 0) max = 1;
+            // efficiency bars start from 70 % of the lowest month, so a winter drop shows
+            float lo = 0;
+            if (eff) { lo = max; for (float q : v) if (q > 0) lo = Math.min(lo, q); lo *= 0.7f; }
+            boolean any = false;
+            for (int i = 0; i < 6; i++) {
+                float x = 170 + i * 74, top = 556 - (eff ? 20 + 90 * (v[i] - lo) / Math.max(0.01f, max - lo) : 110 * v[i] / max);
+                if (v[i] > 0) {
+                    any = true;
+                    r.set(x, top, x + 46, 556); p.setColor(i == 5 ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p);
+                    if (eff) text(Format.num(v[i], 1), x + 23, top - 8, 15, TEXT, regular, Paint.Align.CENTER);
+                }
+                text(names[i], x + 23, 584, 16, DIM, regular, Paint.Align.CENTER);
+                if (eff && !Float.isNaN(e[i][2]))
+                    text(Math.round(ls.fahrenheit ? e[i][2] * 1.8f + 32 : e[i][2]) + "°", x + 23, 606, 15, AMBER, regular, Paint.Align.CENTER);
+            }
+            if (eff && !any) text("Fills in from the next charges: it needs the odometer at each one.", 160, 500, 16, GREY, regular, Paint.Align.LEFT);
             // driving between charges, over about the last 300 miles (500 km)
-            Snapshot ls = Monitor.latest;
-            float[] e = Sessions.recent(h, capKwh(), 480);
-            if (e != null && ls != null)
-                text("Driving: " + Format.efficiency(ls, e[0], e[1]) + " over the last " + Format.dist(ls, e[0]) + " " + Format.unit(ls),
-                    160, 634, 19, TEXT, regular, Paint.Align.LEFT);
+            float[] d = Sessions.recent(h, capKwh(), 480);
+            if (d != null && ls != null)
+                text("Driving: " + Format.efficiency(ls, d[0], d[1]) + " over the last " + Format.dist(ls, d[0]) + " " + Format.unit(ls),
+                    160, 640, 19, TEXT, regular, Paint.Align.LEFT);
         }
         text("Energy is the battery level change × pack size.", 160, 674, 16, GREY, regular, Paint.Align.LEFT);
 

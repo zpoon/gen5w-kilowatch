@@ -69,6 +69,8 @@ public final class Decoder {
         s.miles = get(s, "TRIP_UNIT") == 2;                   // 2 on a US car showing miles; TO CHECK which is km
         s.rangeKm = range(get(s, "ELECTRIC_DTE"), s.miles);
         s.odoKm = odometer(get(s, "ODOMETER"), s.miles);
+        Integer out = s.raw.get("DATC_OUTSIDE_TEMP");
+        s.outsideC = out != null && sane(out, -450, 550) ? out / 10f : Float.NaN;
         // °C or °F: the climate service's setting (1 C, 2 F), else the region, else the distance unit
         int tu = get(s, "DATC_TEMP_UNIT"), us = get(s, "HU_REGION_US");
         if (tu == 1 || tu == 2) { s.fahrenheit = tu == 2; s.tempUnitFrom = "car"; }

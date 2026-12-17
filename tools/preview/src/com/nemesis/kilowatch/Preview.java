@@ -143,6 +143,32 @@ public final class Preview {
         tap(v, 1200, 150); shot(v, out, "7-session");
         v.session = null; tap(v, 1200, 208); shot(v, out, "7b-session-time-of-use");
         v.session = null;
+        // six months of earlier charges with the odometer and outside temperature: the efficiency chart
+        {
+            Monitor.FileStore fs = new Monitor.FileStore(ctx.getFilesDir());
+            String all = fs.read(Sessions.LOG);
+            fs.delete(Sessions.LOG);
+            float odo = 13000 * 1.609344f;
+            float[] outs = { 24, 16, 9, 3, -2 };          // Jul ... Nov, °C
+            float[] miKwh = { 3.9f, 3.8f, 3.5f, 3.1f, 2.8f };
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            k.add(java.util.Calendar.MONTH, -5);
+            for (int mth = 0; mth < 5; mth++) {
+                for (int n = 0; n < 4; n++) {
+                    k.set(java.util.Calendar.DAY_OF_MONTH, 3 + n * 7);
+                    Sessions.Session x = new Sessions.Session();
+                    x.start = k.getTimeInMillis(); x.end = x.start + 3 * 3600000L; x.kind = "ac";
+                    x.soc0 = 40; x.soc1 = 80; x.kwh = 31; x.cost = 4.3f; x.where = "Home";
+                    x.odoKm = odo; x.outC = outs[mth] + (n % 2 == 0 ? 1.5f : -1.5f);
+                    fs.append(Sessions.LOG, x.csv());
+                    odo += 40 / 100f * Decoder.DEFAULT_CAPACITY_KWH * miKwh[mth] * 1.609344f;   // 80 % -> 40 % again
+                }
+                k.add(java.util.Calendar.MONTH, 1);
+            }
+            if (all != null) fs.write(Sessions.LOG, fs.read(Sessions.LOG) + all);
+            tap(v, 560, 404); shot(v, out, "6b-history-efficiency");
+            tap(v, 460, 404);
+        }
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
             .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8090").apply();

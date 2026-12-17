@@ -478,6 +478,13 @@ public class CoreTest {
         h.add(p); h.add(q);
         float[] e = Sessions.recent(h, 75, 480);
         check(e != null && e[2] == 1, "odometer: recent efficiency from the stretches there are");
+        // by month, with the outside temperature weighted by distance
+        java.util.TimeZone utc = java.util.TimeZone.getTimeZone("UTC");
+        java.util.Calendar k = java.util.Calendar.getInstance(utc); k.clear(); k.set(2026, 10, 20);
+        p.start = 0; p.outC = 2; q.start = k.getTimeInMillis(); q.outC = 4;
+        float[][] mo = Sessions.monthly(h, 75, 2026 * 12 + 10, 2, utc);
+        check(Math.abs(mo[0][0] - 100) < 0.01f && Math.abs(mo[0][2] - 3) < 0.01f && mo[1][0] == 0, "odometer: monthly totals and outside temperature");
+        check(Math.abs(Decoder.decode(driving().set("DATC_OUTSIDE_TEMP", -35), 0).outsideC + 3.5f) < 0.01f, "outside temperature: tenths of a degree");
     }
 
     static void recover() {

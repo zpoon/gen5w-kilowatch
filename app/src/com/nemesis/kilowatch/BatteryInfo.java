@@ -31,6 +31,7 @@ final class BatteryInfo {
     /** the names these values have in the raw signal list (Signals.EXTRAS) */
     static final String IND = "BCM_BATTCONDINDSTA", TEMP = "XEV_MIN_BATT_TEMP", CLU_IND = "VCU_BATT_COND_IND_STA";
     static final String TEMP_UNIT = "DATC_TEMP_UNIT", REGION_US = "HU_REGION_US";
+    static final String OUTSIDE = "DATC_OUTSIDE_TEMP";   // tenths of a °C
 
     private static volatile Integer temp, cluInd;
     private static volatile long tempTime, lastAsk;
@@ -45,6 +46,7 @@ final class BatteryInfo {
         if (IND.equals(name)) return indicator();
         if (TEMP_UNIT.equals(name)) return tempUnit();
         if (REGION_US.equals(name)) return regionUs();
+        if (OUTSIDE.equals(name)) return outside();
         boolean fresh = System.currentTimeMillis() - tempTime < 90000;
         if (TEMP.equals(name)) return fresh ? temp : null;
         if (CLU_IND.equals(name)) return fresh ? cluInd : null;
@@ -97,6 +99,85 @@ final class BatteryInfo {
             return region = p.toUpperCase(java.util.Locale.US).contains(".USA.") ? 1 : 0;
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    private static volatile Float outC;
+    private static volatile long outTime, outTried;
+    private static volatile boolean outListening;
+    private static Object outToken;
+
+    /**
+     * The outside temperature, tenths of a °C, null if none in the last 30 min. The climate
+     * service sends its whole status (DatcStatus) to registered listeners on each change;
+     * this keeps one listener registered (read-only: registerDATCListener) and takes
+     * getAmbientTempC, or getAmbientTempF when the C value is out of range (the car fills the
+     * unit it shows; the other reads as "not available"). Registration is retried every 10 min.
+     */
+    private static Integer outside() {
+        long now = System.currentTimeMillis();
+        if (!outListening && now - outTried > 600000) {
+            outTried = now;
+            new Thread(new Runnable() { public void run() { listenOutside(); } }, "kilowatch-outside").start();
+        }
+        Float c = outC;
+        return c == null || now - outTime > 1800000 ? null : Math.round(c * 10);
+    }
+
+    private static void listenOutside() {
+        try {
+            String name = (String) Class.forName("com.hkmc.Service").getField("DATC_SERVICE").get(null);
+            Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, name);
+            if (b == null) { error = "climate service not running"; return; }
+            Object svc = Class.forName("com.hkmc.datc.IDATCService$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+            Class<?> lItf = Class.forName("com.hkmc.datc.IDATCListener");
+            Class<?> lStub = Class.forName("com.hkmc.datc.IDATCListener$Stub");
+            String desc = (String) field(lStub, "DESCRIPTOR");
+            int code = (Integer) field(lStub, "TRANSACTION_onDatcStatus");
+            Object proxy = lStub.getMethod("asInterface", IBinder.class).invoke(null, new StatusListener(desc, code));
+            outToken = new Binder();
+            Class.forName("com.hkmc.datc.IDATCService").getMethod("registerDATCListener", lItf, IBinder.class)
+                .invoke(svc, proxy, outToken);
+            outListening = true;
+            ((IBinder) b).linkToDeath(new IBinder.DeathRecipient() {
+                public void binderDied() { outListening = false; }
+            }, 0);
+        } catch (Throwable t) {
+            error = "outside temperature: " + HevSource.root(t);
+        }
+    }
+
+    /** whole climate status from the parcel, by the framework's own CREATOR; keeps the outside temperature */
+    static void takeStatus(Parcel data) throws Exception {
+        if (data.readInt() == 0) return;
+        Class<?> ds = Class.forName("com.hkmc.datc.DatcStatus");
+        Object creator = ds.getField("CREATOR").get(null);
+        Object st = creator.getClass().getMethod("createFromParcel", Parcel.class).invoke(creator, data);
+        float c = (Float) ds.getMethod("getAmbientTempC").invoke(st);
+        float f = (Float) ds.getMethod("getAmbientTempF").invoke(st);
+        Float v = c >= -45 && c <= 55 ? c : f >= -49 && f <= 131 ? (f - 32) / 1.8f : null;
+        if (v != null) { outC = v; outTime = System.currentTimeMillis(); }
+    }
+
+    /** a bare listener for the climate status; ignores every other call */
+    private static final class StatusListener extends Binder {
+        private final String desc;
+        private final int code;
+
+        StatusListener(String desc, int code) {
+            this.desc = desc;
+            this.code = code;
+            attachInterface(null, desc);
+        }
+
+        @Override
+        protected boolean onTransact(int c, Parcel data, Parcel reply, int flags) throws android.os.RemoteException {
+            if (c == INTERFACE_TRANSACTION) return super.onTransact(c, data, reply, flags);
+            if (c == code) {
+                try { data.enforceInterface(desc); takeStatus(data); } catch (Throwable t) { error = "outside temperature: " + HevSource.root(t); }
+            }
+            if (reply != null) reply.writeNoException();
+            return true;
         }
     }
 

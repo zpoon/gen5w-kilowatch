@@ -40,6 +40,8 @@ public final class Signals {
         // the temperature unit (BatteryInfo on the car): the climate service's own setting,
         // 1 °C or 2 °F, and the head unit's region, 1 on a US unit (ro.build.product .USA.)
         "DATC_TEMP_UNIT", "HU_REGION_US",
+        // the outside temperature, tenths of a °C (BatteryInfo: the climate service's status)
+        "DATC_OUTSIDE_TEMP",
         // efficiency
         "AVG_FCI", "TERM_AVG_FCI",
     };
