@@ -48,7 +48,8 @@ public final class Preview {
         Monitor.sessions = ss;
         long now = System.currentTimeMillis(), day = 86400000L, min = 60000;
         // a few past sessions
-        String[][] past = { { "9", "ac", "Home" }, { "6", "dc", "" }, { "4", "ac", "Home" }, { "2", "ac", "Work" } };
+        // the last field: the odometer in tenths of a mile while it charged (about 3.4 mi/kWh between charges)
+        String[][] past = { { "9", "ac", "Home", "1523400" }, { "6", "dc", "", "1525300" }, { "4", "ac", "Home", "1525430" }, { "2", "ac", "Work", "1526630" } };
         for (String[] x : past) {
             long t0 = now - Integer.parseInt(x[0]) * day;
             ss.place = x[2];
@@ -63,7 +64,7 @@ public final class Preview {
             }
             boolean dc = x[1].equals("dc");
             for (int i = 0; i <= (dc ? 30 : 180); i++) {
-                Car c = ac().set("DISPLAY_SOC", (dc ? 40 : 90) + i * (dc ? 4 : 1) / 2);
+                Car c = ac().set("DISPLAY_SOC", (dc ? 40 : 90) + i * (dc ? 4 : 1) / 2).set("ODOMETER", Integer.parseInt(x[3]));
                 if (dc) c.set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0).set("VCRM_QCKCHRGPWR_CUSTOM", (int) (2300 - i * 40));
                 ss.update(Decoder.decode(c, t0 + i * min));
             }

@@ -22,6 +22,8 @@ public final class Signals {
         "UNIFICATION_CHARGING_CURRENT", "VCMS_CHGINCURRMODSTA",
         // range
         "ELECTRIC_DTE", "DTE_SLOW_CHARGER_SOC", "DTE_QUICK_CHARGER_SOC", "TOTAL_DTE", "TRIP_UNIT",
+        // odometer, tenths (the car's EV app divides it by 10), for distance between charges
+        "ODOMETER",
         // car on
         "EV_RDY", "VCU_RDY", "VCMS_RDY",
         // V2L

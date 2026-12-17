@@ -68,6 +68,7 @@ public final class Decoder {
 
         s.miles = get(s, "TRIP_UNIT") == 2;                   // 2 on a US car showing miles; TO CHECK which is km
         s.rangeKm = range(get(s, "ELECTRIC_DTE"), s.miles);
+        s.odoKm = odometer(get(s, "ODOMETER"), s.miles);
         // °C or °F: the climate service's setting (1 C, 2 F), else the region, else the distance unit
         int tu = get(s, "DATC_TEMP_UNIT"), us = get(s, "HU_REGION_US");
         if (tu == 1 || tu == 2) { s.fahrenheit = tu == 2; s.tempUnitFrom = "car"; }
@@ -134,6 +135,15 @@ public final class Decoder {
         if (raw >= 1 && raw <= 100) return raw;
         if (raw > 100 && raw <= 200 && raw % 2 == 0) return raw / 2;
         return -1;
+    }
+
+    /**
+     * The car's EV app reads ODOMETER as tenths (it divides by 10). Taken to be in the unit
+     * the car shows, as the range is: TO CHECK against the dash. 0 is "not known".
+     */
+    static float odometer(int raw, boolean miles) {
+        if (!sane(raw, 1, 20000000)) return Float.NaN;
+        return raw / 10f * (miles ? 1.609344f : 1f);
     }
 
     static float range(int raw, boolean miles) {

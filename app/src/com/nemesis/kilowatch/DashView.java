@@ -25,6 +25,7 @@ import com.nemesis.kilowatch.core.FullCharge;
 import com.nemesis.kilowatch.core.TimeOfUse;
 import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Qr;
+import com.nemesis.kilowatch.core.Decoder;
 import com.nemesis.kilowatch.core.Sessions;
 import com.nemesis.kilowatch.core.Precondition;
 import com.nemesis.kilowatch.core.Snapshot;
@@ -1148,6 +1149,12 @@ final class DashView extends View {
 
     // ---------------------------------------------------------------- history and one session
 
+    /** the pack size for the efficiency figures: the car's, else the default */
+    private static float capKwh() {
+        Snapshot s = Monitor.latest;
+        return s == null || Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+    }
+
     private void history() {
         List<Sessions.Session> h = Monitor.sessions == null ? null : Monitor.sessions.history();
         card(128, 24, 640, 696);
@@ -1188,10 +1195,16 @@ final class DashView extends View {
             for (float v : m) max = Math.max(max, v);
             label("Last six months", 160, 410);
             for (int i = 0; i < 6; i++) {
-                float x = 170 + i * 74, top = 600 - 150 * m[i] / max;
-                r.set(x, top, x + 46, 600); p.setColor(i == 5 ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p);
-                text(names[i], x + 23, 630, 16, DIM, regular, Paint.Align.CENTER);
+                float x = 170 + i * 74, top = 556 - 120 * m[i] / max;
+                r.set(x, top, x + 46, 556); p.setColor(i == 5 ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p);
+                text(names[i], x + 23, 584, 16, DIM, regular, Paint.Align.CENTER);
             }
+            // driving between charges, over about the last 300 miles (500 km)
+            Snapshot ls = Monitor.latest;
+            float[] e = Sessions.recent(h, capKwh(), 480);
+            if (e != null && ls != null)
+                text("Driving: " + Format.efficiency(ls, e[0], e[1]) + " over the last " + Format.dist(ls, e[0]) + " " + Format.unit(ls),
+                    160, 634, 19, TEXT, regular, Paint.Align.LEFT);
         }
         text("Energy is the battery level change × pack size.", 160, 674, 16, GREY, regular, Paint.Align.LEFT);
 
@@ -1239,7 +1252,13 @@ final class DashView extends View {
             : Float.isNaN(x.rate) ? "" : "  ·  " + rateText(x.rate) + " here";
         row("Cost", Format.money(x.cost) + costNote, 160, 608, y, TEXT, null); y += 56;
         row("Peak power", Float.isNaN(x.peakKw) ? Format.DASH : Format.num(x.peakKw, 1) + " kW", 160, 608, y, TEXT, null); y += 56;
-        row("Average", hours > 0.05f && !x.estimated ? Format.num(x.kwh / hours, 1) + " kW" : Format.DASH, 160, 608, y, TEXT, null);
+        row("Average", hours > 0.05f && !x.estimated ? Format.num(x.kwh / hours, 1) + " kW" : Format.DASH, 160, 608, y, TEXT, null); y += 56;
+        float[] d = null;
+        List<Sessions.Session> all = Monitor.sessions == null ? null : Monitor.sessions.history();
+        if (all != null) for (int i = 1; i < all.size(); i++) if (all.get(i).start == x.start) { d = Sessions.between(all.get(i - 1), x, capKwh()); break; }
+        Snapshot ls = Monitor.latest;
+        row("Driven before", d == null || ls == null ? Format.DASH : Format.dist(ls, d[0]) + " " + Format.unit(ls) + "  ·  " + Format.efficiency(ls, d[0], d[1]),
+            160, 608, y, TEXT, null);
         button("Back", 160, 630, 320, 682, false, true, new Runnable() { public void run() { session = null; } });
 
         card(664, 24, 1896, 696);

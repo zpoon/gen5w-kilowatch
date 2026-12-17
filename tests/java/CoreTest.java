@@ -458,6 +458,28 @@ public class CoreTest {
         check(e != null && "ac".equals(e.kind) && t.current() != null && "dc".equals(t.current().kind), "pause: AC then DC, two sessions");
     }
 
+    static void odometer() {
+        Snapshot a = Decoder.decode(driving().set("TRIP_UNIT", 2).set("ODOMETER", 152340), 0);
+        check(Math.abs(a.odoKm - 15234.0f * 1.609344f) < 0.5f, "odometer: tenths, in the car's distance unit");
+        check(Float.isNaN(Decoder.decode(driving().set("ODOMETER", 0), 0).odoKm), "odometer: 0 means not known");
+        // two charges 100 km apart, the level dropping 20 points between them on a 75 kWh pack
+        Sessions.Session p = new Sessions.Session(), q = new Sessions.Session();
+        p.soc1 = 80; p.odoKm = 1000; q.soc0 = 60; q.odoKm = 1100;
+        float[] d = Sessions.between(p, q, 75);
+        check(d != null && Math.abs(d[0] - 100) < 0.01f && Math.abs(d[1] - 15) < 0.01f, "odometer: distance and energy between charges");
+        q.soc0 = 79;   // a 1-point drop: too small to tell
+        check(Sessions.between(p, q, 75) == null, "odometer: too small a drop is left out");
+        q.soc0 = 60; q.odoKm = 1400;   // 300 km on 15 kWh: a charge in between was missed
+        check(Sessions.between(p, q, 75) == null, "odometer: implausible stretches are left out");
+        q.odoKm = 1100; q.start = 5; q.kind = "ac";
+        Sessions.Session r2 = Sessions.Session.parse(q.csv());
+        check(r2 != null && Math.abs(r2.odoKm - 1100) < 0.05f, "odometer: kept in the session log");
+        java.util.List<Sessions.Session> h = new java.util.ArrayList<Sessions.Session>();
+        h.add(p); h.add(q);
+        float[] e = Sessions.recent(h, 75, 480);
+        check(e != null && e[2] == 1, "odometer: recent efficiency from the stretches there are");
+    }
+
     static void recover() {
         long min = 60000;
         Mem m = new Mem();
@@ -598,6 +620,7 @@ public class CoreTest {
         timeOfUse();
         pauses();
         recover();
+        odometer();
         offPeakMode();
         tempUnit();
         geofence();
