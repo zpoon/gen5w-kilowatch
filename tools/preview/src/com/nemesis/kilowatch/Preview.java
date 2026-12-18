@@ -41,6 +41,8 @@ public final class Preview {
 
     public static void main(String[] a) throws Exception {
         DashView.animations = false;   // each screen drawn once, as it settles
+        // KW_HW=1 (kw.hw): draw as the head unit's GPU renderer does (the default on the car): glows as halos
+        if (System.getProperty("kw.hw") != null) android.graphics.Canvas.hardware = true;
         File out = new File(a[0]);
         out.mkdirs();
         Context ctx = new Context();
@@ -90,17 +92,13 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0)
             .set("VCRM_QCKCHRGPWR_CUSTOM", 2310).set("VCRM_QCHCHRGRMNTIMEVALCUSTOM", 14).set("DISPLAY_SOC", 76)
             .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370).set("XEV_MIN_BATT_TEMP", 31), now);
-        shot(v, out, "11-fast-charging"); android.graphics.Canvas.hardware = true; shot(v, out, "11-fast-charging-hw"); android.graphics.Canvas.hardware = false;
+        shot(v, out, "11-fast-charging"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "11-fast-charging-hw"); android.graphics.Canvas.hardware = hw0; }
         // parked on a cold morning, the car conditioning the battery (its indicator on)
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
             .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 4200), now);
         PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
         PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = 9 * 60000;
-        shot(v, out, "12-conditioning"); android.graphics.Canvas.hardware = true; shot(v, out, "12-conditioning-hw"); android.graphics.Canvas.hardware = false;
-        // parked and READY on a cold morning, conditioning switched on but not running: the button is suggested
-        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
-            .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
-        shot(v, out, "13-cold-suggest");
+        shot(v, out, "12-conditioning"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "12-conditioning-hw"); android.graphics.Canvas.hardware = hw0; }
         if (System.getProperty("kw.anim") != null) {   // frames of the warming animation (tools/preview/run.sh anim)
             File fr = new File(out, "anim");
             fr.mkdirs();
@@ -111,6 +109,10 @@ public final class Preview {
             }
             android.os.SystemClock.now = t0;
         }
+        // parked and READY on a cold morning, conditioning switched on but not running: the button is suggested
+        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
+            .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
+        shot(v, out, "13-cold-suggest");
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");

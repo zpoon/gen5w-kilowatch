@@ -45,10 +45,25 @@ public class Canvas {
     }
     public void drawText(String s, float x, float y, Paint p) {
         p.apply(g);
-        g.setFont(p.font());
-        float w = (float) g.getFontMetrics().getStringBounds(s, g).getWidth();
-        if (p.align == Paint.Align.CENTER) x -= w / 2; else if (p.align == Paint.Align.RIGHT) x -= w;
+        java.awt.Font f = p.font();
+        g.setFont(f);
         g.setPaint(new java.awt.Color(p.color, true));
-        g.drawString(s, x, y);
+        if (s.isEmpty() || f.canDisplayUpTo(s) < 0) {
+            float w = (float) g.getFontMetrics().getStringBounds(s, g).getWidth();
+            if (p.align == Paint.Align.CENTER) x -= w / 2; else if (p.align == Paint.Align.RIGHT) x -= w;
+            g.drawString(s, x, y);
+            return;
+        }
+        // a character the font lacks (Roboto has no arrows): that character from DejaVu Sans, as
+        // the head unit's own font fallback would draw it, instead of a box
+        java.text.AttributedString as = new java.text.AttributedString(s);
+        as.addAttribute(java.awt.font.TextAttribute.FONT, f);
+        java.awt.Font fb = new java.awt.Font("DejaVu Sans", f.getStyle(), 1).deriveFont(f.getSize2D());
+        for (int i = 0; i < s.length(); i++)
+            if (!f.canDisplay(s.charAt(i))) as.addAttribute(java.awt.font.TextAttribute.FONT, fb, i, i + 1);
+        java.awt.font.TextLayout tl = new java.awt.font.TextLayout(as.getIterator(), g.getFontRenderContext());
+        float w = tl.getAdvance();
+        if (p.align == Paint.Align.CENTER) x -= w / 2; else if (p.align == Paint.Align.RIGHT) x -= w;
+        tl.draw(g, x, y);
     }
 }
