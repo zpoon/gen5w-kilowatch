@@ -235,6 +235,40 @@ public final class Sessions {
         for (int i = 0; i < h.size() - KEEP_SAMPLES; i++) store.delete(h.get(i).samplesFile());
     }
 
+    /**
+     * Multiplies the odometer reading kept with each logged session (CSV column 15) and the
+     * open one by f, leaving every other field as written. For the readings logged on a car
+     * showing miles before the odometer was read as km (Decoder.odometer): f = 1 / 1.609344.
+     * Returns how many were changed.
+     */
+    public int scaleOdometer(float f) {
+        int n = 0;
+        for (String file : new String[] { LOG, OPEN }) {
+            String all = store.read(file);
+            if (all == null || all.isEmpty()) continue;
+            String[] lines = all.split("\n", -1);   // -1 keeps the trailing empty piece: same line endings back
+            for (int k = 0; k < lines.length; k++) {
+                String[] p = lines[k].split(",", -1);
+                if (p.length <= 14 || p[14].trim().isEmpty()) continue;
+                try {
+                    p[14] = String.format(Locale.US, "%.1f", Float.parseFloat(p[14].trim()) * f);
+                } catch (NumberFormatException e) {
+                    continue;
+                }
+                StringBuilder l = new StringBuilder();
+                for (int i = 0; i < p.length; i++) { if (i > 0) l.append(','); l.append(p[i]); }
+                lines[k] = l.toString();
+                n++;
+            }
+            StringBuilder b = new StringBuilder();
+            for (int k = 0; k < lines.length; k++) { if (k > 0) b.append('\n'); b.append(lines[k]); }
+            String out = b.toString();
+            store.write(file, out);
+        }
+        if (open != null && !Float.isNaN(open.odoKm)) open.odoKm *= f;
+        return n;
+    }
+
     public List<Session> history() {
         List<Session> out = new ArrayList<Session>();
         String all = store.read(LOG);

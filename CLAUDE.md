@@ -169,8 +169,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (2026-12-08: the geofence had a fix on plug-in). That plug-in sent the untouched default
   "Anywhere else" (80/80) at home over the owner's 100 %: it now needs another place with a
   spot and a fix clearly outside every spot.
-- Odometer (`ODOMETER`, tenths; 2026-12-17): taken to be in the car's distance unit like the
-  range. TO CHECK against the dash. Kept per session (`Session.odoKm`, CSV column 15); History
+- Odometer (`ODOMETER`): tenths of a km whatever the car shows (2026-12-18: the car's EV app
+  converts its distances to miles only for display, `utils.j.b(F, 2)` × 0.6214; an owner's
+  report had it nearly double, as it had been read in the shown unit). Sessions logged before
+  on a car showing miles are corrected once (`Monitor.fixOdometer`, `Sessions.scaleOdometer`,
+  flag `odoKm`; waits until `TRIP_UNIT` is read). Kept per session (`Session.odoKm`, CSV column 15); History
   shows mi/kWh (kWh/100 km) between charges over about the last 300 mi, the session page the
   drive before that charge (`Sessions.between`/`recent`: odometer distance, level drop × pack size,
   so climate and parked use count too; implausible stretches, e.g. after a missed charge, are left out).

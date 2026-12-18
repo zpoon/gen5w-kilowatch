@@ -481,9 +481,25 @@ public class CoreTest {
         check(e.step(out) == null, "charge end: nothing after unplugging");
     }
 
+    static void odometerFix() {
+        // sessions logged with the odometer read as miles (1.609x too high), and one with none
+        Mem m = new Mem();
+        Sessions t = new Sessions(m);
+        Sessions.Session a = new Sessions.Session(); a.start = 1; a.end = 2; a.kind = "ac"; a.soc0 = 40; a.soc1 = 80; a.odoKm = 1609.344f; a.where = "Home";
+        Sessions.Session b = new Sessions.Session(); b.start = 3; b.end = 4; b.kind = "dc"; b.soc0 = 20; b.soc1 = 50;
+        m.append(Sessions.LOG, a.csv()); m.append(Sessions.LOG, b.csv());
+        String before = m.read(Sessions.LOG);
+        check(t.scaleOdometer(1 / 1.609344f) == 1, "odometer fix: one reading corrected");
+        List<Sessions.Session> h = t.history();
+        check(h.size() == 2 && Math.abs(h.get(0).odoKm - 1000) < 0.1f && Float.isNaN(h.get(1).odoKm)
+            && "Home".equals(h.get(0).where) && h.get(0).soc1 == 80, "odometer fix: km now, other fields kept");
+        String[] x = before.split("\n"), y = m.read(Sessions.LOG).split("\n");
+        check(x.length == y.length && x[1].equals(y[1]), "odometer fix: lines without a reading untouched");
+    }
+
     static void odometer() {
         Snapshot a = Decoder.decode(driving().set("TRIP_UNIT", 2).set("ODOMETER", 152340), 0);
-        check(Math.abs(a.odoKm - 15234.0f * 1.609344f) < 0.5f, "odometer: tenths, in the car's distance unit");
+        check(Math.abs(a.odoKm - 15234.0f) < 0.05f, "odometer: tenths of a km, also on a car showing miles");
         check(Float.isNaN(Decoder.decode(driving().set("ODOMETER", 0), 0).odoKm), "odometer: 0 means not known");
         // two charges 100 km apart, the level dropping 20 points between them on a 75 kWh pack
         Sessions.Session p = new Sessions.Session(), q = new Sessions.Session();
@@ -651,6 +667,7 @@ public class CoreTest {
         pauses();
         recover();
         odometer();
+        odometerFix();
         chargeEnd();
         offPeakMode();
         tempUnit();

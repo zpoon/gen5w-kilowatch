@@ -68,7 +68,7 @@ public final class Decoder {
 
         s.miles = get(s, "TRIP_UNIT") == 2;                   // 2 on a US car showing miles; TO CHECK which is km
         s.rangeKm = range(get(s, "ELECTRIC_DTE"), s.miles);
-        s.odoKm = odometer(get(s, "ODOMETER"), s.miles);
+        s.odoKm = odometer(get(s, "ODOMETER"));
         Integer out = s.raw.get("DATC_OUTSIDE_TEMP");
         s.outsideC = out != null && sane(out, -450, 550) ? out / 10f : Float.NaN;
         // °C or °F: the climate service's setting (1 C, 2 F), else the region, else the distance unit
@@ -140,12 +140,14 @@ public final class Decoder {
     }
 
     /**
-     * The car's EV app reads ODOMETER as tenths (it divides by 10). Taken to be in the unit
-     * the car shows, as the range is: TO CHECK against the dash. 0 is "not known".
+     * ODOMETER: tenths of a km, whatever unit the car shows. The car's EV app divides it by 10
+     * and turns a distance from it into miles only for a car showing miles (its utils.j.b(F, 2):
+     * × 0.6214). 0 is "not known". (Until 2026-12-18 it was taken to be in the shown unit, so a
+     * car showing miles read 1.609× too high; Sessions.scaleOdometer corrects what was logged.)
      */
-    static float odometer(int raw, boolean miles) {
+    static float odometer(int raw) {
         if (!sane(raw, 1, 20000000)) return Float.NaN;
-        return raw / 10f * (miles ? 1.609344f : 1f);
+        return raw / 10f;
     }
 
     static float range(int raw, boolean miles) {
