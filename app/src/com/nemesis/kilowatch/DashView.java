@@ -57,6 +57,11 @@ final class DashView extends View {
     private final RectF r = new RectF();
     private final Path path = new Path();
     private float scale = 1, ox, oy;
+    // The view is wider than 1920x720 once the car's top bar takes its share of the height: the
+    // drawing is scaled to the height, lw is the view's width at that scale; the rail widens by dx
+    // and the pages sit right of it, while the background reaches the edges. hx: the offset of
+    // the tap targets being added (dx while a page draws, 0 for the rail).
+    private float lw = W, dx, hx;
 
     DashView(Context c) {
         super(c);
@@ -141,40 +146,33 @@ final class DashView extends View {
     private final List<Hit> hits = new ArrayList<Hit>();
 
     private void hit(float l, float t, float rr, float b, Runnable run) {
-        hits.add(new Hit(new RectF(l, t, rr, b), run));
+        hits.add(new Hit(new RectF(l + hx, t, rr + hx, b), run));
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         c = canvas;
         hits.clear();
-        float sx = getWidth() / (float) W, sy = getHeight() / (float) H;
-        scale = Math.min(sx, sy);
-        ox = (getWidth() - W * scale) / 2;
+        // fit the height; a view narrower than 1920x720 (not seen on these units) fits the width
+        scale = getHeight() / (float) H;
+        if (W * scale > getWidth()) scale = getWidth() / (float) W;
+        lw = getWidth() / scale;
+        dx = Math.max(0, (lw - W) * 2 / 3);   // two thirds to the rail, one third to the right margin
+        ox = 0;
         oy = (getHeight() - H * scale) / 2;
         canvas.drawColor(0xFF080D12);
-        // The car's own top bar (time, back, home) stays visible, as in the stock apps, so the
-        // view is shorter than 720 and the 1920x720 drawing is scaled down and centred. The
-        // side rail's strip reaches the left edge, so the narrow gap left there doesn't show.
-        if (ox > 0) {
-            float edge = ox + 104 * scale;
-            p.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, edge, getHeight(), p);
-            p.setShader(null);
-            p.setColor(0xFF1E2A36);
-            canvas.drawRect(edge - scale, 0, edge, getHeight(), p);
-        }
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(scale, scale);
 
         Snapshot s = Monitor.latest;
         int accent = accent(s);
-        p.setShader(new RadialGradient(992, 450, 760, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
+        p.setShader(new RadialGradient(992 + dx, 450, 760 + dx, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
             new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, W, H, p);
+        c.drawRect(0, 0, lw, H, p);
         p.setShader(null);
 
+        hx = 0;
         rail();
         // a short slide and fade into a new screen (a rail tab, a session, the places editor),
         // and a fade of the right side for another settings section
@@ -194,6 +192,9 @@ final class DashView extends View {
         boolean moving = k < 1;
         if (!moving) transAt = 0;
         c.save();
+        c.translate(dx, 0);
+        hx = dx;
+        c.save();
         if (moving) c.translate(transDx * (1 - ease), 0);
         if (page == 3) settings(s);
         else if (page == 2 && session != null) session(session);
@@ -205,13 +206,15 @@ final class DashView extends View {
         c.restore();
         if (moving) {   // the page's own background colour, fading out over the new screen
             p.setColor(((int) (235 * (1 - ease)) << 24) | 0x0B1218);
-            c.drawRect(transLeft, 0, W, H, p);
+            c.drawRect(transLeft, 0, lw - dx, H, p);
         }
-        pressed(t);
         if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
         Sessions.Session a = Monitor.awaySession;
         if (a != null && !awayDismissed) away(a, s);
+        c.restore();
+        hx = 0;
+        pressed(t);   // tap targets are kept in the view's own coordinates
         canvas.restore();
 
         boolean animate = page == 0 && s != null && (s.state == Snapshot.State.AC || s.state == Snapshot.State.DC
@@ -363,11 +366,15 @@ final class DashView extends View {
     private static final String[] PAGES = { "Charging", "Plan", "History", "Settings" };
 
     private void rail() {
+        // on a wider view the rail takes two thirds of the spare width (dx), its icons centred in it
         p.setShader(new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, 104, H, p);
+        c.drawRect(0, 0, 104 + dx, H, p);
         p.setShader(null);
         p.setColor(0xFF1E2A36);
-        c.drawRect(103, 0, 104, H, p);
+        c.drawRect(103 + dx, 0, 104 + dx, H, p);
+        c.save();
+        c.translate(dx / 2, 0);
+        hx = dx / 2;
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(CYAN);
         r.set(26, 28, 78, 80); c.drawRoundRect(r, 16, 16, p);
         p.setStyle(Paint.Style.FILL);
@@ -383,9 +390,11 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(i, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; } });
+            hit(-dx / 2, y - 6, 104 + dx / 2, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; } });
         }
         text("KILOWATCH", 52, 690, 12, DIM, medium, Paint.Align.CENTER);
+        c.restore();
+        hx = 0;
     }
 
     private void icon(int i, float x, float y, int color) {
@@ -1209,8 +1218,8 @@ final class DashView extends View {
     private void costSheet() {
         final ChargePlan e = edit;
         final TimeOfUse t = e.tou;
-        p.setColor(0xB8040A0E); c.drawRect(0, 0, W, H, p);
-        hit(0, 0, W, H, null);
+        p.setColor(0xB8040A0E); c.drawRect(-dx, 0, lw - dx, H, p);
+        hit(-dx, 0, lw - dx, H, null);
         r.set(420, 40, 1500, 680); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
         card(420, 40, 1500, 680);
         text("Cost at " + e.name, 460, 104, 32, TEXT, light, Paint.Align.LEFT);
@@ -1751,8 +1760,8 @@ final class DashView extends View {
     }
 
     private void away(Sessions.Session a, Snapshot s) {
-        p.setColor(0xB8040A0E); c.drawRect(0, 0, W, H, p);
-        hit(0, 0, W, H, new Runnable() { public void run() { awayDismissed = true; } });
+        p.setColor(0xB8040A0E); c.drawRect(-dx, 0, lw - dx, H, p);
+        hit(-dx, 0, lw - dx, H, new Runnable() { public void run() { awayDismissed = true; } });
         r.set(560, 120, 1360, 600); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
         card(560, 120, 1360, 600);
         text("While the car was off", 600, 184, 34, TEXT, light, Paint.Align.LEFT);
@@ -1769,7 +1778,7 @@ final class DashView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;
+        float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;   // the view's own drawing coordinates
         int act = e.getAction();
         if (act == MotionEvent.ACTION_DOWN) {   // shade what's under the finger straight away
             Hit h = find(x, y);

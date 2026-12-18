@@ -194,6 +194,7 @@ public final class Preview {
         String[] sec = { "changes", "star-keys", "pop-ups", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
         v.section = 0;
+        v.height = 640; shot(v, out, "0d-settings-with-top-bar"); v.height = 720;
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
         long fcDay = com.nemesis.kilowatch.core.FullCharge.DAY;
         com.nemesis.kilowatch.core.FullCharge fc = new com.nemesis.kilowatch.core.FullCharge();

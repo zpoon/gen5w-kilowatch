@@ -75,6 +75,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
   Settings > Pop-ups, `chargeEndPopup`, on by default).
+- Layout (`DashView.onDraw`): drawn at 1920x720 and scaled to the view's height. With the car's
+  top bar showing the view is shorter, so wider than 1920 at that scale (`lw`): the background
+  fills it, the rail widens by two thirds of the spare width (`dx`, icons centred) and the pages
+  sit right of it; tap targets carry the offset they were drawn at (`hx`). Seen on a car
+  2026-12-18: before this, the scaled drawing left bare strips at both sides.
 - Feel (`DashView`): taps play the system click (`playSoundEffect(CLICK)`, as stock buttons and
   HMG-API's do; the car's touch-sound setting decides), a shade on the target from finger-down,
   a 220 ms slide and fade into a new screen (`screenKey`; a settings section fades the right
