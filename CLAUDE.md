@@ -79,9 +79,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   top bar showing the view is shorter, so wider than 1920 at that scale (`lw`); the extra width
   is `E`. The rail keeps its size and the pages use E: Charging moves its right column to the
   right edge and centres the car (`shift`/`unshift`, which also move the tap targets, `hx`);
-  History and Settings stretch (rows, text widths, right-aligned items `+ E`); Plan, the places
-  editor and a session widen their right card and centre its contents; sheets and the popup
-  centre. A page's shifts are undone after it (`restoreToCount`). The top-bar previews are
+  History, Settings, Plan (presets and place cards widen), the places editor and a session (the
+  graph) stretch: right-aligned items and right-hand columns `+ E`; sheets and the popup centre. A page's shifts are undone after it (`restoreToCount`). The top-bar previews are
   `0-with-top-bar`, `0d-…` and `tb-*`. Seen on a car 2026-12-18: before this, bare strips at both sides.
 - Feel (`DashView`): taps play the system click (`playSoundEffect(CLICK)`, as stock buttons and
   HMG-API's do; the car's touch-sound setting decides), a shade on the target from finger-down,
