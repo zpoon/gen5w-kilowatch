@@ -284,17 +284,23 @@ public final class Monitor extends Service {
         }
     }
 
-    private boolean wasPlugged;
+    private long unpluggedSince;
+    private boolean resumeTried;
 
     /**
      * A stop lowered the limit of the charger in use; once the car is unplugged, the limits go
-     * back as they were, so the next charge isn't held at the lowered limit. Only with
-     * "allow changes" still on (CarWriter.resume checks it), on a worker thread.
+     * back as they were, so the next charge isn't held at the lowered limit. Also when it was
+     * unplugged while the head unit was off (no plug-out seen). Only on 20 s of readings that
+     * say unplugged, with the plug signal read: just after a start the readings aren't all in
+     * yet, and a missing one reads as unplugged, which would end a stop the owner still wants.
+     * Once per unplugging; only with "allow changes" still on (CarWriter.resume checks it).
      */
     private void resumeAfterStop(Snapshot s) {
-        boolean unplugged = wasPlugged && !s.plugged;
-        wasPlugged = s.plugged;
-        if (!unplugged || !CarWriter.stopped(this)) return;
+        if (s.plugged) { unpluggedSince = 0; resumeTried = false; return; }
+        if (s.raw.get("STD_CHA") == null || !(s.soc > 0)) { unpluggedSince = 0; return; }
+        if (unpluggedSince == 0) unpluggedSince = s.time;
+        if (s.time - unpluggedSince < 20000 || resumeTried || !CarWriter.stopped(this)) return;
+        resumeTried = true;
         final Context ctx = this;
         new Thread(new Runnable() {
             public void run() { CarWriter.resume(ctx, "unplugging after a stop"); }
