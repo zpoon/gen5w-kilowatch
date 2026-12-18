@@ -360,7 +360,7 @@ final class DashView extends View {
 
         // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
         final Precondition pc = PrecondControl.state;
-        if (pc.offered(s)) {
+        if (pc.offered(s) && !(s.charging && !pc.shownOn(s))) {   // while charging, Stop comes first
             boolean shown = pc.shownOn(s);
             final Snapshot snap = s;
             precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
@@ -372,10 +372,25 @@ final class DashView extends View {
             p.setTextSize(15); p.setTypeface(regular);
             while (ps.length() > 4 && p.measureText(ps) > 348) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
             text(ps, cx, 680, 15, shown || pc.suggest(s) ? tint(AMBER, 0xD0) : GREY, regular, Paint.Align.CENTER);
+        } else if (s.charging) {
+            // charging (AC or fast): Stop, by lowering the limit of the charger in use (core/Stop)
+            final Snapshot snap = s;
+            String why = com.nemesis.kilowatch.core.Stop.why(s);
+            boolean ok = why == null && CarWriter.allowed(getContext());
+            button("Stop charging", 154, 600, 502, 652, false, ok, new Runnable() { public void run() { stopSheet(snap); } });
+            String line = why != null ? (why.startsWith("the battery is below") ? "Can't stop below 50%: the car's lowest limit" : "Can't stop: " + why)
+                : !CarWriter.allowed(getContext()) ? "Needs “Let Kilowatch change charge settings” on"
+                : (s.fast ? "Fast charging" : "Charging") + ": lowers the limit; back when unplugged";
+            p.setTextSize(15); p.setTypeface(regular);
+            while (line.length() > 4 && p.measureText(line) > 348) line = line.substring(0, line.length() - 2).trim() + "\u2026";
+            text(line, cx, 680, 15, why != null || !CarWriter.allowed(getContext()) ? GREY : A, regular, Paint.Align.CENTER);
+        } else if (CarWriter.stopped(getContext())) {
+            // stopped from here or the remote page, still plugged in: the limits can go back now
+            button("Put limits back", 154, 600, 502, 652, true, CarWriter.allowed(getContext()), new Runnable() { public void run() { resumeNow(); } });
+            text("Stopped: limits go back when unplugged", cx, 680, 15, AMBER, regular, Paint.Align.CENTER);
         } else {
-            // charging: no button (fast charging looks after the battery itself; starting needs READY)
             p.setColor(LINE); c.drawRect(154, 612, 502, 613, p);
-            text(s.fast ? "Fast charging" : "Charging", cx, 660, 22, A, regular, Paint.Align.CENTER);
+            text(s.plugged ? "Plugged in" : "", cx, 660, 22, A, regular, Paint.Align.CENTER);
         }
 
         // centre: title, line, status, car
@@ -693,7 +708,7 @@ final class DashView extends View {
     int page;   // 0 charging, 1 plan, 2 history, 3 remote, 4 signals
     boolean editing;            // the places editor (page 1)
     Sessions.Session session;   // a history row opened (page 2)
-    private Changes sheet;
+    Changes sheet;   // package-visible for the preview
     private List<String> sheetResult;
     private boolean sending;
     private int placeIdx;
@@ -776,7 +791,7 @@ final class DashView extends View {
         button("Edit places", 956, 600, 1180, 656, false, true, new Runnable() { public void run() { editPlace(0); editing = true; } });
         boolean ok = CarWriter.allowed(getContext());
         if (CarWriter.stopped(getContext())) {
-            text("Stopped from the remote page: your limits are lowered.", 1210, 612, 18, AMBER, regular, Paint.Align.LEFT);
+            text("Charge stopped: your limits are lowered until you unplug.", 1210, 612, 18, AMBER, regular, Paint.Align.LEFT);
             button("Put limits back", 1640, 628, 1864, 680, true, ok, new Runnable() { public void run() { resumeNow(); } });
         } else if (fc.active() || fc.once) {
             // a full charge under way (or asked for): what goes back when the battery is full
@@ -842,7 +857,20 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
+    /** true while the sheet shows a stop: Send stops through CarWriter.stop, which saves the limits */
+    private boolean stopping;
+
+    private void stopSheet(Snapshot s) {
+        ChargePlan want = com.nemesis.kilowatch.core.Stop.plan(s);
+        if (want == null) return;
+        sheet = Changes.between(ChargePlan.fromCar(s), want);
+        sheetResult = null;
+        sending = false;
+        stopping = true;
+    }
+
     private void open(ChargePlan car, ChargePlan want) {
+        stopping = false;
         sheet = Changes.between(car, want);
         sheetResult = null;
         sending = false;
@@ -867,7 +895,7 @@ final class DashView extends View {
             button("OK", 1240, 584, 1400, 636, true, true, new Runnable() { public void run() { sheet = null; } });
             return;
         }
-        text("Send " + name + " to the car?", 520, 130, 32, TEXT, light, Paint.Align.LEFT);
+        text(stopping ? "Stop charging now?" : "Send " + name + " to the car?", 520, 130, 32, TEXT, light, Paint.Align.LEFT);
         float y = 196;
         if (ch.none() && ch.skipped.isEmpty()) {
             text("The car already has these settings: nothing to send.", 520, y, 20, DIM, regular, Paint.Align.LEFT);
@@ -881,10 +909,32 @@ final class DashView extends View {
         }
         for (String sk : ch.skipped) { text("Left out: " + sk, 520, y, 17, AMBER, regular, Paint.Align.LEFT); y += 28; }
         boolean ok = CarWriter.allowed(getContext());
+        if (stopping) {
+            text(ok ? "The car ends the charge at the new limit. Your limits go back when you unplug, or with “Put limits back”."
+                : "Switch on “Let Kilowatch change charge settings” in Remote & settings first.", 520, 560, 18, ok ? GREY : AMBER, regular, Paint.Align.LEFT);
+            button("Cancel", 1060, 584, 1220, 636, false, true, new Runnable() { public void run() { sheet = null; stopping = false; } });
+            button("Stop", 1240, 584, 1400, 636, true, ok && !ch.none(), new Runnable() { public void run() { sendStop(); } });
+            return;
+        }
         text(ok ? "The car keeps these and runs them on its own after it's switched off."
             : "Switch on “Let Kilowatch change charge settings” in Remote & settings first.", 520, 560, 18, ok ? GREY : AMBER, regular, Paint.Align.LEFT);
         button("Cancel", 1060, 584, 1220, 636, false, true, new Runnable() { public void run() { sheet = null; } });
         button("Send", 1240, 584, 1400, 636, true, ok && !ch.none(), new Runnable() { public void run() { send(ch); } });
+    }
+
+    private void sendStop() {
+        sending = true;
+        final Context ctx = getContext();
+        new Thread(new Runnable() {
+            public void run() {
+                List<String> r = new ArrayList<String>();
+                r.add(CarWriter.stop(ctx, "the car's screen", true));
+                sheetResult = r;
+                sending = false;
+                stopping = false;
+                postInvalidate();
+            }
+        }, "kilowatch-stop").start();
     }
 
     private void send(final Changes ch) {

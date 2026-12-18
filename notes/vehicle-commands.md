@@ -198,6 +198,14 @@ origin (a page on another site can't send it), logged with the sender's address.
 `setChgStopSta(1)` is the car's own stop (above); not used until a log shows the car
 offering it.
 
+The same stop is on the car's own screen (2026-12-18): a "Stop charging" button on the Charging
+page while charging, AC or DC, with a confirm sheet showing the limit change. It needs only
+"allow changes" (it's the owner's own tap), not the remote-stop switch. Below 50 % it can't stop
+(the car's lowest limit) and says so. Once the car is unplugged, the saved limits go back on
+their own (`Monitor.resumeAfterStop`, through `CarWriter.resume`), so the next charge isn't held
+at the lowered limit; "Put limits back" does it at once. Not yet tried on a car, on DC in
+particular (whether the car ends a DC session when its DC limit drops below the level).
+
 Only works while the head unit is awake: with the car off it is suspended and the page
 doesn't answer.
 

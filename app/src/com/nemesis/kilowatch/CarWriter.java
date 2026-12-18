@@ -106,9 +106,18 @@ final class CarWriter {
         return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("stoppedAc", -1) > 0;
     }
 
-    /** lowers the limit of the charger in use to stop the charge (Stop); one line for the page */
-    static synchronized String stop(Context c, String who) {
+    /** from the remote page or the cloud: needs its own switch as well */
+    static String stop(Context c, String who) {
         if (!remoteStopAllowed(c)) return "Stopping from the remote page is switched off on the car.";
+        return stop(c, who, false);
+    }
+
+    /**
+     * lowers the limit of the charger in use to stop the charge (Stop); one line for the page.
+     * onScreen: the owner tapped Stop on the car's own screen, so "allow changes" is enough.
+     */
+    static synchronized String stop(Context c, String who, boolean onScreen) {
+        if (!allowed(c)) return "Changing settings is switched off: switch it on in Remote & settings.";
         HevSource car = new HevSource();
         if (!car.connect()) return "The EV service isn't answering: nothing sent.";
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
@@ -119,7 +128,7 @@ final class CarWriter {
         if (ch.none()) return "Nothing to change.";
         if (!stopped(c)) c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
             .putInt("stoppedAc", now.acLimit).putInt("stoppedDc", now.dcLimit).apply();
-        log(c, "remote stop by " + who + ": limit to " + (s.fast ? ch.result.dcLimit : ch.result.acLimit) + "%");
+        log(c, (onScreen ? "stop" : "remote stop") + " by " + who + ": limit to " + (s.fast ? ch.result.dcLimit : ch.result.acLimit) + "%");
         List<String> r = send(c, car, ch);
         return "Limit lowered to " + (s.fast ? ch.result.dcLimit : ch.result.acLimit) + "%, so the car ends the charge. " + join(r);
     }
@@ -134,7 +143,7 @@ final class CarWriter {
         if (!car.connect()) return "The EV service isn't answering: nothing sent.";
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
         Changes ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(ac, dc));
-        log(c, "remote resume by " + who + ": limits back to AC " + ac + "%, DC " + dc + "%");
+        log(c, "resume by " + who + ": limits back to AC " + ac + "%, DC " + dc + "%");
         List<String> r = ch.none() ? new ArrayList<String>() : send(c, car, ch);
         p.edit().remove("stoppedAc").remove("stoppedDc").apply();
         return "Limits back to AC " + ac + "%, DC " + dc + "%. " + join(r);

@@ -124,6 +124,7 @@ public final class Monitor extends Service {
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
         PrecondControl.step(this, s);
         FullChargeControl.step(this, s);   // before places, so a place sent now keeps a full charge's 100 %
+        resumeAfterStop(s);
         geofence(s);
         status = "ok";
         logRaw(s);
@@ -282,4 +283,22 @@ public final class Monitor extends Service {
             } catch (IOException ignored) { }
         }
     }
+
+    private boolean wasPlugged;
+
+    /**
+     * A stop lowered the limit of the charger in use; once the car is unplugged, the limits go
+     * back as they were, so the next charge isn't held at the lowered limit. Only with
+     * "allow changes" still on (CarWriter.resume checks it), on a worker thread.
+     */
+    private void resumeAfterStop(Snapshot s) {
+        boolean unplugged = wasPlugged && !s.plugged;
+        wasPlugged = s.plugged;
+        if (!unplugged || !CarWriter.stopped(this)) return;
+        final Context ctx = this;
+        new Thread(new Runnable() {
+            public void run() { CarWriter.resume(ctx, "unplugging after a stop"); }
+        }, "kilowatch-resume-unplug").start();
+    }
+
 }
