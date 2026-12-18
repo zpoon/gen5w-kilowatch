@@ -148,7 +148,7 @@ final class DashView extends View {
         else if (page == 1 && editing) places(s);
         else if (page == 1) plan(s);
         else signals(s);
-        if (sheet != null) sheet();
+        if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
         Sessions.Session a = Monitor.awaySession;
         if (a != null && !awayDismissed) away(a, s);
@@ -389,7 +389,7 @@ final class DashView extends View {
             final Snapshot snap = s;
             String why = com.nemesis.kilowatch.core.Stop.why(s);
             boolean ok = why == null && CarWriter.allowed(getContext());
-            button("Stop charging", 154, 600, 502, 652, false, ok, new Runnable() { public void run() { stopSheet(snap); } });
+            button("Stop charging", 154, 600, 502, 652, false, ok, new Runnable() { public void run() { stopNow(); } });
             String line = why != null ? (why.startsWith("the battery is below") ? "Can't stop below 50%: the car's lowest limit" : "Can't stop: " + why)
                 : !CarWriter.allowed(getContext()) ? "Needs “Let Kilowatch change charge settings” on"
                 : (s.fast ? "Fast charging" : "Charging") + ": lowers the limit; back when unplugged";
@@ -720,9 +720,11 @@ final class DashView extends View {
     int page;   // 0 charging, 1 plan, 2 history, 3 remote, 4 signals
     boolean editing;            // the places editor (page 1)
     Sessions.Session session;   // a history row opened (page 2)
-    Changes sheet;   // package-visible for the preview
-    private List<String> sheetResult;
-    private boolean sending;
+    // a change is sent straight away; a short popup says what the car took (read back)
+    String popupTitle;                 // null: no popup (package-visible for the preview)
+    private List<String> popupLines;
+    private boolean popupBusy;
+    private long popupUntil;
     private int placeIdx;
     private int deleteArmed = -1;   // a place's Delete tapped once
     boolean costEdit;               // the place's cost sheet is open (places editor)
@@ -746,7 +748,7 @@ final class DashView extends View {
         row("Off-peak option", car.offPeakMode < 0 ? Format.DASH : ChargePlan.modeName(car.offPeakMode), 160, 868, y, TEXT, null); y += 52;
         row("Departure 1", car.hasDepartures() ? Changes.dep(car.deps[0]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
         row("Departure 2", car.hasDepartures() ? Changes.dep(car.deps[1]) : Format.DASH, 160, 868, y, TEXT, null); y += 52;
-        // the one setting here that can be changed straight from the row (a tap opens "Send to car?")
+        // the one setting here that can be changed straight from the row (a tap sends it)
         row("Battery conditioning", car.conditioning < 0 ? Format.DASH : car.conditioning == 1 ? "On" : "Off", 160, 868, y,
             car.conditioning < 0 ? TEXT : CYAN, car.conditioning < 0 ? null : new Runnable() { public void run() {
                 ChargePlan w = new ChargePlan();
@@ -818,7 +820,7 @@ final class DashView extends View {
             button("100% once", 1196, 600, 1420, 656, false, ok, new Runnable() { public void run() {
                 new Thread(new Runnable() { public void run() { FullChargeControl.once(ctx); postInvalidate(); } }, "kilowatch-fullcharge").start();
             } });
-            text(ok ? "Tap a preset or place to see what it would change." : "Sending is off: switch it on in Remote & settings.",
+            text(ok ? "Tap a preset or place to send it." : "Sending is off: switch it on in Remote & settings.",
                 1864, 636, 16, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
         }
     }
@@ -847,19 +849,9 @@ final class DashView extends View {
 
     private void resumeNow() {
         final Context ctx = getContext();
-        sheet = Changes.between(ChargePlan.fromCar(Monitor.latest), com.nemesis.kilowatch.core.Stop.resume(
-            prefs().getInt("stoppedAc", 80), prefs().getInt("stoppedDc", 80)));
-        sending = true;
-        sheetResult = null;
-        new Thread(new Runnable() {
-            public void run() {
-                List<String> r = new ArrayList<String>();
-                r.add(CarWriter.resume(ctx, "the car's screen"));
-                sheetResult = r;
-                sending = false;
-                postInvalidate();
-            }
-        }, "kilowatch-resume").start();
+        run("Putting your limits back", new Task() { public List<String> run() {
+            return one(CarWriter.resume(ctx, "the car's screen"));
+        } });
     }
 
     /** a small right arrow (not a font glyph: not every head unit font has one) */
@@ -869,99 +861,89 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
-    /** true while the sheet shows a stop: Send stops through CarWriter.stop, which saves the limits */
-    private boolean stopping;
-
-    private void stopSheet(Snapshot s) {
-        ChargePlan want = com.nemesis.kilowatch.core.Stop.plan(s);
-        if (want == null) return;
-        sheet = Changes.between(ChargePlan.fromCar(s), want);
-        sheetResult = null;
-        sending = false;
-        stopping = true;
+    /** Stop charging: lowers the limit in use straight away (CarWriter.stop saves the limits to put back) */
+    private void stopNow() {
+        final Context ctx = getContext();
+        run("Stopping the charge", new Task() { public List<String> run() {
+            List<String> l = one(CarWriter.stop(ctx, "the car's screen", true));
+            if (l.get(0).startsWith("Limit lowered")) l.add("Your limits go back when you unplug, or with “Put limits back”.");
+            return l;
+        } });
     }
 
+    /** sends a plan (preset, place, a setting) straight away; the popup shows what the car took */
     private void open(ChargePlan car, ChargePlan want) {
-        stopping = false;
-        sheet = Changes.between(car, want);
-        sheetResult = null;
-        sending = false;
-    }
-
-    private void sheet() {
-        p.setColor(0xB8040A0E); c.drawRect(0, 0, W, H, p);
-        hit(0, 0, W, H, null);   // swallow taps outside
-        r.set(480, 60, 1440, 660); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
-        card(480, 60, 1440, 660);
-        final Changes ch = sheet;
-        String name = ch.result.name == null || ch.result.name.isEmpty() ? "these settings" : "“" + ch.result.name + "”";
-        if (sending) {
-            text("Sending to the car…", 520, 130, 32, TEXT, light, Paint.Align.LEFT);
-            text("Then reading back what the car took (a few seconds).", 520, 172, 19, DIM, regular, Paint.Align.LEFT);
-            return;
-        }
-        if (sheetResult != null) {
-            text("Sent " + name, 520, 130, 32, TEXT, light, Paint.Align.LEFT);
-            float y = 200;
-            for (String l : sheetResult) y = wrap(l, 520, y, 860, 20, TEXT) + 8;
-            button("OK", 1240, 584, 1400, 636, true, true, new Runnable() { public void run() { sheet = null; } });
-            return;
-        }
-        text(stopping ? "Stop charging now?" : "Send " + name + " to the car?", 520, 130, 32, TEXT, light, Paint.Align.LEFT);
-        float y = 196;
-        if (ch.none() && ch.skipped.isEmpty()) {
-            text("The car already has these settings: nothing to send.", 520, y, 20, DIM, regular, Paint.Align.LEFT);
-        }
-        for (Changes.Change x : ch.list) {
-            text(x.what, 520, y, 20, DIM, regular, Paint.Align.LEFT);
-            text(x.from, 1170, y, 20, TEXT, regular, Paint.Align.RIGHT);
-            arrow(1186, y - 7, GREY);
-            text(x.to, 1226, y, 20, CYAN, regular, Paint.Align.LEFT);
-            y += 44;
-        }
-        for (String sk : ch.skipped) { text("Left out: " + sk, 520, y, 17, AMBER, regular, Paint.Align.LEFT); y += 28; }
-        boolean ok = CarWriter.allowed(getContext());
-        if (stopping) {
-            text(ok ? "The car ends the charge at the new limit. Your limits go back when you unplug, or with “Put limits back”."
-                : "Switch on “Let Kilowatch change charge settings” in Remote & settings first.", 520, 560, 18, ok ? GREY : AMBER, regular, Paint.Align.LEFT);
-            button("Cancel", 1060, 584, 1220, 636, false, true, new Runnable() { public void run() { sheet = null; stopping = false; } });
-            button("Stop", 1240, 584, 1400, 636, true, ok && !ch.none(), new Runnable() { public void run() { sendStop(); } });
-            return;
-        }
-        text(ok ? "The car keeps these and runs them on its own after it's switched off."
-            : "Switch on “Let Kilowatch change charge settings” in Remote & settings first.", 520, 560, 18, ok ? GREY : AMBER, regular, Paint.Align.LEFT);
-        button("Cancel", 1060, 584, 1220, 636, false, true, new Runnable() { public void run() { sheet = null; } });
-        button("Send", 1240, 584, 1400, 636, true, ok && !ch.none(), new Runnable() { public void run() { send(ch); } });
-    }
-
-    private void sendStop() {
-        sending = true;
+        final Changes ch = Changes.between(car, want);
+        final String name = ch.result.name == null || ch.result.name.isEmpty() ? "Settings" : ch.result.name;
         final Context ctx = getContext();
+        if (!CarWriter.allowed(ctx)) {
+            show(name, one("Not sent: switch on “Let Kilowatch change charge settings” in Remote & settings."), 6000);
+            return;
+        }
+        if (ch.none()) {
+            List<String> l = one("The car already has these settings.");
+            for (String sk : ch.skipped) l.add("Left out: " + sk + ".");
+            show(name, l, 4000);
+            return;
+        }
+        run(name, new Task() { public List<String> run() {
+            List<String> res = CarWriter.send(ctx, new HevSource(), ch);
+            for (String sk : ch.skipped) res.add("Left out: " + sk + ".");
+            ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("lastPlan", ch.result.name).apply();
+            if (Monitor.sessions != null) Monitor.sessions.place = ch.result.name;
+            return res;
+        } });
+    }
+
+    private interface Task { List<String> run(); }
+
+    private static List<String> one(String line) {
+        List<String> l = new ArrayList<String>();
+        l.add(line);
+        return l;
+    }
+
+    /** "Sending…" until the task is done, then its lines for a few seconds */
+    private void run(final String title, final Task t) {
+        if (popupBusy) return;   // one at a time: a second tap while sending does nothing
+        popupTitle = title;
+        popupLines = null;
+        popupBusy = true;
         new Thread(new Runnable() {
             public void run() {
-                List<String> r = new ArrayList<String>();
-                r.add(CarWriter.stop(ctx, "the car's screen", true));
-                sheetResult = r;
-                sending = false;
-                stopping = false;
-                postInvalidate();
-            }
-        }, "kilowatch-stop").start();
-    }
-
-    private void send(final Changes ch) {
-        sending = true;
-        final Context ctx = getContext();
-        new Thread(new Runnable() {
-            public void run() {
-                List<String> res = CarWriter.send(ctx, new HevSource(), ch);
-                ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("lastPlan", ch.result.name).apply();
-                if (Monitor.sessions != null) Monitor.sessions.place = ch.result.name;
-                sheetResult = res;
-                sending = false;
-                postInvalidate();
+                List<String> r;
+                try { r = t.run(); } catch (Throwable e) { r = one("Couldn't send: " + HevSource.root(e)); }
+                show(title, r, 5000 + 1500 * Math.max(0, r.size() - 1));
             }
         }, "kilowatch-send").start();
+    }
+
+    void show(String title, List<String> lines, long ms) {
+        popupTitle = title;
+        popupLines = lines;
+        popupBusy = false;
+        popupUntil = System.currentTimeMillis() + ms;
+        postInvalidate();
+        postInvalidateDelayed(ms + 50);
+    }
+
+    /** the popup: top centre, over the page, gone after a few seconds or on a tap */
+    private void popup() {
+        if (!popupBusy && System.currentTimeMillis() > popupUntil) { popupTitle = null; return; }
+        List<String> lines = popupLines == null ? new ArrayList<String>() : popupLines;
+        float h = 76 + (popupBusy ? 34 : 0);
+        p.setTextSize(19); p.setTypeface(regular);
+        for (String l : lines) h += 30 * Math.max(1, (int) Math.ceil(p.measureText(l) / 740f));
+        r.set(560, 24, 1360, 24 + h);
+        p.setColor(0x66000000); r.offset(0, 6); c.drawRoundRect(r, 18, 18, p); r.offset(0, -6);   // shadow
+        p.setColor(0xFF131D27); c.drawRoundRect(r, 18, 18, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(popupBusy ? 0xFF2A4A57 : tint(CYAN, 0x90));
+        c.drawRoundRect(r, 18, 18, p); p.setStyle(Paint.Style.FILL);
+        text(popupBusy ? popupTitle + "…" : popupTitle, 592, 66, 24, TEXT, regular, Paint.Align.LEFT);
+        float y = 104;
+        if (popupBusy) text("Sending, then reading back what the car took", 592, y, 18, DIM, regular, Paint.Align.LEFT);
+        for (String l : lines) y = wrap(l, 592, y, 740, 19, CYAN) + 4;
+        if (!popupBusy) hit(560, 24, 1360, 24 + h, new Runnable() { public void run() { popupTitle = null; } });
     }
 
     // ---------------------------------------------------------------- places editor
