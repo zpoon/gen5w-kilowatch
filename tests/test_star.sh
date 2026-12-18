@@ -1,20 +1,20 @@
 #!/bin/sh
 # Off-car test of the ★ keys in the package scripts: preuninstall puts a key that points at
 # Kilowatch back to None and notes it; the next install (an update) points it back; the
-# wheel's key is set from KILOWATCH-WHEEL-STAR on the install drive.
+# star-wheel service sets the wheel's key when the app asks.
 # Usage: tests/test_star.sh   (KWT_SH=mksh to run the scripts with the unit's shell)
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SH=${KWT_SH:-sh}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin" "$T/data" "$T/state" "$T/props" "$T/usb"
+mkdir -p "$T/bin" "$T/data" "$T/state" "$T/props"
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/am"
 printf '#!/bin/sh\ncat "%s/props/$1" 2>/dev/null\n' "$T" > "$T/bin/getprop"
 printf '#!/bin/sh\nprintf "%%s" "$2" > "%s/props/$1"\n' "$T" > "$T/bin/setprop"
 # the mode service: call 37 with a string sets the head unit's key
 printf '#!/bin/sh\n[ "$1" = call ] && [ "$2" = com.hkmc.micom.mode ] && [ "$3" = 37 ] && printf "%%s" "$5" > "%s/props/persist.sys.key.custom"\n' "$T" > "$T/bin/service"
 chmod +x "$T/bin/"*
-export KWT_PATH="$T/bin" KWT_DATA="$T/data" KWT_STATE="$T/state" KWT_TEST=1 KWT_DRIVES="$T/usb"
+export KWT_PATH="$T/bin" KWT_DATA="$T/data" KWT_STATE="$T/state" KWT_TEST=1
 fail() { echo "FAIL $*"; exit 1; }
 STAR=com.nemesis.kilowatch.action.PRECONDITION
 prop() { cat "$T/props/$1" 2>/dev/null; }
@@ -39,12 +39,27 @@ $SH "$ROOT/package/scripts/preun.sh"; $SH "$ROOT/package/scripts/post.sh" >/dev/
 [ "$(prop persist.sys.key.swrccustom)" = com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT ] || fail "wheel left alone without the marker"
 echo "ok   keys set to something else are left alone"
 
-# KILOWATCH-WHEEL-STAR on the install drive, only Kilowatch's drive counts
-: > "$T/usb/KILOWATCH-WHEEL-STAR"; echo "id=other" > "$T/usb/NEMESIS.data"
-$SH "$ROOT/package/scripts/post.sh" >/dev/null
-[ "$(prop persist.sys.key.swrccustom)" = com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT ] || fail "another package's drive doesn't count"
-printf '[nemesis]\nid=kilowatch\n' > "$T/usb/NEMESIS.data"
-$SH "$ROOT/package/scripts/post.sh" >/dev/null
-[ "$(prop persist.sys.key.swrccustom)" = "$STAR" ] || fail "marker sets the wheel key"
-echo "ok   KILOWATCH-WHEEL-STAR on the install drive sets the wheel's key"
+# the star-wheel service: the app's request file, each request applied once
+SVC="$ROOT/package/svc/star-wheel.sh"
+export KWT_STAR_PASSES=1
+mkdir -p "$T/data/files"; rm -f "$T/state/star-wheel.seen" "$T/state/star-wheel.prev"
+printf %s com.example.wheel > "$T/props/persist.sys.key.swrccustom"
+$SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = com.example.wheel ] || fail "no request: nothing changes"
+echo "on 1" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = "$STAR" ] || fail "on: the wheel key points at Kilowatch"
+printf %s com.example.later > "$T/props/persist.sys.key.swrccustom"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = com.example.later ] || fail "a request is applied once (car settings changed later)"
+echo "on 2" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+echo "off 3" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = com.example.later ] || fail "off: back to what it did before"
+echo "on 4" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+printf %s com.example.other > "$T/props/persist.sys.key.swrccustom"
+echo "off 5" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = com.example.other ] || fail "off leaves a key that no longer points at Kilowatch"
+rm -f "$T/props/persist.sys.key.swrccustom" "$T/state/star-wheel.prev"
+echo "on 6" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+echo "off 7" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT ] || fail "off with nothing noted: None"
+echo "ok   star-wheel service: sets the wheel's key on request, back on off, each request once"
 echo "all passed"

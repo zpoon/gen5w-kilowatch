@@ -1302,32 +1302,38 @@ final class DashView extends View {
         } });
         float y = wrap("Let Kilowatch change the car's charge limits, AC current, off-peak hours and departures from the Plan page.", 160, 136, 440, 19, TEXT);
         y = wrap(allow ? "On: each change is logged and read back from the car." : "Off: Kilowatch only reads.", 160, y + 6, 440, 18, allow ? CYAN : DIM);
-        // the head unit's ★ key: Precondition (StarKey; the wheel's ★ only at install, KILOWATCH-WHEEL-STAR)
-        final boolean star = StarKey.headUnitOn();
-        text("Star key: Precondition", 160, 270, 20, TEXT, regular, Paint.Align.LEFT);
-        text(star ? "On: the head unit's star key starts or cancels it." : StarKey.wheelOn() ? "The wheel's star key does it; tap for the head unit's too."
-            : "Off: the star key does what the car's settings say.", 160, 298, 15, star || StarKey.wheelOn() ? CYAN : GREY, regular, Paint.Align.LEFT);
-        toggle(552, 248, star, new Runnable() { public void run() {
+        // the ★ keys: Precondition (StarKey; the wheel's through the package's root service)
+        final boolean star = StarKey.headUnitOn(), wheel = StarKey.wheelOn();
+        text("Head unit star key: Precondition", 160, 262, 20, TEXT, regular, Paint.Align.LEFT);
+        text(star ? "On: the head unit's star key starts or cancels it." : "Off: the head unit's star key does what the car says.",
+            160, 288, 15, star ? CYAN : GREY, regular, Paint.Align.LEFT);
+        toggle(552, 242, star, new Runnable() { public void run() {
             new Thread(new Runnable() { public void run() { StarKey.setHeadUnit(ctx, !StarKey.headUnitOn()); postInvalidate(); } }, "kilowatch-star").start();
+        } });
+        text("Wheel star key: Precondition", 160, 324, 20, TEXT, regular, Paint.Align.LEFT);
+        text(wheel ? "On: the steering wheel's star key starts or cancels it." : "Off: the wheel's star key does what the car says.",
+            160, 350, 15, wheel ? CYAN : GREY, regular, Paint.Align.LEFT);
+        toggle(552, 304, wheel, new Runnable() { public void run() {
+            new Thread(new Runnable() { public void run() { StarKey.setWheel(ctx, !StarKey.wheelOn()); postInvalidate(); } }, "kilowatch-star-wheel").start();
         } });
         // test: readings while the car charges with the head unit off (Awake)
         final boolean awake = Awake.on(ctx);
-        text("Stay awake while charging", 160, 342, 20, TEXT, regular, Paint.Align.LEFT);
+        text("Stay awake while charging", 160, 386, 20, TEXT, regular, Paint.Align.LEFT);
         text(awake ? "Test: awake while charging, woken every 5 min." : "Test, off: the head unit sleeps as usual.",
-            160, 370, 15, awake ? CYAN : GREY, regular, Paint.Align.LEFT);
-        toggle(552, 320, awake, new Runnable() { public void run() { Awake.set(ctx, !Awake.on(ctx)); } });
-        label("Rates", 160, 410);
-        row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 160, 608, 450, TEXT, new Runnable() { public void run() {
+            160, 412, 15, awake ? CYAN : GREY, regular, Paint.Align.LEFT);
+        toggle(552, 366, awake, new Runnable() { public void run() { Awake.set(ctx, !Awake.on(ctx)); } });
+        label("Rates", 160, 448);
+        row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 160, 608, 482, TEXT, new Runnable() { public void run() {
             ask("AC rate, $ per kWh", String.valueOf(sp.getFloat("homeRate", 0.17f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "homeRate"));
         } });
-        row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 160, 608, 500, TEXT, new Runnable() { public void run() {
+        row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 160, 608, 524, TEXT, new Runnable() { public void run() {
             ask("DC rate, $ per kWh", String.valueOf(sp.getFloat("publicRate", 0.48f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "publicRate"));
         } });
-        text("Tap to change. A place can have its own (Edit places).", 160, 546, 16, GREY, regular, Paint.Align.LEFT);
+        text("Tap to change. A place can have its own (Edit places).", 160, 560, 16, GREY, regular, Paint.Align.LEFT);
 
         // the owner's own server (server/)
-        p.setColor(0xFF1E2731); c.drawRect(160, 566, 608, 567, p);
-        label("Your server", 160, 600);
+        p.setColor(0xFF1E2731); c.drawRect(160, 576, 608, 577, p);
+        label("Your server", 160, 604);
         if (Cloud.linked(ctx)) {
             String srv = Cloud.server(ctx);
             text(srv.replaceFirst("^https?://", ""), 160, 634, 18, TEXT, regular, Paint.Align.LEFT);

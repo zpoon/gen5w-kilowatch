@@ -51,7 +51,7 @@ public final class StarKey extends BroadcastReceiver {
         return ACTION.equals(prop("persist.sys.key.custom", HEAD_NONE));
     }
 
-    /** true if the wheel's ★ key sends it (set at install with KILOWATCH-WHEEL-STAR: only root can) */
+    /** true if the wheel's ★ key sends it (only root can set it: the package's star-wheel service, or HMG-API) */
     static boolean wheelOn() {
         return ACTION.equals(prop("persist.sys.key.swrccustom", WHEEL_NONE));
     }
@@ -79,6 +79,36 @@ public final class StarKey extends BroadcastReceiver {
             Monitor.notice(on ? "Star key: starts or cancels preconditioning" : "Star key: back to the car's setting");
         } catch (Throwable t) {
             Monitor.notice("Star key: couldn't change it (" + HevSource.root(t) + ")");
+        }
+    }
+
+    /** the request file the package's star-wheel service (package/svc/star-wheel.sh) reads */
+    static final String WHEEL_REQUEST = "star-wheel";
+
+    /**
+     * Points the steering wheel's ★ key at Kilowatch, or back at what it did before. Only root
+     * can set that key (persist.sys.key.swrccustom; the mode service has no setter for it), so
+     * this writes a request that the NEMESIS package's root service applies within a few
+     * seconds, and waits for it. Without that service (the HMG-API mod) nothing answers: the
+     * car's own button settings offer Kilowatch there.
+     */
+    static synchronized void setWheel(Context c, boolean on) {
+        try {
+            java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(c.getFilesDir(), WHEEL_REQUEST));
+            try {
+                o.write(((on ? "on " : "off ") + System.currentTimeMillis() + "\n").getBytes("UTF-8"));
+            } finally {
+                o.close();
+            }
+            for (int i = 0; i < 30 && wheelOn() != on; i++) Thread.sleep(500);
+            if (wheelOn() == on) {
+                CarWriter.log(c, "wheel ★ key: " + (on ? "Precondition" : "back to the car's setting"));
+                Monitor.notice(on ? "Wheel star key: starts or cancels preconditioning" : "Wheel star key: back to the car's setting");
+            } else {
+                Monitor.notice("Wheel star key: no answer. It needs Kilowatch's NEMESIS package; with HMG-API, choose Kilowatch in the car's button settings.");
+            }
+        } catch (Throwable t) {
+            Monitor.notice("Wheel star key: couldn't change it (" + HevSource.root(t) + ")");
         }
     }
 
