@@ -132,5 +132,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (2026-12-08: the geofence had a fix on plug-in). That plug-in sent the untouched default
   "Anywhere else" (80/80) at home over the owner's 100 %: it now needs another place with a
   spot and a fix clearly outside every spot.
+- Odometer (`ODOMETER`, tenths; 2026-12-17): taken to be in the car's distance unit like the
+  range. TO CHECK against the dash. Kept per session (`Session.odoKm`, CSV column 15); History
+  shows mi/kWh (kWh/100 km) between charges over about the last 300 mi, the session page the
+  drive before that charge (`Sessions.between`/`recent`: odometer distance, level drop × pack size,
+  so climate and parked use count too; implausible stretches, e.g. after a missed charge, are left out).
+  History's six-month chart switches between kWh and efficiency (`Sessions.monthly`), with the
+  outside temperature at plug-in (`Session.outC`, CSV column 16) under each month. The outside
+  temperature comes from the climate service's status (`BatteryInfo`: one registered
+  `IDATCListener`, `onDatcStatus`, `DatcStatus.getAmbientTempC`/`F`; read-only), not yet seen on a car.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

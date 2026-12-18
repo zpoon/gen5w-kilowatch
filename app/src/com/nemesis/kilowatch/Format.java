@@ -45,6 +45,13 @@ final class Format {
         return String.format(Locale.US, "%.0f", s.miles ? km / 1.609344f : km);
     }
 
+    /** driving efficiency in the car's units: mi/kWh, or kWh/100 km */
+    static String efficiency(Snapshot s, float km, float kwh) {
+        if (!(km > 0) || !(kwh > 0)) return DASH;
+        return s.miles ? String.format(Locale.US, "%.1f mi/kWh", km / 1.609344f / kwh)
+                       : String.format(Locale.US, "%.1f kWh/100 km", kwh / km * 100);
+    }
+
     static String unit(Snapshot s) {
         return s.miles ? "mi" : "km";
     }

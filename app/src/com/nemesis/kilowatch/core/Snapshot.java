@@ -19,6 +19,8 @@ public final class Snapshot {
     public float powerKw = Float.NaN;      // charging (or V2L output) power
     public int minutesLeft = -1;           // to the target
     public float rangeKm = Float.NaN;      // now
+    public float outsideC = Float.NaN;     // outside temperature (climate service)
+    public float odoKm = Float.NaN;        // odometer (ODOMETER / 10, in the car's distance unit: TO CHECK)
     public float rangeAtTargetKm = Float.NaN;
     public boolean miles;                  // the car shows miles
     public boolean fahrenheit;             // the car shows °F (Decoder: its own setting, else region, else miles)

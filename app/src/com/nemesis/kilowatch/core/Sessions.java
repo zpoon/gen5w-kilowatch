@@ -24,16 +24,20 @@ public final class Sessions {
         public float rate = Float.NaN; // that place's cost, $/kWh; NaN: the AC/DC rate by kind
         public float touKwh;           // energy that went in during the place's time-of-use hours
         public float touRate = Float.NaN;   // their rate; NaN: the place has none
+        public float odoKm = Float.NaN;  // the odometer while it charged (the car doesn't move)
+        public float outC = Float.NaN;   // outside temperature at plug-in, °C
         TimeOfUse tou;                 // while open: the place's hours, for pricing as it charges
         float lastSoc = Float.NaN;     // while open: the level last priced
 
         public String csv() {
-            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s,%s,%s",
+            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s,%s,%s,%s,%s",
                 start, end, kind, soc0, soc1, kwh, cost, Float.isNaN(peakKw) ? "" : String.format(Locale.US, "%.1f", peakKw),
                 estimated ? 1 : 0, place.replace(',', ' '), where.replace(',', ' '),
                 Float.isNaN(rate) ? "" : String.format(Locale.US, "%.3f", rate),
                 Float.isNaN(touRate) ? "" : String.format(Locale.US, "%.2f", touKwh),
-                Float.isNaN(touRate) ? "" : String.format(Locale.US, "%.3f", touRate));
+                Float.isNaN(touRate) ? "" : String.format(Locale.US, "%.3f", touRate),
+                Float.isNaN(odoKm) ? "" : String.format(Locale.US, "%.1f", odoKm),
+                Float.isNaN(outC) ? "" : String.format(Locale.US, "%.1f", outC));
         }
 
         /** the file with this session's samples (time, battery %, kW), one every 30 s */
@@ -55,6 +59,8 @@ public final class Sessions {
                 if (p.length > 10) s.where = p[10];
                 if (p.length > 11 && !p[11].isEmpty()) s.rate = Float.parseFloat(p[11]);
                 if (p.length > 13 && !p[13].isEmpty()) { s.touKwh = Float.parseFloat(p[12]); s.touRate = Float.parseFloat(p[13]); }
+                if (p.length > 14 && !p[14].isEmpty()) s.odoKm = Float.parseFloat(p[14]);
+                if (p.length > 15 && !p[15].isEmpty()) s.outC = Float.parseFloat(p[15]);
                 return s;
             } catch (NumberFormatException e) {
                 return null;
@@ -138,6 +144,8 @@ public final class Sessions {
                 open.start = s.time;
                 open.kind = s.state == Snapshot.State.DC ? "dc" : "ac";
                 open.soc0 = s.soc;
+                open.odoKm = s.odoKm;
+                open.outC = s.outsideC;
                 open.place = place;
                 open.where = where;
                 open.rate = whereRate;
@@ -195,6 +203,8 @@ public final class Sessions {
             Session s = new Session();
             s.start = t; s.end = now.time; s.kind = "away"; s.estimated = true;
             s.soc0 = soc; s.soc1 = now.soc;
+            s.odoKm = now.odoKm;   // the car hasn't moved since it charged: the head unit was off
+            s.outC = now.outsideC;
             s.where = where; s.rate = whereRate;   // where the car is parked now: where it charged
             if (whereTou != null && whereTou.on) { s.tou = whereTou.copy(); s.touRate = whereTou.rate; }
             finish(s, Float.isNaN(cap) ? Decoder.DEFAULT_CAPACITY_KWH : cap);
@@ -289,6 +299,57 @@ public final class Sessions {
     public float rateFor(Session s) {
         if (!Float.isNaN(s.rate)) return s.rate;
         return "dc".equals(s.kind) ? publicRate : homeRate;
+    }
+
+    /**
+     * Driving between two charges: {km, kWh} from session a (earlier) to b. Distance from the
+     * odometer, energy from the battery level drop (a's end to b's start) × capacity, so it
+     * includes everything the car spent meanwhile (climate, parked). null when it can't be told
+     * or doesn't look right (no odometer, under 1 km or a 3-point drop, or outside 1–13 km/kWh,
+     * e.g. when a charge in between wasn't logged).
+     */
+    public static float[] between(Session a, Session b, float capKwh) {
+        if (a == null || b == null || Float.isNaN(a.odoKm) || Float.isNaN(b.odoKm)) return null;
+        float km = b.odoKm - a.odoKm, drop = a.soc1 - b.soc0;
+        if (km < 1 || drop < 3) return null;
+        float kwh = drop / 100f * capKwh, per = km / kwh;
+        if (per < 1 || per > 13) return null;
+        return new float[] { km, kwh };
+    }
+
+    /**
+     * Driving efficiency by month for the last n months (oldest first), by the month a stretch
+     * ended: {km, kWh, outside °C weighted by distance (NaN if none)}. Months start at
+     * firstMonth (Calendar YEAR*12+MONTH of the oldest one).
+     */
+    public static float[][] monthly(List<Session> h, float capKwh, int firstMonth, int n, java.util.TimeZone tz) {
+        float[][] m = new float[n][3];
+        float[] tKm = new float[n];
+        java.util.Calendar k = java.util.Calendar.getInstance(tz);
+        for (int i = 1; i < h.size(); i++) {
+            Session a = h.get(i - 1), b = h.get(i);
+            float[] d = between(a, b, capKwh);
+            if (d == null) continue;
+            k.setTimeInMillis(b.start);
+            int idx = k.get(java.util.Calendar.YEAR) * 12 + k.get(java.util.Calendar.MONTH) - firstMonth;
+            if (idx < 0 || idx >= n) continue;
+            m[idx][0] += d[0]; m[idx][1] += d[1];
+            float t = Float.isNaN(a.outC) ? b.outC : Float.isNaN(b.outC) ? a.outC : (a.outC + b.outC) / 2;
+            if (!Float.isNaN(t)) { m[idx][2] += t * d[0]; tKm[idx] += d[0]; }
+        }
+        for (int i = 0; i < n; i++) m[i][2] = tKm[i] > 0 ? m[i][2] / tKm[i] : Float.NaN;
+        return m;
+    }
+
+    /** the last stretches between charges, newest first, until at least minKm: {km, kWh, stretches} */
+    public static float[] recent(List<Session> h, float capKwh, float minKm) {
+        float km = 0, kwh = 0; int n = 0;
+        for (int i = h.size() - 1; i > 0 && km < minKm; i--) {
+            float[] d = between(h.get(i - 1), h.get(i), capKwh);
+            if (d == null) continue;
+            km += d[0]; kwh += d[1]; n++;
+        }
+        return n == 0 ? null : new float[] { km, kwh, n };
     }
 
     private static float capacity(Snapshot s) {
