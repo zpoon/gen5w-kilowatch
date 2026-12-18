@@ -190,7 +190,9 @@ public final class Preview {
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
-        shot(v, out, "8-remote");
+        String[] sec = { "changes", "star-keys", "pop-ups", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
+        for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        v.section = 0;
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
         long fcDay = com.nemesis.kilowatch.core.FullCharge.DAY;
         com.nemesis.kilowatch.core.FullCharge fc = new com.nemesis.kilowatch.core.FullCharge();
@@ -215,8 +217,7 @@ public final class Preview {
         shot(v, out, "2e-plan-monthly-waits");
         FullChargeControl.state = new com.nemesis.kilowatch.core.FullCharge();
         Monitor.latest = Decoder.decode(ac(), now);
-        v.page = 3;
-        v.page = 4; shot(v, out, "9-signals");
+
         Monitor.awaySession = ss.history().get(0);
         v.page = 0; shot(v, out, "10-away");
         System.out.println("wrote " + out);

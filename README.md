@@ -14,12 +14,13 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 - **Live charging:** power, time left and when it'll be done, the charge limit, and range now and at the limit, for AC and DC charging and V2L.
 - **The battery pack lights up** to the charge level and pulses while energy flows.
 - **Battery temperature** (the coldest cell) and whether the car is conditioning it, with heater power.
+- **A pop-up when a charge ends** while you're in the car: complete, or stopped short of the limit (over any screen; can be switched off).
 - **Charged while the car was off?** Kilowatch works out what was added from the battery level before and after, and logs it as a session.
 
 ![Fast charging](docs/mockups/fast-charging.png)
 
 ### Warm the battery before a fast charge
-- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, switch on *Head unit star key* or *Wheel star key* in Remote & settings.
+- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, switch on *Head unit star key* or *Steering wheel star key* in Settings > Star keys.
 - **Watch it warm:** a bar shows the battery temperature climbing to 70°F (21°C, where the car stops heating), with the time left.
 - **Stops on its own** when you tap it again, when the car is switched off, or if the car doesn't start conditioning within 2 minutes (5 on an EV6). The car always decides whether it actually heats.
 
@@ -28,7 +29,7 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 ### Charge your way
 - **Charge limits in 1% steps** for AC and DC (the car's own screen only goes in 10% steps), plus AC charging current, off-peak hours, two departure times with climate and defrost, and battery conditioning on or off.
 - **Quick presets:** Daily, Road trip, Battery care and Quiet, one tap each.
-- **Every change is shown first,** then sent, logged and read back from the car.
+- **Every change goes straight to the car** when you tap it; a short pop-up shows what the car read back, and every change is logged.
 - **100% once:** charge to full for a trip, then your usual limits come back on their own.
 - **Full charge once a month** (optional): the owner's manual recommends charging to 100% once a month, on AC. Kilowatch raises the AC limit when it's due and puts your limit back once the battery is full.
 
@@ -52,7 +53,7 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 
 ### From your phone and Home Assistant
 - **A status page for your phone** on the same Wi-Fi as the car, behind a PIN (scan the QR code). It can also stop and resume a charge if you allow it.
-- **Home Assistant over MQTT:** every value as a sensor, set up automatically (publish only).
+- **Home Assistant over MQTT:** every value as a sensor, set up automatically (publish only), including the odometer, outside temperature and driving efficiency.
 - **Your own server** (optional, free, Docker or a Raspberry Pi): see the last charging status from anywhere, and stop or resume a charge at the car's next check-in. See [server/README.md](server/README.md).
 
 All three are off by default. The phone page and Home Assistant need the head unit's Wi-Fi to be connected (see the tips below).
@@ -99,7 +100,7 @@ DC charging and V2L readings are still being checked against real logs. If yours
 
 ## Tips
 
-- **Turn on changing settings** in the Remote & settings page before using presets, places, full charges or preconditioning.
+- **Turn on changing settings** in Settings > Changing settings before using presets, places, full charges or preconditioning.
 - **Preconditioning needs the car on (READY)** and *Battery conditioning* switched on, which you can do from the Charge plan page.
 - **The phone page, Home Assistant and your server need the head unit's Wi-Fi.** While it's connected to a network, wireless CarPlay can drop every minute or two, so you may want to turn it on only at home.
 - **The head unit sleeps when the car is off,** so live readings stop then. Charging that happens while it's asleep is still logged once it wakes.

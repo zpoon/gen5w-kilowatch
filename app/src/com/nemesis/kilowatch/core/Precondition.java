@@ -50,7 +50,7 @@ public final class Precondition {
 
     /** null if a request could be sent now, else why not, in words */
     public static String blocked(Snapshot s, Starter starter) {
-        if (starter == null) return "Switch on “Let Kilowatch change charge settings” (Remote & settings) first.";
+        if (starter == null) return "Switch on “Let Kilowatch change charge settings” (Settings) first.";
         if (s == null) return "No reading from the car yet.";
         if (!s.carOn) return "Switch the car on (READY) first.";
         if (!s.conditioning) return "Turn Battery conditioning on in the charge plan first.";

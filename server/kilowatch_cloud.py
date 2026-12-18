@@ -56,7 +56,8 @@ STATUS_KEYS = {"state", "time", "battery", "limit_ac", "limit_dc", "plugged", "c
                "minutes_left", "range", "range_unit", "session_kwh", "last_session_end", "last_session_kwh",
                "battery_temp_c", "conditioning",
                "control", "stopped", "can_stop", "stop_note", "place", "app_version",
-               "precondition", "full_charge", "full_charge_back", "month_kwh", "month_cost", "month_free_kwh"}
+               "precondition", "full_charge", "full_charge_back", "month_kwh", "month_cost", "month_free_kwh",
+               "temp_unit", "odometer", "outside_temp_c", "efficiency", "efficiency_unit"}
 SESSION_KEYS = {"start", "end", "kind", "soc0", "soc1", "kwh", "cost", "peak_kw", "estimated", "place"}
 
 _lock = threading.Lock()

@@ -125,6 +125,7 @@ public final class Monitor extends Service {
         PrecondControl.step(this, s);
         FullChargeControl.step(this, s);   // before places, so a place sent now keeps a full charge's 100 %
         resumeAfterStop(s);
+        chargeEnded(s);
         geofence(s);
         status = "ok";
         logRaw(s);
@@ -307,4 +308,20 @@ public final class Monitor extends Service {
         }, "kilowatch-resume-unplug").start();
     }
 
+    private final com.nemesis.kilowatch.core.ChargeEnd chargeEnd = new com.nemesis.kilowatch.core.ChargeEnd();
+
+    /**
+     * The car's own pop-up (over any screen) when a charge ends while still plugged in:
+     * complete, or stopped short of the limit. Not after a stop asked for from Kilowatch, which
+     * says so itself; off with Settings > Pop-ups.
+     */
+    private void chargeEnded(Snapshot s) {
+        String msg = chargeEnd.step(s);
+        if (msg == null || CarWriter.stopped(this)) return;
+        if (!getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("chargeEndPopup", true)) return;
+        notice(msg);
+        // a toast lasts about 3.5 s; sent twice in a row it stays up about 7 s
+        StarKey.toast(this, "Kilowatch: " + msg);
+        StarKey.toast(this, "Kilowatch: " + msg);
+    }
 }

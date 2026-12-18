@@ -272,7 +272,7 @@ public class CoreTest {
         x.monthKwh = 120.4f; x.monthCost = 9.5f; x.monthFreeKwh = 40f;
         j = StatusJson.of(bc, null, null, x);
         check(j.contains("\"place\":\"Home\"") && j.contains("\"precondition\":\"on\"") && j.contains("\"full_charge\":\"monthly\"")
-            && j.contains("\"full_charge_back\":\"AC 80%\"") && j.contains("\"month_free_kwh\":40.0") && j.endsWith("}"),
+            && j.contains("\"full_charge_back\":\"AC 80%\"") && j.contains("\"month_free_kwh\":40.0") && j.contains("\"odometer\":") && j.contains("\"outside_temp_c\":") && j.contains("\"efficiency_unit\":") && j.endsWith("}"),
             "status json: place, preconditioning, full charge and the month");
         j = StatusJson.of(bc, null, null, new StatusJson.Extra());
         check(j.contains("\"full_charge\":\"none\"") && !j.contains("precondition") && j.contains("\"month_kwh\":null"), "status json: nothing under way");
@@ -458,6 +458,29 @@ public class CoreTest {
         check(e != null && "ac".equals(e.kind) && t.current() != null && "dc".equals(t.current().kind), "pause: AC then DC, two sessions");
     }
 
+    static void chargeEnd() {
+        ChargeEnd e = new ChargeEnd();
+        Snapshot on = Decoder.decode(ac(), 0);                                    // charging at 52 %, AC limit 80
+        check(e.step(on) == null, "charge end: nothing while charging");
+        Snapshot off = Decoder.decode(notCharging(ac()), 10000);
+        check(e.step(off) == null, "charge end: nothing at once (a pause)");
+        off.time = 10000 + ChargeEnd.SETTLE - 1000;
+        check(e.step(off) == null, "charge end: nothing under a minute");
+        off.time = 10000 + ChargeEnd.SETTLE;
+        String m = e.step(off);
+        check(m != null && m.startsWith("Charging stopped at 52%") && m.contains("limit 80%"), "charge end: stopped short, still plugged: " + m);
+        check(e.step(off) == null, "charge end: said once");
+        e.step(on);
+        Snapshot full = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 160), 100000);
+        e.step(full); full.time += ChargeEnd.SETTLE;
+        m = e.step(full);
+        check("Charge complete: 80%.".equals(m), "charge end: at the limit -> complete: " + m);
+        e.step(on);
+        Snapshot out = Decoder.decode(driving(), 200000);
+        e.step(out); out.time += 2 * ChargeEnd.SETTLE;
+        check(e.step(out) == null, "charge end: nothing after unplugging");
+    }
+
     static void odometer() {
         Snapshot a = Decoder.decode(driving().set("TRIP_UNIT", 2).set("ODOMETER", 152340), 0);
         check(Math.abs(a.odoKm - 15234.0f * 1.609344f) < 0.5f, "odometer: tenths, in the car's distance unit");
@@ -628,6 +651,7 @@ public class CoreTest {
         pauses();
         recover();
         odometer();
+        chargeEnd();
         offPeakMode();
         tempUnit();
         geofence();

@@ -16,6 +16,7 @@ public final class StatusJson {
         public String fullCharge = "";       // "once", "monthly" or "" (none under way)
         public String fullChargeBack = "";   // the limits that go back once full, e.g. "AC 80%, DC 90%"
         public float monthKwh = Float.NaN, monthCost = Float.NaN, monthFreeKwh = Float.NaN;
+        public float driveKm = Float.NaN, driveKwh = Float.NaN;   // driving between the last charges (Sessions.recent)
     }
 
     public static String of(Snapshot s, Sessions.Session open, Sessions.Session last) {
@@ -38,6 +39,9 @@ public final class StatusJson {
         num(b, "range", Float.isNaN(r) ? r : s.miles ? r / 1.609344f : r);
         str(b, "range_unit", s.miles ? "mi" : "km");
         str(b, "temp_unit", s.fahrenheit ? "F" : "C");
+        float o = s.odoKm;
+        num(b, "odometer", Float.isNaN(o) ? o : s.miles ? o / 1.609344f : o);   // in range_unit
+        num(b, "outside_temp_c", s.outsideC);
         num(b, "session_kwh", open == null ? Float.NaN : open.kwh);
         num(b, "battery_temp_c", s.battTempC == Integer.MIN_VALUE ? Float.NaN : s.battTempC);
         if (s.condActive >= 0) bool(b, "conditioning", s.condActive == 1);
@@ -54,6 +58,11 @@ public final class StatusJson {
             num(b, "month_kwh", x.monthKwh);
             num(b, "month_cost", x.monthCost);
             num(b, "month_free_kwh", x.monthFreeKwh);
+            // driving efficiency over about the last 300 miles: mi/kWh, or kWh/100 km
+            float km = x.driveKm, kwh = x.driveKwh;
+            boolean ok = km > 0 && kwh > 0;
+            num(b, "efficiency", !ok ? Float.NaN : s.miles ? km / 1.609344f / kwh : kwh / km * 100);
+            str(b, "efficiency_unit", s.miles ? "mi/kWh" : "kWh/100 km");
         }
         b.setLength(b.length() - 1);
         return b.append('}').toString();

@@ -107,11 +107,15 @@ public final class Mqtt {
         { "month_kwh", "Energy this month", "kWh", "energy" },
         { "month_cost", "Charging cost this month", "", "" },
         { "month_free_kwh", "Energy in free hours this month", "kWh", "energy" },
+        { "odometer", "Odometer", "", "distance" },
+        { "outside_temp_c", "Outside temperature", "°C", "temperature" },
+        { "efficiency", "Driving efficiency", "", "" },
     };
 
     /** the discovery message for one sensor (retained, so Home Assistant keeps it) */
     public static String discovery(String base, String[] s, String rangeUnit) {
-        String unit = "range".equals(s[0]) ? rangeUnit : s[2];
+        String unit = "range".equals(s[0]) || "odometer".equals(s[0]) ? rangeUnit
+            : "efficiency".equals(s[0]) ? ("mi".equals(rangeUnit) ? "mi/kWh" : "kWh/100 km") : s[2];
         StringBuilder b = new StringBuilder("{");
         b.append("\"name\":\"").append(s[1]).append("\",");
         b.append("\"unique_id\":\"kilowatch_").append(s[0]).append("\",");

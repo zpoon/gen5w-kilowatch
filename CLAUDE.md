@@ -68,7 +68,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   solar hours; `Sessions.price` prices each rise in the level by the time it went in, a
   charged-while-off session splits by the share of its time in the window; `Session.touKwh`/
   `touRate`; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
-  Charging, Plan + places editor, History + session, Remote, Signals).
+  Charging, Plan + places editor, History + session, Settings: a list of sections on the left,
+  `SECTIONS`/`section`, the chosen one on the right; new settings go in a section there, a new
+  section when none fits; the raw-signal page is gone, `signals.csv` still logs them for the
+  export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
+  still plugged in (complete, or stopped short; a minute off first; not after our own stop;
+  Settings > Pop-ups, `chargeEndPopup`, on by default).
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`). Also the
@@ -87,7 +92,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `com.nemesis.kilowatch.action.PRECONDITION` (HMG-API's launcher receiver sends it), and
   `StarKey` runs `PrecondControl.toggle` with the latest reading, as the button does, and says
   what happened with the car's own toast. Without HMG-API (NEMESIS package): the head unit's ★
-  from the app (Remote & settings switch, `StarKey.setHeadUnit`: the mode service's
+  from the app (Settings > Star keys switch, `StarKey.setHeadUnit`: the mode service's
   `setCustomKey`, no caller check, takes effect at once; the previous action kept in `starPrev`);
   the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the service): the app's
   second switch (`StarKey.setWheel`) writes `files/star-wheel` ("on|off <time>"), and the package's
@@ -103,7 +108,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
-- `Awake` (test, 2026-12-09): "Stay awake while charging" (Remote page, off by default): a
+- `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Diagnostics, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
   time asleep, wake lock and alarms. To learn whether the readings keep coming while the car

@@ -206,6 +206,9 @@ final class Remote implements Runnable {
         if (Monitor.sessions != null) {
             float[] m = Monitor.sessions.month(System.currentTimeMillis());
             x.monthKwh = m[0]; x.monthCost = m[1]; x.monthFreeKwh = m[2];
+            float cap = s == null || Float.isNaN(s.capacityKwh) ? com.nemesis.kilowatch.core.Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+            float[] d = com.nemesis.kilowatch.core.Sessions.recent(Monitor.sessions.history(), cap, 480);
+            if (d != null) { x.driveKm = d[0]; x.driveKwh = d[1]; }
         }
         return x;
     }

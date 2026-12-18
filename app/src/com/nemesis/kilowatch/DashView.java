@@ -140,14 +140,13 @@ final class DashView extends View {
         p.setShader(null);
 
         rail();
-        if (page == 3) remote(s);
+        if (page == 3) settings(s);
         else if (page == 2 && session != null) session(session);
         else if (page == 2) history();
         else if (s == null) waiting();
         else if (page == 0) charging(s, accent);
         else if (page == 1 && editing) places(s);
-        else if (page == 1) plan(s);
-        else signals(s);
+        else plan(s);
         if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
         Sessions.Session a = Monitor.awaySession;
@@ -270,7 +269,7 @@ final class DashView extends View {
 
     // ---------------------------------------------------------------- rail
 
-    private static final String[] PAGES = { "Charging", "Plan", "History", "Remote", "Signals" };
+    private static final String[] PAGES = { "Charging", "Plan", "History", "Settings" };
 
     private void rail() {
         p.setShader(new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP));
@@ -303,8 +302,14 @@ final class DashView extends View {
         if (i == 0) { for (int k = 0; k < 4; k++) { float dx = (k % 2) * 16 - 15, dy = (k / 2) * 16 - 15; r.set(x + dx, y + dy, x + dx + 13, y + dy + 13); c.drawRoundRect(r, 3, 3, p); } }
         else if (i == 1) { c.drawCircle(x, y, 14, p); c.drawLine(x, y, x, y - 8, p); c.drawLine(x, y, x + 6, y + 4, p); }
         else if (i == 2) { c.drawLine(x - 14, y + 12, x + 14, y + 12, p); for (int k = 0; k < 3; k++) c.drawLine(x - 9 + k * 9, y + 12, x - 9 + k * 9, y - 4 - k * 5, p); }
-        else if (i == 3) { for (int k = 1; k <= 3; k++) { r.set(x - 6 * k, y + 8 - 6 * k, x + 6 * k, y + 8 + 6 * k); c.drawArc(r, 225, 90, false, p); } p.setStyle(Paint.Style.FILL); c.drawCircle(x, y + 8, 3, p); }
-        else { path.reset(); path.moveTo(x - 15, y); path.lineTo(x - 7, y); path.lineTo(x - 3, y - 10); path.lineTo(x + 3, y + 10); path.lineTo(x + 7, y); path.lineTo(x + 15, y); c.drawPath(path, p); }
+        else {   // settings: a gear
+            c.drawCircle(x, y, 6, p);
+            for (int k = 0; k < 8; k++) {
+                double a = Math.PI / 4 * k;
+                c.drawLine(x + (float) Math.cos(a) * 11, y + (float) Math.sin(a) * 11, x + (float) Math.cos(a) * 15, y + (float) Math.sin(a) * 15, p);
+            }
+            c.drawCircle(x, y, 11, p);
+        }
         p.setStyle(Paint.Style.FILL);
     }
 
@@ -717,7 +722,7 @@ final class DashView extends View {
 
     // ---------------------------------------------------------------- plan: what the car has, presets, places
 
-    int page;   // 0 charging, 1 plan, 2 history, 3 remote, 4 signals
+    int page;   // 0 charging, 1 plan, 2 history, 3 settings
     boolean editing;            // the places editor (page 1)
     Sessions.Session session;   // a history row opened (page 2)
     // a change is sent straight away; a short popup says what the car took (read back)
@@ -820,7 +825,7 @@ final class DashView extends View {
             button("100% once", 1196, 600, 1420, 656, false, ok, new Runnable() { public void run() {
                 new Thread(new Runnable() { public void run() { FullChargeControl.once(ctx); postInvalidate(); } }, "kilowatch-fullcharge").start();
             } });
-            text(ok ? "Tap a preset or place to send it." : "Sending is off: switch it on in Remote & settings.",
+            text(ok ? "Tap a preset or place to send it." : "Sending is off: switch it on in Settings.",
                 1864, 636, 16, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
         }
     }
@@ -877,7 +882,7 @@ final class DashView extends View {
         final String name = ch.result.name == null || ch.result.name.isEmpty() ? "Settings" : ch.result.name;
         final Context ctx = getContext();
         if (!CarWriter.allowed(ctx)) {
-            show(name, one("Not sent: switch on “Let Kilowatch change charge settings” in Remote & settings."), 6000);
+            show(name, one("Not sent: switch on “Let Kilowatch change charge settings” in Settings."), 6000);
             return;
         }
         if (ch.none()) {
@@ -1079,7 +1084,7 @@ final class DashView extends View {
         button("Back", 616, 630, 776, 682, false, true, new Runnable() { public void run() { editing = false; deleteArmed = -1; costEdit = false; } });
         // this place's charging cost (sessions logged while the car is at its spot)
         if (other) {
-            text("Cost: your AC and DC rates (Remote & settings)", 808, 664, 17, GREY, regular, Paint.Align.LEFT);
+            text("Cost: your AC and DC rates (Settings)", 808, 664, 17, GREY, regular, Paint.Align.LEFT);
         } else {
             text("Cost here", 808, 664, 19, DIM, regular, Paint.Align.LEFT);
             button(costSummary(e), 920, 630, 1420, 682, false, true, new Runnable() { public void run() { costEdit = true; } });
@@ -1378,146 +1383,239 @@ final class DashView extends View {
     private String qrFor;
     private boolean[][] qr;
 
-    private void remote(Snapshot s) {
+    // ---------------------------------------------------------------- settings
+
+    /** the settings sections, in the list on the left */
+    private static final String[] SECTIONS = { "Changing settings", "Star keys", "Pop-ups", "Rates", "Remote viewing",
+        "Home Assistant", "Your server", "Diagnostics", "About" };
+    int section;   // package-visible for the preview
+
+    private void settings(Snapshot s) {
         final SharedPreferences sp = prefs();
         final Context ctx = getContext();
-
-        card(128, 24, 640, 696);
-        text("Charge settings", 160, 84, 30, TEXT, regular, Paint.Align.LEFT);
         boolean allow = sp.getBoolean("allowChanges", false);
-        toggle(552, 60, allow, new Runnable() { public void run() {
-            sp.edit().putBoolean("allowChanges", !sp.getBoolean("allowChanges", false)).apply();
-            CarWriter.log(ctx, "changes " + (sp.getBoolean("allowChanges", false) ? "allowed" : "off"));
-        } });
-        float y = wrap("Let Kilowatch change the car's charge limits, AC current, off-peak hours and departures from the Plan page.", 160, 136, 440, 19, TEXT);
-        y = wrap(allow ? "On: each change is logged and read back from the car." : "Off: Kilowatch only reads.", 160, y + 6, 440, 18, allow ? CYAN : DIM);
-        // the ★ keys: Precondition (StarKey; the wheel's through the package's root service)
-        final boolean star = StarKey.headUnitOn(), wheel = StarKey.wheelOn();
-        text("Head unit star key: Precondition", 160, 262, 20, TEXT, regular, Paint.Align.LEFT);
-        text(star ? "On: the head unit's star key starts or cancels it." : "Off: the head unit's star key does what the car says.",
-            160, 288, 15, star ? CYAN : GREY, regular, Paint.Align.LEFT);
-        toggle(552, 242, star, new Runnable() { public void run() {
-            new Thread(new Runnable() { public void run() { StarKey.setHeadUnit(ctx, !StarKey.headUnitOn()); postInvalidate(); } }, "kilowatch-star").start();
-        } });
-        text("Wheel star key: Precondition", 160, 324, 20, TEXT, regular, Paint.Align.LEFT);
-        text(wheel ? "On: the steering wheel's star key starts or cancels it." : "Off: the wheel's star key does what the car says.",
-            160, 350, 15, wheel ? CYAN : GREY, regular, Paint.Align.LEFT);
-        toggle(552, 304, wheel, new Runnable() { public void run() {
-            new Thread(new Runnable() { public void run() { StarKey.setWheel(ctx, !StarKey.wheelOn()); postInvalidate(); } }, "kilowatch-star-wheel").start();
-        } });
-        // test: readings while the car charges with the head unit off (Awake)
-        final boolean awake = Awake.on(ctx);
-        text("Stay awake while charging", 160, 386, 20, TEXT, regular, Paint.Align.LEFT);
-        text(awake ? "Test: awake while charging, woken every 5 min." : "Test, off: the head unit sleeps as usual.",
-            160, 412, 15, awake ? CYAN : GREY, regular, Paint.Align.LEFT);
-        toggle(552, 366, awake, new Runnable() { public void run() { Awake.set(ctx, !Awake.on(ctx)); } });
-        label("Rates", 160, 448);
-        row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 160, 608, 482, TEXT, new Runnable() { public void run() {
-            ask("AC rate, $ per kWh", String.valueOf(sp.getFloat("homeRate", 0.17f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "homeRate"));
-        } });
-        row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 160, 608, 524, TEXT, new Runnable() { public void run() {
-            ask("DC rate, $ per kWh", String.valueOf(sp.getFloat("publicRate", 0.48f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "publicRate"));
-        } });
-        text("Tap to change. A place can have its own (Edit places).", 160, 560, 16, GREY, regular, Paint.Align.LEFT);
 
-        // the owner's own server (server/)
-        p.setColor(0xFF1E2731); c.drawRect(160, 576, 608, 577, p);
-        label("Your server", 160, 604);
-        if (Cloud.linked(ctx)) {
-            String srv = Cloud.server(ctx);
-            text(srv.replaceFirst("^https?://", ""), 160, 634, 18, TEXT, regular, Paint.Align.LEFT);
-            text(Cloud.state + (Cloud.lastSent > 0 ? " · " + Format.clock(Cloud.lastSent) : ""), 160, 664, 16,
-                Cloud.state.startsWith("connected") ? CYAN : AMBER, regular, Paint.Align.LEFT);
-            button("Unlink", 480, 618, 608, 666, false, true, new Runnable() { public void run() { Cloud.unlink(ctx); } });
-        } else {
-            wrap("Status and stop/resume while you're away, through a server you run.", 160, 632, 300, 16, GREY);
-            button("Link", 480, 610, 608, 658, true, true, new Runnable() { public void run() { linkCloud(); } });
+        // the list: each section with one line on how it's set
+        card(128, 24, 600, 696);
+        text("Settings", 160, 84, 30, TEXT, regular, Paint.Align.LEFT);
+        String[] sub = {
+            allow ? "On: Kilowatch can change charge settings" : "Off: Kilowatch only reads",
+            "Head unit " + (StarKey.headUnitOn() ? "on" : "off") + " · wheel " + (StarKey.wheelOn() ? "on" : "off"),
+            "Charge ended: " + (sp.getBoolean("chargeEndPopup", true) ? "on" : "off"),
+            String.format(java.util.Locale.US, "AC $%.2f · DC $%.2f per kWh", sp.getFloat("homeRate", 0.17f), sp.getFloat("publicRate", 0.48f)),
+            sp.getBoolean("remote", false) ? "On" + (sp.getBoolean("remoteStop", false) ? ", can stop a charge" : "") : "Off",
+            sp.getBoolean("mqtt", false) ? ("off".equals(HomeAssistant.state) ? "On" : "On: " + HomeAssistant.state) : "Off",
+            Cloud.linked(ctx) ? "Linked: " + Cloud.state : "Not linked",
+            Awake.on(ctx) ? "Stay-awake test on · logs to USB" : "Logs to USB",
+            "Version " + Cloud.version(ctx),
+        };
+        for (int i = 0; i < SECTIONS.length; i++) {
+            final int k = i;
+            float y = 112 + i * 63;
+            boolean on = i == section;
+            if (on) {
+                r.set(144, y, 584, y + 56);
+                p.setColor(0xFF15303B); c.drawRoundRect(r, 12, 12, p);
+            }
+            text(SECTIONS[i], 164, y + 25, 19, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
+            String line = sub[i];
+            p.setTextSize(14); p.setTypeface(regular);
+            while (line.length() > 4 && p.measureText(line) > 400) line = line.substring(0, line.length() - 2).trim() + "\u2026";
+            text(line, 164, y + 46, 14, DIM, regular, Paint.Align.LEFT);
+            hit(144, y, 584, y + 56, new Runnable() { public void run() { section = k; } });
         }
 
-        // remote viewing
-        card(664, 24, 1280, 696);
-        text("Remote viewing", 696, 84, 30, TEXT, regular, Paint.Align.LEFT);
-        boolean on = sp.getBoolean("remote", false);
-        toggle(1192, 60, on, new Runnable() { public void run() {
-            sp.edit().putBoolean("remote", !sp.getBoolean("remote", false)).apply();
-            Remote.apply(ctx);
+        // the section itself
+        card(624, 24, 1896, 696);
+        text(SECTIONS[section], 664, 84, 30, TEXT, regular, Paint.Align.LEFT);
+        switch (section) {
+            case 0: secChanges(sp, ctx, allow); break;
+            case 1: secStarKeys(ctx); break;
+            case 2: secPopups(sp); break;
+            case 3: secRates(sp); break;
+            case 4: secRemote(sp, ctx, allow); break;
+            case 5: secHomeAssistant(sp, ctx); break;
+            case 6: secServer(ctx); break;
+            case 7: secDiagnostics(ctx, s); break;
+            default: secAbout(ctx); break;
+        }
+    }
+
+    /** one setting with a switch: name, a line under it, the switch on the right */
+    private void switchRow(String name, String line, int lineColor, boolean on, float y, Runnable run) {
+        text(name, 664, y, 21, TEXT, regular, Paint.Align.LEFT);
+        if (line != null) wrap(line, 664, y + 30, 1000, 16, lineColor);
+        toggle(1800, y - 24, on, run);
+        p.setColor(0xFF1E2731); c.drawRect(664, y + 62, 1856, y + 63, p);
+    }
+
+    private void secChanges(final SharedPreferences sp, final Context ctx, boolean allow) {
+        switchRow("Let Kilowatch change charge settings",
+            allow ? "On: each change is sent when you tap it, logged, and read back from the car." : "Off: Kilowatch only reads.",
+            allow ? CYAN : GREY, allow, 160, new Runnable() { public void run() {
+                sp.edit().putBoolean("allowChanges", !sp.getBoolean("allowChanges", false)).apply();
+                CarWriter.log(ctx, "changes " + (sp.getBoolean("allowChanges", false) ? "allowed" : "off"));
+            } });
+        wrap("This covers everything Kilowatch can send to the car: charge limits, AC current, off-peak hours and departures "
+            + "(presets and places on the Plan page, and places on arrival), full charges, Stop charging, and preconditioning. "
+            + "The car keeps what it's sent and goes on using it after it's switched off.", 664, 270, 1100, 18, DIM);
+    }
+
+    private void secStarKeys(final Context ctx) {
+        final boolean star = StarKey.headUnitOn(), wheel = StarKey.wheelOn();
+        switchRow("Head unit star key: Precondition", star ? "On: the star key on the head unit starts or cancels preconditioning."
+            : "Off: it does what the car's own button settings say.", star ? CYAN : GREY, star, 160, new Runnable() { public void run() {
+                new Thread(new Runnable() { public void run() { StarKey.setHeadUnit(ctx, !StarKey.headUnitOn()); postInvalidate(); } }, "kilowatch-star").start();
+            } });
+        switchRow("Steering wheel star key: Precondition", wheel ? "On: the star key on the steering wheel starts or cancels preconditioning."
+            : "Off: it does what the car's own button settings say.", wheel ? CYAN : GREY, wheel, 260, new Runnable() { public void run() {
+                new Thread(new Runnable() { public void run() { StarKey.setWheel(ctx, !StarKey.wheelOn()); postInvalidate(); } }, "kilowatch-star-wheel").start();
+            } });
+        wrap("A press works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
+            + "conditioning on and the battery cold enough. The car's own pop-up says what happened. With HMG-API, choose "
+            + "“Kilowatch: Precondition” in the car's button settings instead.", 664, 370, 1100, 18, DIM);
+    }
+
+    private void secPopups(final SharedPreferences sp) {
+        boolean on = sp.getBoolean("chargeEndPopup", true);
+        switchRow("When a charge ends", on ? "On: a pop-up over any screen when charging finishes, or stops short of the limit while still plugged in."
+            : "Off: no pop-up.", on ? CYAN : GREY, on, 160, new Runnable() { public void run() {
+                sp.edit().putBoolean("chargeEndPopup", !sp.getBoolean("chargeEndPopup", true)).apply();
+            } });
+        wrap("Shown only while the head unit is on (for example in the car at a fast charger). A stop you asked for from "
+            + "Kilowatch has its own message.", 664, 270, 1100, 18, DIM);
+    }
+
+    private void secRates(final SharedPreferences sp) {
+        row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 664, 1856, 170, TEXT, new Runnable() { public void run() {
+            ask("AC rate, $ per kWh", String.valueOf(sp.getFloat("homeRate", 0.17f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "homeRate"));
         } });
-        if (!on) {
-            y = wrap("A status page for your phone or computer on the same Wi-Fi as the car. It can stop a charge only if you allow that below.", 696, 140, 550, 19, TEXT);
-            wrap("Nothing listens while this is off.", 696, y + 6, 550, 18, DIM);
-        } else {
+        row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 664, 1856, 230, TEXT, new Runnable() { public void run() {
+            ask("DC rate, $ per kWh", String.valueOf(sp.getFloat("publicRate", 0.48f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "publicRate"));
+        } });
+        wrap("Tap a rate to change it. These price every session; a place can have its own rate and free or cheap hours "
+            + "(Plan page, Edit places).", 664, 300, 1100, 18, DIM);
+    }
+
+    private void secRemote(final SharedPreferences sp, final Context ctx, boolean allow) {
+        boolean on = sp.getBoolean("remote", false);
+        switchRow("Status page for your phone", on ? "On: open the address below on a phone or computer on the same Wi-Fi as the car."
+            : "Off: nothing listens.", on ? CYAN : GREY, on, 150, new Runnable() { public void run() {
+                sp.edit().putBoolean("remote", !sp.getBoolean("remote", false)).apply();
+                Remote.apply(ctx);
+            } });
+        boolean stopOn = sp.getBoolean("remoteStop", false);
+        switchRow("Let the page stop a charge", !stopOn ? "Off: the page only shows the status." : allow ? "On: it lowers the charge limit; Resume puts it back."
+            : "Needs “Let Kilowatch change charge settings” on too.", stopOn && !allow ? AMBER : stopOn ? CYAN : GREY, stopOn, 240, new Runnable() { public void run() {
+                sp.edit().putBoolean("remoteStop", !sp.getBoolean("remoteStop", false)).apply();
+                CarWriter.log(ctx, "remote stop " + (sp.getBoolean("remoteStop", false) ? "allowed" : "off"));
+            } });
+        if (on) {
             String ip = Remote.address();
             if (ip == null) {
-                wrap("Connect the head unit to your home Wi-Fi (its Wi-Fi client) to use this.", 696, 140, 550, 19, AMBER);
+                wrap("Connect the head unit to your home Wi-Fi (its Wi-Fi client) to use this.", 664, 350, 900, 19, AMBER);
             } else {
                 String url = "http://" + ip + ":" + Remote.PORT;
-                label("Open on your phone", 696, 136);
-                text(url, 696, 178, 24, TEXT, regular, Paint.Align.LEFT);
-                label("PIN", 696, 236);
-                text(Remote.pin(ctx), 696, 290, 46, CYAN, light, Paint.Align.LEFT);
-                button("New PIN", 696, 318, 856, 366, false, true, new Runnable() { public void run() {
+                label("Open on your phone", 664, 350);
+                text(url, 664, 388, 24, TEXT, regular, Paint.Align.LEFT);
+                label("PIN", 664, 440);
+                text(Remote.pin(ctx), 664, 492, 46, CYAN, light, Paint.Align.LEFT);
+                button("New PIN", 904, 452, 1064, 500, false, true, new Runnable() { public void run() {
                     sp.edit().putString("pin", Remote.newPin()).apply();
                 } });
+                long lv = Remote.lastViewed;
+                text("Last viewed: " + (lv == 0 ? "not yet" : Format.clock(lv)), 664, 548, 18, DIM, regular, Paint.Align.LEFT);
+                if (Remote.lastError != null) text("Error: " + Remote.lastError, 664, 576, 17, AMBER, regular, Paint.Align.LEFT);
                 if (!url.equals(qrFor)) { qrFor = url; qr = Qr.encode(url.getBytes(), -1); }
-                float size = 220, l = 1032, t = 120, m = size / (qr.length + 8);
+                float size = 220, l = 1636, t = 334, m = size / (qr.length + 8);
                 p.setColor(0xFFFFFFFF); r.set(l, t, l + size, t + size); c.drawRoundRect(r, 10, 10, p);
                 p.setColor(0xFF000000);
                 for (int yy = 0; yy < qr.length; yy++) for (int xx = 0; xx < qr.length; xx++) {
                     if (qr[yy][xx]) c.drawRect(l + (xx + 4) * m, t + (yy + 4) * m, l + (xx + 5) * m + .5f, t + (yy + 5) * m + .5f, p);
                 }
                 text("Scan, then enter the PIN", l + size / 2, t + size + 28, 15, GREY, regular, Paint.Align.CENTER);
-                long lv = Remote.lastViewed;
-                text("Last viewed: " + (lv == 0 ? "not yet" : Format.clock(lv)), 696, 404, 18, DIM, regular, Paint.Align.LEFT);
-                if (Remote.lastError != null) text("Error: " + Remote.lastError, 696, 428, 17, AMBER, regular, Paint.Align.LEFT);
             }
-            boolean stopOn = sp.getBoolean("remoteStop", false);
-            text("Let the page stop a charge", 696, 482, 20, TEXT, regular, Paint.Align.LEFT);
-            toggle(1192, 460, stopOn, new Runnable() { public void run() {
-                sp.edit().putBoolean("remoteStop", !sp.getBoolean("remoteStop", false)).apply();
-                CarWriter.log(ctx, "remote stop " + (sp.getBoolean("remoteStop", false) ? "allowed" : "off"));
-            } });
-            text(!stopOn ? "Off: the page only shows the status." : allow ? "It lowers the charge limit; Resume puts it back."
-                : "Needs Charge settings switched on too.", 696, 512, 16, stopOn && !allow ? AMBER : GREY, regular, Paint.Align.LEFT);
-            wrap("Uses the head unit's Wi-Fi client: while it's connected, wireless CarPlay can drop every 1–2 minutes. Never answers on the CarPlay hotspot. Works only while the head unit is awake.",
-                696, 566, 550, 16, GREY);
         }
+        wrap("Uses the head unit's Wi-Fi client: while it's connected, wireless CarPlay can drop every 1–2 minutes. Never answers "
+            + "on the CarPlay hotspot. Works only while the head unit is awake.", 664, 630, 900, 16, GREY);
+    }
 
-        // Home Assistant
-        card(1304, 24, 1896, 696);
-        text("Home Assistant", 1336, 84, 30, TEXT, regular, Paint.Align.LEFT);
+    private void secHomeAssistant(final SharedPreferences sp, final Context ctx) {
         boolean mq = sp.getBoolean("mqtt", false);
-        toggle(1808, 60, mq, new Runnable() { public void run() {
-            sp.edit().putBoolean("mqtt", !sp.getBoolean("mqtt", false)).apply();
-            HomeAssistant.apply(ctx);
-        } });
+        switchRow("Send to Home Assistant (MQTT)", mq ? "Status: " + HomeAssistant.state : "Off",
+            HomeAssistant.state.startsWith("error") ? AMBER : mq ? CYAN : GREY, mq, 150, new Runnable() { public void run() {
+                sp.edit().putBoolean("mqtt", !sp.getBoolean("mqtt", false)).apply();
+                HomeAssistant.apply(ctx);
+            } });
         String[][] f = {
             { "Broker", "mqttHost", "" }, { "Port", "mqttPort", "1883" }, { "User name", "mqttUser", "" },
             { "Password", "mqttPass", "" }, { "Topic", "mqttTopic", "kilowatch" }, { "Send every (s)", "mqttEvery", "60" },
         };
-        y = 140;
-        for (final String[] x : f) {
+        float y = 266;
+        for (int i = 0; i < f.length; i++) {
+            final String[] x = f[i];
             boolean isInt = "mqttPort".equals(x[1]) || "mqttEvery".equals(x[1]);
             String v = isInt ? String.valueOf(sp.getInt(x[1], Integer.parseInt(x[2]))) : sp.getString(x[1], x[2]);
             String shown = "mqttPass".equals(x[1]) ? (v.isEmpty() ? Format.DASH : "••••••") : v.isEmpty() ? Format.DASH : v;
             final boolean num = isInt;
-            row(x[0], shown, 1336, 1864, y, TEXT, new Runnable() { public void run() {
+            float l = i % 2 == 0 ? 664 : 1290, rr = l + 566;
+            row(x[0], shown, l, rr, y + (i / 2) * 56, TEXT, new Runnable() { public void run() {
                 String cur = num ? String.valueOf(sp.getInt(x[1], Integer.parseInt(x[2]))) : sp.getString(x[1], x[2]);
                 int type = num ? InputType.TYPE_CLASS_NUMBER : "mqttPass".equals(x[1])
                     ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
                 ask(x[0], cur, type, new Answer() { public void got(String v) {
                     SharedPreferences.Editor ed = sp.edit();
-                    if (num) { try { ed.putInt(x[1], Math.max(num && "mqttEvery".equals(x[1]) ? 10 : 1, Integer.parseInt(v))); } catch (NumberFormatException e) { return; } }
+                    if (num) { try { ed.putInt(x[1], Math.max("mqttEvery".equals(x[1]) ? 10 : 1, Integer.parseInt(v))); } catch (NumberFormatException e) { return; } }
                     else ed.putString(x[1], v);
                     ed.apply();
                     HomeAssistant.apply(ctx);
                 } });
             } });
-            y += 52;
         }
-        text(mq ? "Status: " + HomeAssistant.state : "Off", 1336, 470, 18, HomeAssistant.state.startsWith("error") ? AMBER : DIM, regular, Paint.Align.LEFT);
-        if (HomeAssistant.lastSent > 0) text("Last sent " + Format.clock(HomeAssistant.lastSent) + " · " + HomeAssistant.lastCount + " values", 1336, 500, 18, DIM, regular, Paint.Align.LEFT);
-        button("Send test", 1704, 450, 1864, 498, false, mq, new Runnable() { public void run() { HomeAssistant.testNow = true; } });
-        wrap("Publishes only (MQTT, with discovery: each value becomes a sensor). Home Assistant keeps the last values while the car is off.", 1336, 560, 530, 16, GREY);
+        if (HomeAssistant.lastSent > 0) text("Last sent " + Format.clock(HomeAssistant.lastSent) + " · " + HomeAssistant.lastCount + " values", 664, 466, 18, DIM, regular, Paint.Align.LEFT);
+        button("Send test", 1696, 436, 1856, 484, false, mq, new Runnable() { public void run() { HomeAssistant.testNow = true; } });
+        wrap("Publishes only (MQTT, with discovery: each value becomes a sensor): battery, charging state and power, time to limit, "
+            + "limits, range, odometer, outside temperature, driving efficiency, battery temperature, place, preconditioning, "
+            + "full charge, and this month's energy and cost. Home Assistant keeps the last values while the car is off.",
+            664, 536, 1100, 16, GREY);
+    }
+
+    private void secServer(final Context ctx) {
+        if (Cloud.linked(ctx)) {
+            String srv = Cloud.server(ctx);
+            text(srv.replaceFirst("^https?://", ""), 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
+            text(Cloud.state + (Cloud.lastSent > 0 ? " · last sent " + Format.clock(Cloud.lastSent) : ""), 664, 200, 18,
+                Cloud.state.startsWith("connected") ? CYAN : AMBER, regular, Paint.Align.LEFT);
+            button("Unlink", 1696, 150, 1856, 198, false, true, new Runnable() { public void run() { Cloud.unlink(ctx); } });
+        } else {
+            text("Not linked", 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
+            button("Link", 1696, 140, 1856, 188, true, true, new Runnable() { public void run() { linkCloud(); } });
+        }
+        wrap("Status, sessions, and stop/resume while you're away, through a Kilowatch server you run yourself (Docker; see the "
+            + "README). Stop and resume from there need “Let the page stop a charge” (Remote viewing) and changing settings on.",
+            664, 260, 1100, 18, DIM);
+    }
+
+    private void secDiagnostics(final Context ctx, Snapshot s) {
+        final boolean awake = Awake.on(ctx);
+        switchRow("Stay awake while charging (test)", awake ? "On: the head unit stays awake while charging and wakes every 5 min while plugged in."
+            : "Off: the head unit sleeps as usual.", awake ? CYAN : GREY, awake, 160, new Runnable() { public void run() { Awake.set(ctx, !Awake.on(ctx)); } });
+        text("Save logs to USB", 664, 266, 21, TEXT, regular, Paint.Align.LEFT);
+        wrap("Sessions, the readings log, commands sent and the power log, to a USB drive, for a bug report. Nothing that "
+            + "identifies the car, and no positions.", 664, 296, 980, 16, GREY);
+        button("Save to USB", 1656, 236, 1856, 284, false, true, new Runnable() { public void run() {
+            exportMsg = "Saving…";
+            new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
+        } });
+        if (exportMsg != null) wrap(exportMsg, 664, 370, 1100, 17, CYAN);
+        if (s != null) text("Reading the car: " + Monitor.status + " · " + s.raw.size() + " values", 664, 660, 16, DIM, regular, Paint.Align.LEFT);
+        else text("Reading the car: " + (Monitor.status == null ? "not yet" : Monitor.status), 664, 660, 16, DIM, regular, Paint.Align.LEFT);
+    }
+
+    private void secAbout(Context ctx) {
+        text("Kilowatch " + Cloud.version(ctx), 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
+        wrap("EV charging dashboard for Gen5W head units. Open source (AGPL-3.0): github.com/zpoon/gen5w-kilowatch. "
+            + "Report problems there, with the logs from Diagnostics.", 664, 210, 1100, 18, DIM);
     }
 
     private void linkCloud() {
@@ -1544,25 +1642,6 @@ final class DashView extends View {
                 if (f >= 0 && f < 10) { sp.edit().putFloat(key, f).apply(); Monitor.sessions(getContext()); }
             } catch (NumberFormatException ignored) { }
         } };
-    }
-
-    private void signals(Snapshot s) {
-        card(128, 24, 1896, 696);
-        text("Signals from the car (raw)", 160, 74, 28, TEXT, regular, Paint.Align.LEFT);
-        text("state " + s.state + " · for checking the readings", 560, 74, 17, DIM, regular, Paint.Align.LEFT);
-        button("Save to USB", 1620, 40, 1868, 96, false, true, new Runnable() { public void run() {
-            exportMsg = "Saving…";
-            new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
-        } });
-        if (exportMsg != null) text(exportMsg, 1868, 680, 17, CYAN, regular, Paint.Align.RIGHT);
-        int i = 0;
-        for (Map.Entry<String, Integer> e : s.raw.entrySet()) {
-            float x = 160 + (i / 18) * 440, y = 118 + (i % 18) * 31;
-            if (x > 1800) break;
-            text(e.getKey(), x, y, 15, DIM, regular, Paint.Align.LEFT);
-            text(String.valueOf(e.getValue()), x + 410, y, 15, TEXT, regular, Paint.Align.RIGHT);
-            i++;
-        }
     }
 
     private void away(Sessions.Session a, Snapshot s) {

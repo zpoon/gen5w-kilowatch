@@ -3,7 +3,7 @@
 Kilowatch calls five of the car's own EV-service setters, nothing else (`Signals.SETTERS`;
 `HevSource.set` refuses any other name). They are what the car's charge-settings screens
 use. All of them are off until the owner switches on **Let Kilowatch change charge
-settings** (Remote page); every call is shown first ("Send to car?"), logged to
+settings** (Settings > Changing settings); each is sent when the owner taps it, logged to
 `commands.log` (in the USB export) and read back from the car four seconds later.
 
 Read from the stock framework of the reference car (Ioniq 5 US 260903):
