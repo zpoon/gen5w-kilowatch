@@ -17,22 +17,14 @@ STAR=com.nemesis.kilowatch.action.PRECONDITION
 HEAD_NONE=com.mobis.intent.action.CUSTOM_SHORTCUT
 WHEEL_NONE=com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT
 set_head() { service call com.hkmc.micom.mode 37 s16 "$1" >/dev/null 2>&1 || setprop persist.sys.key.custom "$1"; }
-# an empty file of this name next to NEMESIS.data on the install drive
-drive_has() {
-    for d in ${KWT_DRIVES:-/storage/usb0 /storage/usb1 /storage/usb2 /mnt/media_rw/usb0 /mnt/media_rw/usb1 /mnt/media_rw/usb2}; do
-        [ -f "$d/$1" ] && grep -q '^id=kilowatch' "$d/NEMESIS.data" 2>/dev/null && return 0
-    done
-    return 1
-}
-
-# The ★ keys: as they were before an update (preun.sh's notes), and the wheel's with
-# KILOWATCH-WHEEL-STAR on the install drive (the app itself can't set the wheel's).
+# The ★ keys as they were before an update (preun.sh's notes). The app's switches set them
+# afterwards (the wheel's through the star-wheel service, svc/star-wheel.sh).
 star_setup() {
     if [ -f "$STATE/star.head" ]; then
         set_head "$STAR"; rm -f "$STATE/star.head"; log "head unit ★ key: Precondition again"
     fi
-    if [ -f "$STATE/star.wheel" ] || drive_has KILOWATCH-WHEEL-STAR; then
-        setprop persist.sys.key.swrccustom "$STAR"; rm -f "$STATE/star.wheel"; log "wheel ★ key: Precondition"
+    if [ -f "$STATE/star.wheel" ]; then
+        setprop persist.sys.key.swrccustom "$STAR"; rm -f "$STATE/star.wheel"; log "wheel ★ key: Precondition again"
     fi
 }
 mkdir -p "$STATE" 2>/dev/null
