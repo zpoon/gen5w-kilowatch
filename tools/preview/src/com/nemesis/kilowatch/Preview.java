@@ -227,6 +227,8 @@ public final class Preview {
         v.height = 640;
         v.page = 1; shot(v, out, "tb-plan");
         v.page = 2; v.session = null; shot(v, out, "tb-history");
+        v.page = 1; v.editing = true; shot(v, out, "tb-places-editing"); v.editing = false;
+        v.page = 2; v.session = ss.history().get(ss.history().size() - 1); shot(v, out, "tb-session"); v.session = null;
         v.page = 3; v.section = 5; shot(v, out, "tb-settings-home-assistant");
         v.section = 4; shot(v, out, "tb-settings-remote");
         v.section = 0; v.height = 720; Monitor.awaySession = awayWas;
