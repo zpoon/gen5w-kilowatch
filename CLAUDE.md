@@ -137,6 +137,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `fly.toml`, `docker-compose.yml`; tests `python3 -I server/test_cloud.py`.
 - `tools/preview/run.sh`: draws every screen off-car to PNGs (Java2D stand-ins for
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
+  README images: `KW_HW=1 KW_ANIM=1 tools/preview/run.sh`, then copy into `docs/mockups/`
+  (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
+  plan <- 2b, places <- 5b, history <- 6b, while-off <- 10; remote-page.png is the phone page).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).
 - Package updates: NEMESIS (1.17.3, `pkg.c`) updates a package by running the old one's
