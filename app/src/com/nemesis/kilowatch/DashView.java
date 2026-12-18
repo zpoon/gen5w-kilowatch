@@ -893,6 +893,7 @@ final class DashView extends View {
 
     /** "Sending…" until the task is done, then its lines for a few seconds */
     private void run(final String title, final Task t) {
+        if (popupBusy) return;   // one at a time: a second tap while sending does nothing
         popupTitle = title;
         popupLines = null;
         popupBusy = true;
