@@ -14,6 +14,7 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 - **Live charging:** power, time left and when it'll be done, the charge limit, and range now and at the limit, for AC and DC charging and V2L.
 - **The battery pack lights up** to the charge level and pulses while energy flows.
 - **Battery temperature** (the coldest cell) and whether the car is conditioning it, with heater power.
+- **Stop charging,** AC or fast charging, with one button (the car has none of its own). Kilowatch lowers the charge limit to just below the battery level, and puts your limits back when you unplug or tap *Put limits back*. Works above 50%, the car's lowest limit.
 - **A pop-up when a charge ends** while you're in the car: complete, or stopped short of the limit (over any screen; can be switched off).
 - **Charged while the car was off?** Kilowatch works out what was added from the battery level before and after, and logs it as a session.
 
@@ -48,6 +49,7 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 - **Every charging session** with energy, cost and where it charged; tap one for its power and battery graph.
 - **This month at a glance:** energy, cost, and how much was AC and DC, plus the last six months.
 - **Your rates:** one for AC at home, one for DC, and any place's own.
+- **Driving efficiency** from the odometer: mi/kWh (or kWh/100 km) over your recent driving, a monthly chart with the outside temperature to show the winter drop, and the drive before each charge on its session page.
 
 ![History](docs/mockups/history.png)
 
@@ -61,6 +63,11 @@ All three are off by default. The phone page and Home Assistant need the head un
 | Status page on your phone |
 |---|
 | ![Remote page](docs/mockups/remote-page.png) |
+
+### Made for the car's screen
+- **Everything in Settings,** in sections: changing settings, star keys, pop-ups, rates, remote viewing, Home Assistant, your server, diagnostics and about.
+- **Feels like the car's own apps:** taps click like the stock buttons (following the car's touch-sound setting), what you touch lights up straight away, screens slide in, and the car's top bar (time, back, home) stays visible.
+- **Smooth drawing** on the head unit's graphics chip. If anything looks wrong, switch off *Hardware drawing* in Settings > Diagnostics.
 
 ### Safe to try
 - **You decide what changes.** Kilowatch changes the car's charge settings only when you tap something, or with features you set up yourself (places, full charges). To make it read-only, switch off *Let Kilowatch change charge settings* in Settings.
@@ -79,7 +86,7 @@ Hyundai Ioniq 5, Ioniq 6 and Kia EV6 with the Gen5W navigation head unit, on any
 | Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets and preconditioning confirmed |
 | Hyundai Ioniq 5, Ioniq 6, Kia EV6 (other regions and firmware) | Expected to work, not yet tested |
 
-DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Signals → Save to USB).
+DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Settings > Diagnostics > Save to USB).
 
 **Ioniq 5, Ioniq 6 and EV6 only.** NEMESIS Manager and HMG-API show Kilowatch as not compatible on other cars, including other Hyundai and Kia EVs (Kona Electric, Niro EV, Soul EV, Ioniq Electric): they share the same software, but nothing has been checked on them yet. If you'd like to help bring one in, please [open an issue](../../issues).
 
@@ -100,7 +107,8 @@ DC charging and V2L readings are still being checked against real logs. If yours
 
 ## Tips
 
-- **Turn on changing settings** in Settings > Changing settings before using presets, places, full charges or preconditioning.
+- **Changing settings is on from the start.** Kilowatch still only sends something when you tap it, or for places and full charges you set up. For read-only, switch off *Let Kilowatch change charge settings* in Settings > Changing settings.
+- **Save a place's spot while parked there:** Plan > Edit places, pick the place, *Save this spot*. Settings > Diagnostics shows whether the GPS has a position.
 - **Preconditioning needs the car on (READY)** and *Battery conditioning* switched on, which you can do from the Charge plan page.
 - **The phone page, Home Assistant and your server need the head unit's Wi-Fi.** While it's connected to a network, wireless CarPlay can drop every minute or two, so you may want to turn it on only at home.
 - **The head unit sleeps when the car is off,** so live readings stop then. Charging that happens while it's asleep is still logged once it wakes.
@@ -108,7 +116,7 @@ DC charging and V2L readings are still being checked against real logs. If yours
 > [!CAUTION]
 > **Don't use NEMESIS's Settings → Use Telematics Internet** for the phone page or your server. It uses the car's built-in modem and SIM, which the manufacturer provides only for its own services.
 
-Having a problem? [Open an issue](../../issues) and attach an export from Signals → Save to USB.
+Having a problem? [Open an issue](../../issues) and attach an export from Settings > Diagnostics > Save to USB.
 
 ## Contributing
 
