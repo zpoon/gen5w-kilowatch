@@ -1,6 +1,6 @@
 package android.view;
 public class View {
-    public static final int LAYER_TYPE_SOFTWARE = 1;
+    public static final int LAYER_TYPE_NONE = 0, LAYER_TYPE_SOFTWARE = 1;
     private final android.content.Context ctx;
     public int width = 1920, height = 720;
     public View(android.content.Context c) { ctx = c; }

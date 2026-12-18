@@ -60,7 +60,42 @@ final class DashView extends View {
 
     DashView(Context c) {
         super(c);
-        setLayerType(LAYER_TYPE_SOFTWARE, null);   // glows (shadow layers) on shapes need software drawing on 4.4
+        useHardware(c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("hwDraw", true));
+    }
+
+    /**
+     * Hardware drawing (the GPU) by default, for smooth transitions and animations; software
+     * drawing as a fallback (Settings > Diagnostics) if a unit draws something wrong. 4.4's
+     * hardware renderer ignores shadow layers on shapes (text keeps them), so shape glows are
+     * drawn as soft halos there instead (glowRect, glowArc).
+     */
+    void useHardware(boolean on) {
+        setLayerType(on ? LAYER_TYPE_NONE : LAYER_TYPE_SOFTWARE, null);
+    }
+
+    /** a soft halo around a rounded rectangle, drawn before it: rings fading outwards */
+    private void glowRect(RectF box, float radius, float spread, int color) {
+        if (!c.isHardwareAccelerated()) { p.setShadowLayer(spread, 0, 0, color); return; }
+        int a0 = color >>> 24;
+        RectF g = new RectF();
+        for (int i = 3; i >= 1; i--) {
+            float d = spread * i / 3f;
+            g.set(box.left - d, box.top - d, box.right + d, box.bottom + d);
+            p.setColor(tint(color, a0 * (4 - i) / 10));
+            c.drawRoundRect(g, radius + d, radius + d, p);
+        }
+    }
+
+    /** the same for the battery ring's arc: wider, fainter strokes under it */
+    private void glowArc(RectF box, float start, float sweep, float width, float spread, int color) {
+        if (!c.isHardwareAccelerated()) { p.setShadowLayer(spread, 0, 0, color); return; }
+        int a0 = color >>> 24;
+        for (int i = 3; i >= 1; i--) {
+            p.setStrokeWidth(width + spread * i * 2 / 3f);
+            p.setColor(tint(color, a0 * (4 - i) / 12));
+            c.drawArc(box, start, sweep, false, p);
+        }
+        p.setStrokeWidth(width);
     }
 
     // ---------------------------------------------------------------- drawing helpers
@@ -404,8 +439,8 @@ final class DashView extends View {
         p.setColor(0xFF1E2C38); c.drawCircle(cx, cy, rad, p);
         if (!Float.isNaN(s.soc)) {
             r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+            if (live || v2l) glowArc(r, -90, s.soc * 3.6f, 18, 14, A);
             p.setColor(A);
-            if (live || v2l) p.setShadowLayer(14, 0, 0, A);
             c.drawArc(r, -90, s.soc * 3.6f, false, p);
             p.clearShadowLayer();
         }
@@ -524,7 +559,7 @@ final class DashView extends View {
                 r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
                 p.setColor(0xFF120D08); c.drawRoundRect(r, 7, 7, p);   // cover the charge colours
                 int a = (int) ((on ? 150 : 45) + (on ? 90 : 45) * wave);
-                if (on) p.setShadowLayer(8 + 8 * wave, 0, 0, tint(0xFFFF8A2B, 0xAA));
+                if (on) glowRect(r, 7, 8 + 8 * wave, tint(0xFFFF8A2B, 0xAA));
                 p.setShader(new LinearGradient(0, r.bottom, 0, r.top, tint(0xFFFF7A2A, a), tint(AMBER, a * 2 / 3), Shader.TileMode.CLAMP));
                 c.drawRoundRect(r, 7, 7, p);
                 p.setShader(null); p.clearShadowLayer();
@@ -599,8 +634,8 @@ final class DashView extends View {
                     a = 0.25f + 0.09f * (float) Math.sin(now / 3200.0 * 2 * Math.PI);
                 }
                 r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
+                if (on && (live || v2l)) glowRect(r, 7, 10, A);
                 p.setColor(on || filling ? tint(A, (int) (a * 255)) : 0x800E1A22);
-                if (on && (live || v2l)) p.setShadowLayer(10, 0, 0, A);
                 c.drawRoundRect(r, 7, 7, p);
                 p.clearShadowLayer();
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(A, on ? 0xE6 : 0x55));
@@ -1663,14 +1698,22 @@ final class DashView extends View {
         final boolean awake = Awake.on(ctx);
         switchRow("Stay awake while charging (test)", awake ? "On: the head unit stays awake while charging and wakes every 5 min while plugged in."
             : "Off: the head unit sleeps as usual.", awake ? CYAN : GREY, awake, 160, new Runnable() { public void run() { Awake.set(ctx, !Awake.on(ctx)); } });
-        text("Save logs to USB", 664, 266, 21, TEXT, regular, Paint.Align.LEFT);
+        final SharedPreferences sp = prefs();
+        final boolean hw = sp.getBoolean("hwDraw", true);
+        switchRow("Hardware drawing", hw ? "On: the head unit's graphics chip draws the screens, for smooth animations."
+            : "Off: drawn in software (slower). Use only if something on screen looks wrong with it on.", hw ? CYAN : GREY, hw, 266, new Runnable() { public void run() {
+                boolean on = !sp.getBoolean("hwDraw", true);
+                sp.edit().putBoolean("hwDraw", on).apply();
+                useHardware(on);
+            } });
+        text("Save logs to USB", 664, 372, 21, TEXT, regular, Paint.Align.LEFT);
         wrap("Sessions, the readings log, commands sent and the power log, to a USB drive, for a bug report. Nothing that "
-            + "identifies the car, and no positions.", 664, 296, 980, 16, GREY);
-        button("Save to USB", 1656, 236, 1856, 284, false, true, new Runnable() { public void run() {
+            + "identifies the car, and no positions.", 664, 402, 980, 16, GREY);
+        button("Save to USB", 1656, 342, 1856, 390, false, true, new Runnable() { public void run() {
             exportMsg = "Saving…";
             new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
         } });
-        if (exportMsg != null) wrap(exportMsg, 664, 370, 1100, 17, CYAN);
+        if (exportMsg != null) wrap(exportMsg, 664, 476, 1100, 17, CYAN);
         if (s != null) text("Reading the car: " + Monitor.status + " · " + s.raw.size() + " values", 664, 660, 16, DIM, regular, Paint.Align.LEFT);
         else text("Reading the car: " + (Monitor.status == null ? "not yet" : Monitor.status), 664, 660, 16, DIM, regular, Paint.Align.LEFT);
     }
