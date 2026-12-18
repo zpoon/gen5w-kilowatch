@@ -174,6 +174,16 @@ public final class Preview {
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
             .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8090").apply();
+        // Stop charging, with changes allowed: the button, then its confirm sheet
+        {
+            int savedPage = v.page;
+            v.page = 0;
+            Monitor.latest = Decoder.decode(ac().set("DISPLAY_SOC", 126), now);
+            shot(v, out, "1b-stop-charging");
+            tap(v, 328, 626); shot(v, out, "1c-stop-sheet");
+            v.sheet = null;
+            v.page = savedPage;
+        }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         shot(v, out, "8-remote");
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
