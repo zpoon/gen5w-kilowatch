@@ -10,6 +10,26 @@ KEEP=$STATE/keep
 LOG=$STATE/install.log
 log() { echo "$(date 2>/dev/null) postinstall: $*" >> "$LOG" 2>/dev/null; }
 
+# The ★ keys (StarKey). Head unit: persist.sys.key.custom, changed through the car's mode service
+# (`service call com.hkmc.micom.mode 37`: IModeManager.setCustomKey, which also updates what the
+# running service sends). Steering wheel: persist.sys.key.swrccustom, a property only root can set.
+STAR=com.nemesis.kilowatch.action.PRECONDITION
+HEAD_NONE=com.mobis.intent.action.CUSTOM_SHORTCUT
+WHEEL_NONE=com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT
+set_head() { service call com.hkmc.micom.mode 37 s16 "$1" >/dev/null 2>&1 || setprop persist.sys.key.custom "$1"; }
+# The ★ keys as they were before an update (preun.sh's notes). The app's switches set them
+# afterwards (the wheel's through the star-wheel service, svc/star-wheel.sh).
+star_setup() {
+    if [ -f "$STATE/star.head" ]; then
+        set_head "$STAR"; rm -f "$STATE/star.head"; log "head unit ★ key: Precondition again"
+    fi
+    if [ -f "$STATE/star.wheel" ]; then
+        setprop persist.sys.key.swrccustom "$STAR"; rm -f "$STATE/star.wheel"; log "wheel ★ key: Precondition again"
+    fi
+}
+mkdir -p "$STATE" 2>/dev/null
+star_setup
+
 restore() {
     [ -d "$KEEP" ] || return 0
     [ -d "$DATA" ] || { log "no app data folder at $DATA yet: kept data left in $KEEP"; return 0; }

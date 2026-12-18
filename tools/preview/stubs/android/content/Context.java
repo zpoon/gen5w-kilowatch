@@ -16,6 +16,7 @@ public class Context {
     public File getFilesDir() { files.mkdirs(); return files; }
     public Context getApplicationContext() { return this; }
     public void startService(Intent i) { }
+    public void sendBroadcast(Intent i) { }
     public static final String LOCATION_SERVICE = "location", POWER_SERVICE = "power", ALARM_SERVICE = "alarm";
     public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { return null; }
     public void unregisterReceiver(BroadcastReceiver r) { }

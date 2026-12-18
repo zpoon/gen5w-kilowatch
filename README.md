@@ -19,7 +19,7 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 ![Fast charging](docs/mockups/fast-charging.png)
 
 ### Warm the battery before a fast charge
-- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). With HMG-API you can also put it on the ★ key (head unit or steering wheel): choose *Kilowatch: Precondition* in the car's button settings.
+- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, switch on *Head unit star key* or *Wheel star key* in Remote & settings.
 - **Watch it warm:** a bar shows the battery temperature climbing to 70°F (21°C, where the car stops heating), with the time left.
 - **Stops on its own** when you tap it again, when the car is switched off, or if the car doesn't start conditioning within 2 minutes (5 on an EV6). The car always decides whether it actually heats.
 

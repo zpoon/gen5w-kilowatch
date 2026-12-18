@@ -16,6 +16,25 @@ LOG=$STATE/install.log
 mkdir -p "$STATE" 2>/dev/null
 log() { echo "$(date 2>/dev/null) preuninstall: $*" >> "$LOG" 2>/dev/null; }
 
+# The ★ keys (StarKey). Head unit: persist.sys.key.custom, changed through the car's mode service
+# (`service call com.hkmc.micom.mode 37`: IModeManager.setCustomKey, which also updates what the
+# running service sends). Steering wheel: persist.sys.key.swrccustom, a property only root can set.
+STAR=com.nemesis.kilowatch.action.PRECONDITION
+HEAD_NONE=com.mobis.intent.action.CUSTOM_SHORTCUT
+WHEEL_NONE=com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT
+set_head() { service call com.hkmc.micom.mode 37 s16 "$1" >/dev/null 2>&1 || setprop persist.sys.key.custom "$1"; }
+# A key pointing at Kilowatch would do nothing once the app is gone: back to "None", and a note
+# so an update's postinstall points it at Kilowatch again (an update runs this too).
+star_release() {
+    if [ "$(getprop persist.sys.key.custom 2>/dev/null)" = "$STAR" ]; then
+        : > "$STATE/star.head"; set_head "$HEAD_NONE"; log "head unit ★ key: back to None (noted for an update)"
+    fi
+    if [ "$(getprop persist.sys.key.swrccustom 2>/dev/null)" = "$STAR" ]; then
+        : > "$STATE/star.wheel"; setprop persist.sys.key.swrccustom "$WHEEL_NONE"; log "wheel ★ key: back to None (noted for an update)"
+    fi
+}
+star_release
+
 [ -d "$DATA" ] || { log "no app data at $DATA: nothing to keep"; exit 0; }
 am force-stop "$PKG" >/dev/null 2>&1   # nothing half-written while it's copied
 rm -rf "$KEEP.new"

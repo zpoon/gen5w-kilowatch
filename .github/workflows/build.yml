@@ -84,6 +84,8 @@ jobs:
         run: |
           sh tests/test_keep.sh
           KWT_SH=mksh sh tests/test_keep.sh
+          sh tests/test_star.sh
+          KWT_SH=mksh sh tests/test_star.sh
 
       - name: Test the server
         run: python3 -I server/test_cloud.py

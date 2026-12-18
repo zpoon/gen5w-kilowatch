@@ -2,7 +2,7 @@
 version=1.1
 id=kilowatch
 name=Kilowatch
-type=application
+type=application,service
 package-version=0.0.0
 short-desc=EV charging dashboard: live charging, sessions and costs
 detailed-desc=Charging power, time left, limits and range; charge presets and places sent to the car (off until you allow it); every session with its cost and graph; a status page for your phone on home Wi-Fi and Home Assistant (MQTT).
@@ -23,3 +23,11 @@ kind=apk
 path=app/kilowatch.apk
 package=com.nemesis.kilowatch
 component=com.nemesis.kilowatch/.MainActivity
+
+# sets the steering wheel's star key when the app's switch asks (only root can)
+[service.0]
+name=star-wheel
+kind=sh
+path=svc/star-wheel.sh
+uid=root
+mode=restart
