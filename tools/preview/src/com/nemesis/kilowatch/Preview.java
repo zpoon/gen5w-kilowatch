@@ -110,12 +110,13 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");
-        tap(v, 1170, 160);   // first preset
-        shot(v, out, "3-send-sheet");
-        tap(v, 1140, 610);   // Cancel
-        tap(v, 500, 585);    // the battery conditioning row
-        shot(v, out, "3b-conditioning-sheet");
-        tap(v, 1140, 610);   // cancel
+        // a preset sent: the popup with what the car took (as CarWriter.send reads it back)
+        java.util.List<String> took = new java.util.ArrayList<String>();
+        took.add("Charge limits set: AC 90%, DC 80%.");
+        took.add("Charging current set: Maximum.");
+        v.show("Road trip", took, 5000);
+        shot(v, out, "3-sent-popup");
+        v.popupTitle = null;
         v.page = 1; tap(v, 1060, 628); shot(v, out, "4-places");
         tap(v, 1820, 262);   // change off-peak on
         tap(v, 1820, 446);   // change departures on
@@ -145,14 +146,18 @@ public final class Preview {
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
             .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8090").apply();
-        // Stop charging, with changes allowed: the button, then its confirm sheet
+        // Stop charging, with changes allowed: the button, then the popup after it
         {
             int savedPage = v.page;
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("DISPLAY_SOC", 126), now);
             shot(v, out, "1b-stop-charging");
-            tap(v, 328, 626); shot(v, out, "1c-stop-sheet");
-            v.sheet = null;
+            java.util.List<String> st = new java.util.ArrayList<String>();
+            st.add("Limit lowered to 60%, so the car ends the charge. Charge limits set: AC 60%, DC 80%.");
+            st.add("Your limits go back when you unplug, or with “Put limits back”.");
+            v.show("Stopping the charge", st, 5000);
+            shot(v, out, "1c-stop-popup");
+            v.popupTitle = null;
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();

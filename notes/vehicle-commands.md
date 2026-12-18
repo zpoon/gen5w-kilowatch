@@ -199,7 +199,9 @@ origin (a page on another site can't send it), logged with the sender's address.
 offering it.
 
 The same stop is on the car's own screen (2026-12-18): a "Stop charging" button on the Charging
-page while charging, AC or DC, with a confirm sheet showing the limit change. It needs only
+page while charging, AC or DC. Since 2026-12-18 (owner's call) nothing on the car's screen
+asks for a confirmation: a tap sends at once, and a popup shows for a few seconds what the car
+took (the read-back). The phone page still asks before a remote stop. It needs only
 "allow changes" (it's the owner's own tap), not the remote-stop switch. Below 50 % it can't stop
 (the car's lowest limit) and says so. Once the car is unplugged, the saved limits go back on
 their own (`Monitor.resumeAfterStop`, through `CarWriter.resume`), so the next charge isn't held
