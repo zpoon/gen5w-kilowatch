@@ -76,10 +76,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
   Settings > Pop-ups, `chargeEndPopup`, on by default).
 - Layout (`DashView.onDraw`): drawn at 1920x720 and scaled to the view's height. With the car's
-  top bar showing the view is shorter, so wider than 1920 at that scale (`lw`): the background
-  fills it, the rail widens by two thirds of the spare width (`dx`, icons centred) and the pages
-  sit right of it; tap targets carry the offset they were drawn at (`hx`). Seen on a car
-  2026-12-18: before this, the scaled drawing left bare strips at both sides.
+  top bar showing the view is shorter, so wider than 1920 at that scale (`lw`); the extra width
+  is `E`. The rail keeps its size and the pages use E: Charging moves its right column to the
+  right edge and centres the car (`shift`/`unshift`, which also move the tap targets, `hx`);
+  History and Settings stretch (rows, text widths, right-aligned items `+ E`); Plan, the places
+  editor and a session widen their right card and centre its contents; sheets and the popup
+  centre. A page's shifts are undone after it (`restoreToCount`). The top-bar previews are
+  `0-with-top-bar`, `0d-…` and `tb-*`. Seen on a car 2026-12-18: before this, bare strips at both sides.
 - Feel (`DashView`): taps play the system click (`playSoundEffect(CLICK)`, as stock buttons and
   HMG-API's do; the car's touch-sound setting decides), a shade on the target from finger-down,
   a 220 ms slide and fade into a new screen (`screenKey`; a settings section fades the right

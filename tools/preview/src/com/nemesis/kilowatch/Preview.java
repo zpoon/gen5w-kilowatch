@@ -222,6 +222,14 @@ public final class Preview {
 
         Monitor.awaySession = ss.history().get(0);
         v.page = 0; shot(v, out, "10-away");
+        // every page with the car's top bar showing (a shorter, so wider, view)
+        Sessions.Session awayWas = Monitor.awaySession; Monitor.awaySession = null;
+        v.height = 640;
+        v.page = 1; shot(v, out, "tb-plan");
+        v.page = 2; v.session = null; shot(v, out, "tb-history");
+        v.page = 3; v.section = 5; shot(v, out, "tb-settings-home-assistant");
+        v.section = 4; shot(v, out, "tb-settings-remote");
+        v.section = 0; v.height = 720; Monitor.awaySession = awayWas;
         // a screen change half way through its slide and fade, and the press shade
         Monitor.awaySession = null; v.awayDismissed = true;
         DashView.animations = true;

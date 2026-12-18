@@ -20,6 +20,7 @@ public class Canvas {
 
     public void drawColor(int c) { AffineTransform t = g.getTransform(); g.setTransform(new AffineTransform()); g.setColor(new java.awt.Color(c, true)); g.fillRect(0, 0, 4000, 4000); g.setTransform(t); }
     public int save() { stack.push(new Object[] { g.getTransform(), g.getClip() }); return stack.size(); }
+    public void restoreToCount(int n) { while (stack.size() >= n) restore(); }
     public void restore() { Object[] o = stack.pop(); g.setTransform((AffineTransform) o[0]); g.setClip((Shape) o[1]); }
     public boolean clipRect(float l, float t, float r, float b) { g.clip(new Rectangle2D.Float(l, t, r - l, b - t)); return true; }
     public void translate(float x, float y) { g.translate(x, y); }

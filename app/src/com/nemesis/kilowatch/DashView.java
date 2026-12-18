@@ -58,10 +58,14 @@ final class DashView extends View {
     private final Path path = new Path();
     private float scale = 1, ox, oy;
     // The view is wider than 1920x720 once the car's top bar takes its share of the height: the
-    // drawing is scaled to the height, lw is the view's width at that scale; the rail widens by dx
-    // and the pages sit right of it, while the background reaches the edges. hx: the offset of
-    // the tap targets being added (dx while a page draws, 0 for the rail).
-    private float lw = W, dx, hx;
+    // drawing is scaled to the height and lw is the view's width at that scale. The pages use
+    // the extra width E (their right-hand cards reach further, right-aligned items move with
+    // them); the rail keeps its size. hx: how far the tap targets being added are shifted (shift).
+    private float lw = W, E, hx;
+
+    /** draws what follows x further right (undone with c.restore() and unshift) */
+    private void shift(float x) { c.save(); c.translate(x, 0); hx += x; }
+    private void unshift(float x) { c.restore(); hx -= x; }
 
     DashView(Context c) {
         super(c);
@@ -157,7 +161,7 @@ final class DashView extends View {
         scale = getHeight() / (float) H;
         if (W * scale > getWidth()) scale = getWidth() / (float) W;
         lw = getWidth() / scale;
-        dx = Math.max(0, (lw - W) * 2 / 3);   // two thirds to the rail, one third to the right margin
+        E = Math.max(0, lw - W);
         ox = 0;
         oy = (getHeight() - H * scale) / 2;
         canvas.drawColor(0xFF080D12);
@@ -167,7 +171,7 @@ final class DashView extends View {
 
         Snapshot s = Monitor.latest;
         int accent = accent(s);
-        p.setShader(new RadialGradient(992 + dx, 450, 760 + dx, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
+        p.setShader(new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
             new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, lw, H, p);
         p.setShader(null);
@@ -191,10 +195,7 @@ final class DashView extends View {
         float ease = 1 - (1 - k) * (1 - k) * (1 - k);
         boolean moving = k < 1;
         if (!moving) transAt = 0;
-        c.save();
-        c.translate(dx, 0);
-        hx = dx;
-        c.save();
+        int base = c.save();
         if (moving) c.translate(transDx * (1 - ease), 0);
         if (page == 3) settings(s);
         else if (page == 2 && session != null) session(session);
@@ -203,17 +204,19 @@ final class DashView extends View {
         else if (page == 0) charging(s, accent);
         else if (page == 1 && editing) places(s);
         else plan(s);
-        c.restore();
+        c.restoreToCount(base);   // also anything a page shifted and returned early from
+        hx = 0;
         if (moving) {   // the page's own background colour, fading out over the new screen
             p.setColor(((int) (235 * (1 - ease)) << 24) | 0x0B1218);
-            c.drawRect(transLeft, 0, lw - dx, H, p);
+            c.drawRect(transLeft, 0, lw, H, p);
         }
+        // sheets and the popup: centred over the pages
+        shift(E / 2);
         if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
         Sessions.Session a = Monitor.awaySession;
         if (a != null && !awayDismissed) away(a, s);
-        c.restore();
-        hx = 0;
+        unshift(E / 2);
         pressed(t);   // tap targets are kept in the view's own coordinates
         canvas.restore();
 
@@ -366,15 +369,11 @@ final class DashView extends View {
     private static final String[] PAGES = { "Charging", "Plan", "History", "Settings" };
 
     private void rail() {
-        // on a wider view the rail takes two thirds of the spare width (dx), its icons centred in it
         p.setShader(new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, 104 + dx, H, p);
+        c.drawRect(0, 0, 104, H, p);
         p.setShader(null);
         p.setColor(0xFF1E2A36);
-        c.drawRect(103 + dx, 0, 104 + dx, H, p);
-        c.save();
-        c.translate(dx / 2, 0);
-        hx = dx / 2;
+        c.drawRect(103, 0, 104, H, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(CYAN);
         r.set(26, 28, 78, 80); c.drawRoundRect(r, 16, 16, p);
         p.setStyle(Paint.Style.FILL);
@@ -390,11 +389,9 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(i, 52, y + 34, on ? CYAN : GREY);
-            hit(-dx / 2, y - 6, 104 + dx / 2, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; } });
         }
         text("KILOWATCH", 52, 690, 12, DIM, medium, Paint.Align.CENTER);
-        c.restore();
-        hx = 0;
     }
 
     private void icon(int i, float x, float y, int color) {
@@ -515,6 +512,7 @@ final class DashView extends View {
         text(t[0], 552, 84, 48, TEXT, light, Paint.Align.LEFT);
         text(t[1], 552, 124, 21, DIM, regular, Paint.Align.LEFT);
         boolean warn = s.state == Snapshot.State.STOPPED;
+        shift(E / 2);
         text(t[2], 992, 176, 16, warn ? AMBER : A, medium, Paint.Align.CENTER);
         car(s, A, now, live, v2l);
         String said = Monitor.notice;
@@ -523,8 +521,10 @@ final class DashView extends View {
         } else if (!Monitor.place.isEmpty()) {
             text("At " + Monitor.place, 992, 668, 18, DIM, regular, Paint.Align.CENTER);
         }
+        unshift(E / 2);
 
         // charging status card
+        shift(E);
         card(1456, 24, 1896, 428);
         String[] st = status(s);
         label(st[0], 1482, 62);
@@ -552,6 +552,7 @@ final class DashView extends View {
         text(v2l || target <= 0 ? "" : at, 1482, 622, 19, A, regular, Paint.Align.LEFT);
         path.reset(); path.moveTo(1896, 590); path.cubicTo(1850, 600, 1820, 610, 1812, 630); path.cubicTo(1800, 660, 1780, 680, 1740, 696);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(A); c.drawPath(path, p); p.setStyle(Paint.Style.FILL);
+        unshift(E);
     }
 
     /**
@@ -869,7 +870,8 @@ final class DashView extends View {
         text(ml, 160, 678, 15, fc.monthly ? (ml.startsWith("Needs") ? AMBER : CYAN) : GREY, regular, Paint.Align.LEFT);
         toggle(812, 628, fc.monthly, new Runnable() { public void run() { FullChargeControl.setMonthly(ctx, !FullChargeControl.get(ctx).monthly); } });
 
-        card(924, 24, 1896, 696);
+        card(924, 24, 1896 + E, 696);
+        shift(E / 2);   // the card is wider; its controls sit in the middle (undone after the page)
         label("Quick presets", 956, 70);
         for (int i = 0; i < Plans.PRESETS; i++) {
             final ChargePlan pr = Plans.preset(getContext(), i);
@@ -1095,7 +1097,8 @@ final class DashView extends View {
         spot();
 
         final ChargePlan e = edit;
-        card(584, 24, 1896, 696);
+        card(584, 24, 1896 + E, 696);
+        shift(E / 2);   // the card is wider; its controls sit in the middle (undone after the page)
         text(e.name, 616, 84, 34, TEXT, light, Paint.Align.LEFT);
         button("Rename", 1724, 52, 1864, 98, false, true, new Runnable() { public void run() {
             ask("Name", e.name, InputType.TYPE_CLASS_TEXT, new Answer() { public void got(String v) { if (!v.isEmpty()) e.name = v; } });
@@ -1218,8 +1221,8 @@ final class DashView extends View {
     private void costSheet() {
         final ChargePlan e = edit;
         final TimeOfUse t = e.tou;
-        p.setColor(0xB8040A0E); c.drawRect(-dx, 0, lw - dx, H, p);
-        hit(-dx, 0, lw - dx, H, null);
+        p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, null);
         r.set(420, 40, 1500, 680); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
         card(420, 40, 1500, 680);
         text("Cost at " + e.name, 460, 104, 32, TEXT, light, Paint.Align.LEFT);
@@ -1390,24 +1393,24 @@ final class DashView extends View {
         }
         text("Energy is the battery level change × pack size.", 160, 674, 16, GREY, regular, Paint.Align.LEFT);
 
-        card(664, 24, 1896, 696);
+        card(664, 24, 1896 + E, 696);
         text("Charging sessions", 700, 84, 30, TEXT, regular, Paint.Align.LEFT);
         if (h == null || h.isEmpty()) {
             text("None yet: sessions show here once the car has charged.", 700, 150, 20, DIM, regular, Paint.Align.LEFT);
             return;
         }
-        text("Tap one for its details", 1856, 84, 17, GREY, regular, Paint.Align.RIGHT);
+        text("Tap one for its details", 1856 + E, 84, 17, GREY, regular, Paint.Align.RIGHT);
         float y = 150;
         for (int i = h.size() - 1; i >= 0 && y < 680; i--, y += 58) {
             final Sessions.Session x = h.get(i);
             text(Format.day(x.end), 700, y, 20, TEXT, regular, Paint.Align.LEFT);
             text(kind(x), 840, y, 20, "dc".equals(x.kind) ? AMBER : CYAN, regular, Paint.Align.LEFT);
-            text(x.where.isEmpty() ? x.place : x.where, 990, y, 20, DIM, regular, Paint.Align.LEFT);
-            text(Format.pct(x.soc0) + " → " + Format.pct(x.soc1) + "%", 1200, y, 20, TEXT, regular, Paint.Align.LEFT);
-            text(Format.num(x.kwh, 1) + " kWh" + (x.estimated ? " (est.)" : ""), 1420, y, 20, TEXT, regular, Paint.Align.LEFT);
-            text(Format.money(x.cost), 1856, y, 20, TEXT, regular, Paint.Align.RIGHT);
-            p.setColor(0xFF1E2731); c.drawRect(700, y + 20, 1856, y + 21, p);
-            hit(700, y - 34, 1856, y + 20, new Runnable() { public void run() { session = x; } });
+            text(x.where.isEmpty() ? x.place : x.where, 990 + E / 4, y, 20, DIM, regular, Paint.Align.LEFT);
+            text(Format.pct(x.soc0) + " → " + Format.pct(x.soc1) + "%", 1200 + E / 2, y, 20, TEXT, regular, Paint.Align.LEFT);
+            text(Format.num(x.kwh, 1) + " kWh" + (x.estimated ? " (est.)" : ""), 1420 + E * 3 / 4, y, 20, TEXT, regular, Paint.Align.LEFT);
+            text(Format.money(x.cost), 1856 + E, y, 20, TEXT, regular, Paint.Align.RIGHT);
+            p.setColor(0xFF1E2731); c.drawRect(700, y + 20, 1856 + E, y + 21, p);
+            hit(700, y - 34, 1856 + E, y + 20, new Runnable() { public void run() { session = x; } });
         }
     }
 
@@ -1443,7 +1446,8 @@ final class DashView extends View {
             160, 608, y, TEXT, null);
         button("Back", 160, 630, 320, 682, false, true, new Runnable() { public void run() { session = null; } });
 
-        card(664, 24, 1896, 696);
+        card(664, 24, 1896 + E, 696);
+        shift(E / 2);   // the card is wider; its contents sit in the middle (undone after the page)
         text("Power and battery", 700, 84, 30, TEXT, regular, Paint.Align.LEFT);
         if (sm.size() < 2) {
             text(x.estimated ? "Charged while the car was off: worked out from the battery level, no samples."
@@ -1524,16 +1528,16 @@ final class DashView extends View {
                 r.set(144, y, 584, y + 56);
                 p.setColor(0xFF15303B); c.drawRoundRect(r, 12, 12, p);
             }
-            text(SECTIONS[i], 164, y + 25, 19, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
+            text(SECTIONS[i], 164, y + 25, 22, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
             String line = sub[i];
-            p.setTextSize(14); p.setTypeface(regular);
+            p.setTextSize(16); p.setTypeface(regular);
             while (line.length() > 4 && p.measureText(line) > 400) line = line.substring(0, line.length() - 2).trim() + "\u2026";
-            text(line, 164, y + 46, 14, DIM, regular, Paint.Align.LEFT);
+            text(line, 164, y + 48, 16, DIM, regular, Paint.Align.LEFT);
             hit(144, y, 584, y + 56, new Runnable() { public void run() { section = k; } });
         }
 
         // the section itself
-        card(624, 24, 1896, 696);
+        card(624, 24, 1896 + E, 696);
         text(SECTIONS[section], 664, 84, 30, TEXT, regular, Paint.Align.LEFT);
         switch (section) {
             case 0: secChanges(sp, ctx, allow); break;
@@ -1550,10 +1554,10 @@ final class DashView extends View {
 
     /** one setting with a switch: name, a line under it, the switch on the right */
     private void switchRow(String name, String line, int lineColor, boolean on, float y, Runnable run) {
-        text(name, 664, y, 21, TEXT, regular, Paint.Align.LEFT);
-        if (line != null) wrap(line, 664, y + 30, 1000, 16, lineColor);
-        toggle(1800, y - 24, on, run);
-        p.setColor(0xFF1E2731); c.drawRect(664, y + 62, 1856, y + 63, p);
+        text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
+        if (line != null) wrap(line, 664, y + 32, 1000 + E, 19, lineColor);
+        toggle(1800 + E, y - 24, on, run);
+        p.setColor(0xFF1E2731); c.drawRect(664, y + 66, 1856 + E + E, y + 67, p);
     }
 
     private void secChanges(final SharedPreferences sp, final Context ctx, boolean allow) {
@@ -1565,7 +1569,7 @@ final class DashView extends View {
             } });
         wrap("This covers everything Kilowatch can send to the car: charge limits, AC current, off-peak hours and departures "
             + "(presets and places on the Plan page, and places on arrival), full charges, Stop charging, and preconditioning. "
-            + "The car keeps what it's sent and goes on using it after it's switched off.", 664, 270, 1100, 18, DIM);
+            + "The car keeps what it's sent and goes on using it after it's switched off.", 664, 270, 1100 + E, 20, DIM);
     }
 
     private void secStarKeys(final Context ctx) {
@@ -1580,7 +1584,7 @@ final class DashView extends View {
             } });
         wrap("A press works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
             + "conditioning on and the battery cold enough. The car's own pop-up says what happened. With HMG-API, choose "
-            + "“Kilowatch: Precondition” in the car's button settings instead.", 664, 370, 1100, 18, DIM);
+            + "“Kilowatch: Precondition” in the car's button settings instead.", 664, 370, 1100 + E, 20, DIM);
     }
 
     private void secPopups(final SharedPreferences sp) {
@@ -1590,18 +1594,18 @@ final class DashView extends View {
                 sp.edit().putBoolean("chargeEndPopup", !sp.getBoolean("chargeEndPopup", true)).apply();
             } });
         wrap("Shown only while the head unit is on (for example in the car at a fast charger). A stop you asked for from "
-            + "Kilowatch has its own message.", 664, 270, 1100, 18, DIM);
+            + "Kilowatch has its own message.", 664, 270, 1100 + E, 20, DIM);
     }
 
     private void secRates(final SharedPreferences sp) {
-        row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 664, 1856, 170, TEXT, new Runnable() { public void run() {
+        row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 664, 1856 + E, 170, TEXT, new Runnable() { public void run() {
             ask("AC rate, $ per kWh", String.valueOf(sp.getFloat("homeRate", 0.17f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "homeRate"));
         } });
-        row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 664, 1856, 230, TEXT, new Runnable() { public void run() {
+        row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 664, 1856 + E, 230, TEXT, new Runnable() { public void run() {
             ask("DC rate, $ per kWh", String.valueOf(sp.getFloat("publicRate", 0.48f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "publicRate"));
         } });
         wrap("Tap a rate to change it. These price every session; a place can have its own rate and free or cheap hours "
-            + "(Plan page, Edit places).", 664, 300, 1100, 18, DIM);
+            + "(Plan page, Edit places).", 664, 300, 1100 + E, 20, DIM);
     }
 
     private void secRemote(final SharedPreferences sp, final Context ctx, boolean allow) {
@@ -1620,7 +1624,7 @@ final class DashView extends View {
         if (on) {
             String ip = Remote.address();
             if (ip == null) {
-                wrap("Connect the head unit to your home Wi-Fi (its Wi-Fi client) to use this.", 664, 350, 900, 19, AMBER);
+                wrap("Connect the head unit to your home Wi-Fi (its Wi-Fi client) to use this.", 664, 350, 900 + E, 20, AMBER);
             } else {
                 String url = "http://" + ip + ":" + Remote.PORT;
                 label("Open on your phone", 664, 350);
@@ -1634,7 +1638,7 @@ final class DashView extends View {
                 text("Last viewed: " + (lv == 0 ? "not yet" : Format.clock(lv)), 664, 548, 18, DIM, regular, Paint.Align.LEFT);
                 if (Remote.lastError != null) text("Error: " + Remote.lastError, 664, 576, 17, AMBER, regular, Paint.Align.LEFT);
                 if (!url.equals(qrFor)) { qrFor = url; qr = Qr.encode(url.getBytes(), -1); }
-                float size = 220, l = 1636, t = 334, m = size / (qr.length + 8);
+                float size = 220, l = 1636 + E, t = 334, m = size / (qr.length + 8);
                 p.setColor(0xFFFFFFFF); r.set(l, t, l + size, t + size); c.drawRoundRect(r, 10, 10, p);
                 p.setColor(0xFF000000);
                 for (int yy = 0; yy < qr.length; yy++) for (int xx = 0; xx < qr.length; xx++) {
@@ -1644,7 +1648,7 @@ final class DashView extends View {
             }
         }
         wrap("Uses the head unit's Wi-Fi client: while it's connected, wireless CarPlay can drop every 1–2 minutes. Never answers "
-            + "on the CarPlay hotspot. Works only while the head unit is awake.", 664, 630, 900, 16, GREY);
+            + "on the CarPlay hotspot. Works only while the head unit is awake.", 664, 630, 900 + E, 18, GREY);
     }
 
     private void secHomeAssistant(final SharedPreferences sp, final Context ctx) {
@@ -1665,7 +1669,7 @@ final class DashView extends View {
             String v = isInt ? String.valueOf(sp.getInt(x[1], Integer.parseInt(x[2]))) : sp.getString(x[1], x[2]);
             String shown = "mqttPass".equals(x[1]) ? (v.isEmpty() ? Format.DASH : "••••••") : v.isEmpty() ? Format.DASH : v;
             final boolean num = isInt;
-            float l = i % 2 == 0 ? 664 : 1290, rr = l + 566;
+            float l = i % 2 == 0 ? 664 : 1290 + E / 2, rr = l + 566 + E / 2;
             row(x[0], shown, l, rr, y + (i / 2) * 56, TEXT, new Runnable() { public void run() {
                 String cur = num ? String.valueOf(sp.getInt(x[1], Integer.parseInt(x[2]))) : sp.getString(x[1], x[2]);
                 int type = num ? InputType.TYPE_CLASS_NUMBER : "mqttPass".equals(x[1])
@@ -1680,11 +1684,11 @@ final class DashView extends View {
             } });
         }
         if (HomeAssistant.lastSent > 0) text("Last sent " + Format.clock(HomeAssistant.lastSent) + " · " + HomeAssistant.lastCount + " values", 664, 466, 18, DIM, regular, Paint.Align.LEFT);
-        button("Send test", 1696, 436, 1856, 484, false, mq, new Runnable() { public void run() { HomeAssistant.testNow = true; } });
+        button("Send test", 1696 + E, 436, 1856 + E, 484, false, mq, new Runnable() { public void run() { HomeAssistant.testNow = true; } });
         wrap("Publishes only (MQTT, with discovery: each value becomes a sensor): battery, charging state and power, time to limit, "
             + "limits, range, odometer, outside temperature, driving efficiency, battery temperature, place, preconditioning, "
             + "full charge, and this month's energy and cost. Home Assistant keeps the last values while the car is off.",
-            664, 536, 1100, 16, GREY);
+            664, 536, 1100 + E, 18, GREY);
     }
 
     private void secServer(final Context ctx) {
@@ -1693,14 +1697,14 @@ final class DashView extends View {
             text(srv.replaceFirst("^https?://", ""), 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
             text(Cloud.state + (Cloud.lastSent > 0 ? " · last sent " + Format.clock(Cloud.lastSent) : ""), 664, 200, 18,
                 Cloud.state.startsWith("connected") ? CYAN : AMBER, regular, Paint.Align.LEFT);
-            button("Unlink", 1696, 150, 1856, 198, false, true, new Runnable() { public void run() { Cloud.unlink(ctx); } });
+            button("Unlink", 1696 + E, 150, 1856 + E, 198, false, true, new Runnable() { public void run() { Cloud.unlink(ctx); } });
         } else {
             text("Not linked", 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
-            button("Link", 1696, 140, 1856, 188, true, true, new Runnable() { public void run() { linkCloud(); } });
+            button("Link", 1696 + E, 140, 1856 + E, 188, true, true, new Runnable() { public void run() { linkCloud(); } });
         }
         wrap("Status, sessions, and stop/resume while you're away, through a Kilowatch server you run yourself (Docker; see the "
             + "README). Stop and resume from there need “Let the page stop a charge” (Remote viewing) and changing settings on.",
-            664, 260, 1100, 18, DIM);
+            664, 260, 1100 + E, 20, DIM);
     }
 
     private void secDiagnostics(final Context ctx, Snapshot s) {
@@ -1715,14 +1719,14 @@ final class DashView extends View {
                 sp.edit().putBoolean("hwDraw", on).apply();
                 useHardware(on);
             } });
-        text("Save logs to USB", 664, 372, 21, TEXT, regular, Paint.Align.LEFT);
+        text("Save logs to USB", 664, 372, 24, TEXT, regular, Paint.Align.LEFT);
         wrap("Sessions, the readings log, commands sent and the power log, to a USB drive, for a bug report. Nothing that "
-            + "identifies the car, and no positions.", 664, 402, 980, 16, GREY);
-        button("Save to USB", 1656, 342, 1856, 390, false, true, new Runnable() { public void run() {
+            + "identifies the car, and no positions.", 664, 402, 980 + E, 18, GREY);
+        button("Save to USB", 1656 + E, 342, 1856 + E, 390, false, true, new Runnable() { public void run() {
             exportMsg = "Saving…";
             new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
         } });
-        if (exportMsg != null) wrap(exportMsg, 664, 476, 1100, 17, CYAN);
+        if (exportMsg != null) wrap(exportMsg, 664, 476, 1100 + E, 19, CYAN);
         if (s != null) text("Reading the car: " + Monitor.status + " · " + s.raw.size() + " values", 664, 660, 16, DIM, regular, Paint.Align.LEFT);
         else text("Reading the car: " + (Monitor.status == null ? "not yet" : Monitor.status), 664, 660, 16, DIM, regular, Paint.Align.LEFT);
     }
@@ -1730,7 +1734,7 @@ final class DashView extends View {
     private void secAbout(Context ctx) {
         text("Kilowatch " + Cloud.version(ctx), 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
         wrap("EV charging dashboard for Gen5W head units. Open source (AGPL-3.0): github.com/zpoon/gen5w-kilowatch. "
-            + "Report problems there, with the logs from Diagnostics.", 664, 210, 1100, 18, DIM);
+            + "Report problems there, with the logs from Diagnostics.", 664, 210, 1100 + E, 20, DIM);
     }
 
     private void linkCloud() {
@@ -1760,8 +1764,8 @@ final class DashView extends View {
     }
 
     private void away(Sessions.Session a, Snapshot s) {
-        p.setColor(0xB8040A0E); c.drawRect(-dx, 0, lw - dx, H, p);
-        hit(-dx, 0, lw - dx, H, new Runnable() { public void run() { awayDismissed = true; } });
+        p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, new Runnable() { public void run() { awayDismissed = true; } });
         r.set(560, 120, 1360, 600); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
         card(560, 120, 1360, 600);
         text("While the car was off", 600, 184, 34, TEXT, light, Paint.Align.LEFT);
