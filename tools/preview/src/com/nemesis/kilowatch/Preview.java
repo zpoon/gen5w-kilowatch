@@ -40,6 +40,7 @@ public final class Preview {
     }
 
     public static void main(String[] a) throws Exception {
+        DashView.animations = false;   // each screen drawn once, as it settles
         File out = new File(a[0]);
         out.mkdirs();
         Context ctx = new Context();
@@ -89,13 +90,13 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0)
             .set("VCRM_QCKCHRGPWR_CUSTOM", 2310).set("VCRM_QCHCHRGRMNTIMEVALCUSTOM", 14).set("DISPLAY_SOC", 76)
             .set("TARGET_SOC_QUICK", 160).set("ELECTRIC_DTE", 109).set("DTE_QUICK_CHARGER_SOC", 370).set("XEV_MIN_BATT_TEMP", 31), now);
-        shot(v, out, "11-fast-charging");
+        shot(v, out, "11-fast-charging"); android.graphics.Canvas.hardware = true; shot(v, out, "11-fast-charging-hw"); android.graphics.Canvas.hardware = false;
         // parked on a cold morning, the car conditioning the battery (its indicator on)
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
             .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 4200), now);
         PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
         PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = 9 * 60000;
-        shot(v, out, "12-conditioning");
+        shot(v, out, "12-conditioning"); android.graphics.Canvas.hardware = true; shot(v, out, "12-conditioning-hw"); android.graphics.Canvas.hardware = false;
         // parked and READY on a cold morning, conditioning switched on but not running: the button is suggested
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
             .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
@@ -190,7 +191,9 @@ public final class Preview {
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
-        shot(v, out, "8-remote");
+        String[] sec = { "changes", "star-keys", "pop-ups", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
+        for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        v.section = 0;
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
         long fcDay = com.nemesis.kilowatch.core.FullCharge.DAY;
         com.nemesis.kilowatch.core.FullCharge fc = new com.nemesis.kilowatch.core.FullCharge();
@@ -215,10 +218,19 @@ public final class Preview {
         shot(v, out, "2e-plan-monthly-waits");
         FullChargeControl.state = new com.nemesis.kilowatch.core.FullCharge();
         Monitor.latest = Decoder.decode(ac(), now);
-        v.page = 3;
-        v.page = 4; shot(v, out, "9-signals");
+
         Monitor.awaySession = ss.history().get(0);
         v.page = 0; shot(v, out, "10-away");
+        // a screen change half way through its slide and fade, and the press shade
+        Monitor.awaySession = null; v.awayDismissed = true;
+        DashView.animations = true;
+        v.page = 0; shot(v, null, null);
+        android.os.SystemClock.now += 10000;
+        v.page = 2; shot(v, null, null);
+        android.os.SystemClock.now += 70; shot(v, out, "0b-transition");
+        android.os.SystemClock.now += 1000;
+        v.onTouchEvent(new MotionEvent(52 * 1, 158, MotionEvent.ACTION_DOWN)); shot(v, out, "0c-pressed");
+        DashView.animations = false;
         System.out.println("wrote " + out);
     }
 

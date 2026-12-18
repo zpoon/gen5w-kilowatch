@@ -1,6 +1,6 @@
 package android.view;
 public class View {
-    public static final int LAYER_TYPE_SOFTWARE = 1;
+    public static final int LAYER_TYPE_NONE = 0, LAYER_TYPE_SOFTWARE = 1;
     private final android.content.Context ctx;
     public int width = 1920, height = 720;
     public View(android.content.Context c) { ctx = c; }
@@ -12,6 +12,7 @@ public class View {
     public void postInvalidate() { }
     public void postInvalidateDelayed(long d) { }
     public boolean performClick() { return true; }
+    public void playSoundEffect(int id) { }
     protected void onDraw(android.graphics.Canvas c) { }
     public boolean onTouchEvent(MotionEvent e) { return true; }
     public void draw(android.graphics.Canvas c) { onDraw(c); }

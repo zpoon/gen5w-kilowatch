@@ -6,6 +6,8 @@ import java.awt.image.BufferedImage;
 
 /** Java2D stand-in for the calls DashView makes, so the screens can be drawn off-car. */
 public class Canvas {
+    public static boolean hardware;   // the preview can draw as the hardware renderer would (fake glows)
+    public boolean isHardwareAccelerated() { return hardware; }
     final Graphics2D g;
     private final java.util.ArrayDeque<Object[]> stack = new java.util.ArrayDeque<Object[]>();
 

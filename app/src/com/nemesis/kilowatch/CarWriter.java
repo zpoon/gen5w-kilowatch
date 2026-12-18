@@ -27,13 +27,13 @@ final class CarWriter {
     private CarWriter() {}
 
     static boolean allowed(Context c) {
-        return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("allowChanges", false);
+        return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("allowChanges", true);
     }
 
     /** runs on a worker thread; returns one line per change for the screen */
     static List<String> send(Context c, HevSource car, Changes ch) {
         List<String> out = new ArrayList<String>();
-        if (!allowed(c)) { out.add("Changing settings is switched off (Remote & settings page)."); return out; }
+        if (!allowed(c)) { out.add("Changing settings is switched off (Settings)."); return out; }
         if (!car.connect()) { out.add("The EV service isn't answering: nothing sent."); return out; }
         ChargePlan to = ch.result;
         try {
@@ -117,7 +117,7 @@ final class CarWriter {
      * onScreen: the owner tapped Stop on the car's own screen, so "allow changes" is enough.
      */
     static synchronized String stop(Context c, String who, boolean onScreen) {
-        if (!allowed(c)) return "Changing settings is switched off: switch it on in Remote & settings.";
+        if (!allowed(c)) return "Changing settings is switched off: switch it on in Settings.";
         HevSource car = new HevSource();
         if (!car.connect()) return "The EV service isn't answering: nothing sent.";
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
