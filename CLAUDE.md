@@ -75,6 +75,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
   Settings > Pop-ups, `chargeEndPopup`, on by default).
+- Feel (`DashView`): taps play the system click (`playSoundEffect(CLICK)`, as stock buttons and
+  HMG-API's do; the car's touch-sound setting decides), a shade on the target from finger-down,
+  a 220 ms slide and fade into a new screen (`screenKey`; a settings section fades the right
+  side only), the popup slides in. The view draws in software (shadow glows), so frames during a
+  transition are as fast as the unit manages: check on a car. `animations` is off in the preview.
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`). Also the

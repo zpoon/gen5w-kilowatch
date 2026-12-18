@@ -40,6 +40,7 @@ public final class Preview {
     }
 
     public static void main(String[] a) throws Exception {
+        DashView.animations = false;   // each screen drawn once, as it settles
         File out = new File(a[0]);
         out.mkdirs();
         Context ctx = new Context();
@@ -220,6 +221,16 @@ public final class Preview {
 
         Monitor.awaySession = ss.history().get(0);
         v.page = 0; shot(v, out, "10-away");
+        // a screen change half way through its slide and fade, and the press shade
+        Monitor.awaySession = null; v.awayDismissed = true;
+        DashView.animations = true;
+        v.page = 0; shot(v, null, null);
+        android.os.SystemClock.now += 10000;
+        v.page = 2; shot(v, null, null);
+        android.os.SystemClock.now += 70; shot(v, out, "0b-transition");
+        android.os.SystemClock.now += 1000;
+        v.onTouchEvent(new MotionEvent(52 * 1, 158, MotionEvent.ACTION_DOWN)); shot(v, out, "0c-pressed");
+        DashView.animations = false;
         System.out.println("wrote " + out);
     }
 

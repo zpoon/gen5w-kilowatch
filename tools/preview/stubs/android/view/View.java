@@ -12,6 +12,7 @@ public class View {
     public void postInvalidate() { }
     public void postInvalidateDelayed(long d) { }
     public boolean performClick() { return true; }
+    public void playSoundEffect(int id) { }
     protected void onDraw(android.graphics.Canvas c) { }
     public boolean onTouchEvent(MotionEvent e) { return true; }
     public void draw(android.graphics.Canvas c) { onDraw(c); }

@@ -17,6 +17,7 @@ import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.MotionEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.widget.EditText;
 
@@ -140,6 +141,25 @@ final class DashView extends View {
         p.setShader(null);
 
         rail();
+        // a short slide and fade into a new screen (a rail tab, a session, the places editor),
+        // and a fade of the right side for another settings section
+        long t = SystemClock.uptimeMillis();
+        int key = screenKey();
+        if (key != shownKey) {
+            if (shownKey != Integer.MIN_VALUE && animations) {
+                boolean sectionOnly = key / 1000 == 3 && shownKey / 1000 == 3;
+                transAt = t;
+                transLeft = sectionOnly ? 624 : 104;
+                transDx = sectionOnly ? 0 : key > shownKey ? 56 : -56;
+            }
+            shownKey = key;
+        }
+        float k = transAt == 0 ? 1 : Math.min(1, (t - transAt) / (float) TRANS_MS);
+        float ease = 1 - (1 - k) * (1 - k) * (1 - k);
+        boolean moving = k < 1;
+        if (!moving) transAt = 0;
+        c.save();
+        if (moving) c.translate(transDx * (1 - ease), 0);
         if (page == 3) settings(s);
         else if (page == 2 && session != null) session(session);
         else if (page == 2) history();
@@ -147,6 +167,12 @@ final class DashView extends View {
         else if (page == 0) charging(s, accent);
         else if (page == 1 && editing) places(s);
         else plan(s);
+        c.restore();
+        if (moving) {   // the page's own background colour, fading out over the new screen
+            p.setColor(((int) (235 * (1 - ease)) << 24) | 0x0B1218);
+            c.drawRect(transLeft, 0, W, H, p);
+        }
+        pressed(t);
         if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
         Sessions.Session a = Monitor.awaySession;
@@ -155,7 +181,37 @@ final class DashView extends View {
 
         boolean animate = page == 0 && s != null && (s.state == Snapshot.State.AC || s.state == Snapshot.State.DC
             || s.state == Snapshot.State.V2L || heating(s));
-        postInvalidateDelayed(animate ? 50 : 1000);
+        postInvalidateDelayed(moving || pressedHit != null ? 16 : animate ? 50 : 1000);
+    }
+
+    // ---------------------------------------------------------------- feel: transitions, press, sound
+
+    /** off in the off-car preview, which draws each screen once */
+    static boolean animations = true;
+    private static final long TRANS_MS = 220, PRESS_MS = 140;
+    private int shownKey = Integer.MIN_VALUE;
+    private long transAt;
+    private float transLeft, transDx;
+
+    /** which screen is showing: the rail tab, then the screen within it */
+    private int screenKey() {
+        int k = page * 1000;
+        if (page == 1 && editing) k += 1;
+        if (page == 2 && session != null) k += 1;
+        if (page == 3) k += section * 10;
+        return k;
+    }
+
+    private Hit pressedHit;
+    private long pressedUntil;
+
+    /** a light shade over what's under the finger, held a moment after it lifts */
+    private void pressed(long t) {
+        Hit h = pressedHit;
+        if (h == null) return;
+        if (pressedUntil != 0 && t > pressedUntil) { pressedHit = null; return; }
+        p.setColor(0x22FFFFFF);
+        c.drawRoundRect(h.r, 14, 14, p);
     }
 
     // ---------------------------------------------------------------- widgets
@@ -729,7 +785,7 @@ final class DashView extends View {
     String popupTitle;                 // null: no popup (package-visible for the preview)
     private List<String> popupLines;
     private boolean popupBusy;
-    private long popupUntil;
+    private long popupUntil, popupAt;
     private int placeIdx;
     private int deleteArmed = -1;   // a place's Delete tapped once
     boolean costEdit;               // the place's cost sheet is open (places editor)
@@ -911,6 +967,7 @@ final class DashView extends View {
     /** "Sending…" until the task is done, then its lines for a few seconds */
     private void run(final String title, final Task t) {
         if (popupBusy) return;   // one at a time: a second tap while sending does nothing
+        if (popupTitle == null) popupAt = SystemClock.uptimeMillis();
         popupTitle = title;
         popupLines = null;
         popupBusy = true;
@@ -924,6 +981,7 @@ final class DashView extends View {
     }
 
     void show(String title, List<String> lines, long ms) {
+        if (popupTitle == null) popupAt = SystemClock.uptimeMillis();
         popupTitle = title;
         popupLines = lines;
         popupBusy = false;
@@ -939,6 +997,10 @@ final class DashView extends View {
         float h = 76 + (popupBusy ? 34 : 0);
         p.setTextSize(19); p.setTypeface(regular);
         for (String l : lines) h += 30 * Math.max(1, (int) Math.ceil(p.measureText(l) / 740f));
+        float k = animations ? Math.min(1, (SystemClock.uptimeMillis() - popupAt) / 180f) : 1;
+        if (k < 1) postInvalidateDelayed(16);
+        c.save();
+        c.translate(0, -18 * (1 - k) * (1 - k));
         r.set(560, 24, 1360, 24 + h);
         p.setColor(0x66000000); r.offset(0, 6); c.drawRoundRect(r, 18, 18, p); r.offset(0, -6);   // shadow
         p.setColor(0xFF131D27); c.drawRoundRect(r, 18, 18, p);
@@ -948,6 +1010,7 @@ final class DashView extends View {
         float y = 104;
         if (popupBusy) text("Sending, then reading back what the car took", 592, y, 18, DIM, regular, Paint.Align.LEFT);
         for (String l : lines) y = wrap(l, 592, y, 740, 19, CYAN) + 4;
+        c.restore();
         if (!popupBusy) hit(560, 24, 1360, 24 + h, new Runnable() { public void run() { popupTitle = null; } });
     }
 
@@ -1663,18 +1726,36 @@ final class DashView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() != MotionEvent.ACTION_UP) return true;
         float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;
-        for (int i = hits.size() - 1; i >= 0; i--) {
-            Hit h = hits.get(i);
-            if (h.r.contains(x, y)) {
-                if (h.run != null) h.run.run();
-                performClick();
-                break;
-            }
+        int act = e.getAction();
+        if (act == MotionEvent.ACTION_DOWN) {   // shade what's under the finger straight away
+            Hit h = find(x, y);
+            pressedHit = h != null && h.run != null ? h : null;
+            pressedUntil = 0;
+            invalidate();
+            return true;
         }
+        if (act == MotionEvent.ACTION_CANCEL) { pressedHit = null; invalidate(); return true; }
+        if (act != MotionEvent.ACTION_UP) return true;
+        Hit h = find(x, y);
+        if (h != null) {
+            if (h.run != null) {
+                // the head unit's own touch sound, as its stock buttons (and HMG-API's) make;
+                // the car's touch-sound setting decides whether it plays
+                playSoundEffect(SoundEffectConstants.CLICK);
+                h.run.run();
+            }
+            performClick();
+        }
+        if (pressedHit != null) pressedUntil = SystemClock.uptimeMillis() + PRESS_MS;
         invalidate();
         return true;
+    }
+
+    /** the tap target on top at this point (the last one drawn) */
+    private Hit find(float x, float y) {
+        for (int i = hits.size() - 1; i >= 0; i--) if (hits.get(i).r.contains(x, y)) return hits.get(i);
+        return null;
     }
 
     @Override
