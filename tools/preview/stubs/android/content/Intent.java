@@ -4,4 +4,6 @@ public class Intent {
     public Intent() { } public Intent(Context c, Class<?> k) { } public Intent(String a) { }
     public Intent setClass(Context c, Class<?> k) { return this; }
     public String getAction() { return null; }
+    public Intent putExtra(String k, String v) { return this; }
+    public Intent putExtra(String k, boolean v) { return this; }
 }

@@ -86,7 +86,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   "Kilowatch: Precondition" in ButtonSettings; a press broadcasts
   `com.nemesis.kilowatch.action.PRECONDITION` (HMG-API's launcher receiver sends it), and
   `StarKey` runs `PrecondControl.toggle` with the latest reading, as the button does, and says
-  what happened with the car's own toast. No ★ key without HMG-API (the stock list is fixed).
+  what happened with the car's own toast. Without HMG-API (NEMESIS package): the head unit's ★
+  from the app (Remote & settings switch, `StarKey.setHeadUnit`: the mode service's
+  `setCustomKey`, no caller check, takes effect at once; the previous action kept in `starPrev`);
+  the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the service): post.sh
+  with `KILOWATCH-WHEEL-STAR` on the install drive. preun.sh puts a key that points at Kilowatch
+  back to None and notes it (`star.head`/`star.wheel` in the state folder), so an update's post.sh
+  points it back. Test: `tests/test_star.sh`. Not yet tried on a car.
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:

@@ -201,6 +201,13 @@ offering it.
 Only works while the head unit is awake: with the car off it is suspended and the page
 doesn't answer.
 
+## The ★ key (not a vehicle command)
+
+Kilowatch can point the head unit's ★ key at itself (`IModeManager.setCustomKey`, the call the
+car's own button settings make; `persist.sys.key.custom`) and, as root at install, the wheel's
+(`persist.sys.key.swrccustom`). That changes only what action a key press broadcasts; nothing is
+sent on the car's network. A press then runs the Precondition toggle, with its usual checks.
+
 ## Not called
 
 Everything else, among them `setV2LMode`, `setV2XDischrgLimSocVal`, `setV2XInstantRun`,
