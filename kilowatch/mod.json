@@ -39,6 +39,13 @@
         "icon_disabled": "icons/icon_disabled.png",
         "icon_disabled_night": "icons/icon_disabled_night.png"
       }
+    ],
+    "star_key": [
+      {
+        "id": "precondition",
+        "title": "Kilowatch: Precondition",
+        "broadcast": "com.nemesis.kilowatch.action.PRECONDITION"
+      }
     ]
   }
 }
