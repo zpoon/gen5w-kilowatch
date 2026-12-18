@@ -80,6 +80,8 @@ public final class Preview {
         Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
         Monitor.notice("At Home: sent Home (AC charge limit 80%). Charge limits set: AC 80%, DC 80%");
         shot(v, out, "1-charging");
+        // with the car's top bar showing: the view is shorter (the bar's height here is a guess)
+        v.height = 640; shot(v, out, "0-with-top-bar"); v.height = 720;
         // fast charging (DC): 231 kW, 38% to an 80% DC limit
         String keep = Monitor.notice;
         Monitor.notice = null;
@@ -184,7 +186,7 @@ public final class Preview {
     }
 
     static void shot(DashView v, File dir, String name) {
-        BufferedImage img = new BufferedImage(1920, 720, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         v.onDraw(new Canvas(img));
         if (dir == null) return;
         try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
