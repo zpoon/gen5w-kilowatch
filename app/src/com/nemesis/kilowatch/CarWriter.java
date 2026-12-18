@@ -27,7 +27,7 @@ final class CarWriter {
     private CarWriter() {}
 
     static boolean allowed(Context c) {
-        return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("allowChanges", false);
+        return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("allowChanges", true);
     }
 
     /** runs on a worker thread; returns one line per change for the screen */

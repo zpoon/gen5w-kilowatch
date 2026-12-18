@@ -11,8 +11,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`, and for the
   Precondition button only `setBattCondRouteDis`, `setBattCondRemainTime`, `setBattCondEvStation`;
   reviews in `notes/vehicle-commands.md`),
-  only through `CarWriter`, only when the owner switched changes on (default off), each shown
-  first, logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
+  only through `CarWriter`, only while "Let Kilowatch change charge settings" is on (default on
+  since 2026-12-18, owner's call; an owner can switch it off), each sent on the owner's tap (or
+  the owner's own automations: places on arrival, full charges), logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
   `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
   say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.

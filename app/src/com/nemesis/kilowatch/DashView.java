@@ -1393,7 +1393,7 @@ final class DashView extends View {
     private void settings(Snapshot s) {
         final SharedPreferences sp = prefs();
         final Context ctx = getContext();
-        boolean allow = sp.getBoolean("allowChanges", false);
+        boolean allow = sp.getBoolean("allowChanges", true);
 
         // the list: each section with one line on how it's set
         card(128, 24, 600, 696);
@@ -1453,8 +1453,8 @@ final class DashView extends View {
         switchRow("Let Kilowatch change charge settings",
             allow ? "On: each change is sent when you tap it, logged, and read back from the car." : "Off: Kilowatch only reads.",
             allow ? CYAN : GREY, allow, 160, new Runnable() { public void run() {
-                sp.edit().putBoolean("allowChanges", !sp.getBoolean("allowChanges", false)).apply();
-                CarWriter.log(ctx, "changes " + (sp.getBoolean("allowChanges", false) ? "allowed" : "off"));
+                sp.edit().putBoolean("allowChanges", !sp.getBoolean("allowChanges", true)).apply();
+                CarWriter.log(ctx, "changes " + (sp.getBoolean("allowChanges", true) ? "allowed" : "off"));
             } });
         wrap("This covers everything Kilowatch can send to the car: charge limits, AC current, off-peak hours and departures "
             + "(presets and places on the Plan page, and places on arrival), full charges, Stop charging, and preconditioning. "

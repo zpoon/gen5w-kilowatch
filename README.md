@@ -63,7 +63,7 @@ All three are off by default. The phone page and Home Assistant need the head un
 | ![Remote page](docs/mockups/remote-page.png) |
 
 ### Safe to try
-- **Read-only until you say so.** Changing the car's settings is off until you turn on *Let Kilowatch change charge settings*.
+- **You decide what changes.** Kilowatch changes the car's charge settings only when you tap something, or with features you set up yourself (places, full charges). To make it read-only, switch off *Let Kilowatch change charge settings* in Settings.
 - **Only reviewed settings, through the car's own services.** Each one was checked on its own (`notes/vehicle-commands.md`), and nothing else is ever sent.
 - **Your data stays yours.** Kilowatch never reads your VIN, serial numbers or Plug & Charge contract IDs.
 - **Updates keep your history, places and settings.**
