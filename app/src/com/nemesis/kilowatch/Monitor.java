@@ -118,6 +118,7 @@ public final class Monitor extends Service {
             Sessions.Session a = sessions.away(s);
             if (a != null) awaySession = a;
         }
+        if (!odoChecked) fixOdometer(s);   // before anything new is logged
         sessions.update(s);
         latest = s;
         Awake.tick(this, s);
@@ -356,5 +357,23 @@ public final class Monitor extends Service {
         // a toast lasts about 3.5 s; sent twice in a row it stays up about 7 s
         StarKey.toast(this, "Kilowatch: " + msg);
         StarKey.toast(this, "Kilowatch: " + msg);
+    }
+    /**
+     * Once: sessions logged on a car showing miles before 2026-12-18 kept the odometer 1.609×
+     * too high (it was read as miles; it's km, Decoder.odometer). Corrected here, after which
+     * every reading is km. A car showing km had it right.
+     */
+    private boolean odoChecked;
+
+    private void fixOdometer(Snapshot s) {
+        SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
+        if (p.getBoolean("odoKm", false)) { odoChecked = true; return; }
+        if (s.raw.get("TRIP_UNIT") == null || Float.isNaN(s.soc)) return;   // the car's unit not read yet: next time
+        odoChecked = true;
+        if (s.miles) {
+            int n = sessions.scaleOdometer(1 / 1.609344f);
+            CarWriter.log(this, "odometer: " + n + " logged readings corrected (were read as miles; the car gives km)");
+        }
+        p.edit().putBoolean("odoKm", true).apply();
     }
 }
