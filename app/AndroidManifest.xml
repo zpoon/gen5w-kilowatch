@@ -32,6 +32,12 @@
     </activity>
     <service android:name=".Monitor" android:exported="false" />
     <receiver android:name=".Awake$Alarm" android:exported="false" />
+    <!-- the ★ key through HMG-API (kilowatch/mod.json "star_key"): start or cancel preconditioning -->
+    <receiver android:name=".StarKey" android:exported="true">
+      <intent-filter>
+        <action android:name="com.nemesis.kilowatch.action.PRECONDITION" />
+      </intent-filter>
+    </receiver>
     <receiver android:name=".Monitor$Boot" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

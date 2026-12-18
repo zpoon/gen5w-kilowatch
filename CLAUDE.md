@@ -82,6 +82,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   battery under 21 °C, and "allow changes" on. Cancelled on the owner's tap, no confirmation in
   2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
+- `StarKey` (2026-12-18): the ★ key through HMG-API. `kilowatch/mod.json` `star_key` offers
+  "Kilowatch: Precondition" in ButtonSettings; a press broadcasts
+  `com.nemesis.kilowatch.action.PRECONDITION` (HMG-API's launcher receiver sends it), and
+  `StarKey` runs `PrecondControl.toggle` with the latest reading, as the button does, and says
+  what happened with the car's own toast. No ★ key without HMG-API (the stock list is fixed).
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
