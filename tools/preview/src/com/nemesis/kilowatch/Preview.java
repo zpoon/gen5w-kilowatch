@@ -194,6 +194,7 @@ public final class Preview {
         String[] sec = { "changes", "star-keys", "pop-ups", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
         v.section = 0;
+        v.height = 640; shot(v, out, "0d-settings-with-top-bar"); v.height = 720;
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
         long fcDay = com.nemesis.kilowatch.core.FullCharge.DAY;
         com.nemesis.kilowatch.core.FullCharge fc = new com.nemesis.kilowatch.core.FullCharge();
@@ -221,6 +222,14 @@ public final class Preview {
 
         Monitor.awaySession = ss.history().get(0);
         v.page = 0; shot(v, out, "10-away");
+        // every page with the car's top bar showing (a shorter, so wider, view)
+        Sessions.Session awayWas = Monitor.awaySession; Monitor.awaySession = null;
+        v.height = 640;
+        v.page = 1; shot(v, out, "tb-plan");
+        v.page = 2; v.session = null; shot(v, out, "tb-history");
+        v.page = 3; v.section = 5; shot(v, out, "tb-settings-home-assistant");
+        v.section = 4; shot(v, out, "tb-settings-remote");
+        v.section = 0; v.height = 720; Monitor.awaySession = awayWas;
         // a screen change half way through its slide and fade, and the press shade
         Monitor.awaySession = null; v.awayDismissed = true;
         DashView.animations = true;
