@@ -1283,9 +1283,14 @@ final class DashView extends View {
             return;
         }
         boolean has = com.nemesis.kilowatch.core.Geofence.hasSpot(e);
-        final boolean fix = System.currentTimeMillis() - Monitor.fixTime < 120000;
-        text(has ? "Saved: sent automatically when you arrive" : fix ? "Not set: park here and save it" : "Not set (no GPS position yet)",
-            160, 532, 17, has ? CYAN : GREY, regular, Paint.Align.LEFT);
+        // a spot is saved while parked: a position up to 10 min old is still where the car is
+        long age = Monitor.fixAge();
+        final boolean fix = age < 600000;
+        String why = "ok".equals(Monitor.gps) || Monitor.gps.startsWith("waiting") ? "no GPS position yet" : Monitor.gps;
+        String line = has ? "Saved: sent automatically when you arrive"
+            : fix ? "Not set: park here and save it" + (age > 60000 ? " (position from " + age / 60000 + " min ago)" : "")
+            : "Not set (" + why + ")";
+        text(line, 160, 532, 17, has ? CYAN : fix ? GREY : AMBER, regular, Paint.Align.LEFT);
         text("Radius", 160, 584, 18, DIM, regular, Paint.Align.LEFT);
         stepper(370, 576, e.radius + " m", 90, new Runnable() { public void run() { e.radius = clamp(e.radius - 50, 50, 1000); } },
             new Runnable() { public void run() { e.radius = clamp(e.radius + 50, 50, 1000); } });
@@ -1727,6 +1732,9 @@ final class DashView extends View {
             new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
         } });
         if (exportMsg != null) wrap(exportMsg, 664, 476, 1100 + E, 19, CYAN);
+        long ga = Monitor.fixAge();
+        text("GPS: " + (ga == Long.MAX_VALUE ? Monitor.gps : "last position " + (ga < 60000 ? ga / 1000 + " s" : ga / 60000 + " min") + " ago"
+            + (Monitor.gps.startsWith("the head") || Monitor.gps.startsWith("no GPS") ? " · " + Monitor.gps : "")), 664, 630, 16, DIM, regular, Paint.Align.LEFT);
         if (s != null) text("Reading the car: " + Monitor.status + " · " + s.raw.size() + " values", 664, 660, 16, DIM, regular, Paint.Align.LEFT);
         else text("Reading the car: " + (Monitor.status == null ? "not yet" : Monitor.status), 664, 660, 16, DIM, regular, Paint.Align.LEFT);
     }
