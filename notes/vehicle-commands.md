@@ -186,6 +186,46 @@ a step?) can only be guessed, and a wrong one is sent straight to the charge con
 Not built. If an owner of a car whose screen has a DC power setting sends a log of it
 changing, it can be reviewed then.
 
+## What the battery would accept while DC charging: review draft, not built
+
+Goal: tell a slow charger from a battery that is limiting itself. The EV service has no such
+reading (its flags give the power going in, `VCRM_QCKCHRGPWR_CUSTOM` still unconfirmed, the DC
+time left, the DC limit and the charge alarm codes `VCMS_CHGALARM_STA`/`_SUBCODE`; nothing the
+car asks for or the charger offers). The battery controller (BMS) knows: on Hyundai/Kia EVs its
+main status block (UDS `22 01 01`) is documented by OBD tools to carry the maximum charge power
+it will take now, the pack current and the pack voltage (current × voltage = power going in).
+The exact bytes differ between models and are **not checked on our car**.
+
+What the car's request to the charger is (the DC charging conversation with the station) is
+not visible from the head unit; the BMS limit is the nearest thing, and the useful one: battery
+allows 200 kW and 60 kW goes in = the charger or station is limiting.
+
+Two ways, in order of preference:
+
+1. **Listen only (as Battery Watchdog).** The car's own diagnosis service (`hscand`) asks the
+   BMS for `22 01 05` and `22 01 02`-`04` about every 5 min through the MICOM, and `MicomD` logs
+   the answers. If it also asks for `22 01 01`, and often enough while DC charging, Kilowatch
+   only needs to read that log: nothing sent to the car. Not known yet; first step: a log of a DC
+   charge with `logcat -v time -s MicomD:D` kept on the unit, searched for `62 01 01` (only the
+   count and times of those lines kept out of it, see below). An app needs `READ_LOGS` for
+   logcat, which a plain app on 4.4 doesn't get, so the reader would be a root service in the
+   NEMESIS package (`package/`) writing decoded numbers to a file the app reads, as Battery
+   Watchdog's `bms_watch` does. Every 5 min is too slow for a curve; useful only for a
+   "battery would accept" check now and then.
+2. **Ask ourselves.** Send `22 01 01` through the MICOM diagnosis relay (go-micomd's EV6 notes)
+   about every 30 s, only while DC charging. A read-only diagnostic service, but it is a new
+   message on the car's bus from us, and it could clash with `hscand`'s own session. Needs its
+   own review (`CLAUDE.md`: no own frames without one) and a test that `hscand`'s polls carry on.
+   Not before option 1 has shown whether it's needed.
+
+Either way: **no MicomD line is ever kept.** The same polls read the VIN (`62 f1 90`); only
+the decoded numbers go anywhere (as Battery Watchdog). A value is used only if the block's
+battery level matches the car's own within 2 points, which also turns it off on a car whose
+block has another layout. Only while DC charging; nothing on AC.
+
+On screen (mockup, 2026-12-15): a second line on the DC session's curve, "battery would accept",
+and a note such as "charger was limiting from 45% to 80%" where the two stay apart.
+
 ## Stopping a charge from the remote page
 
 Asked for by the owner (2026-12-07). Uses `setTargetSOC` (above), nothing new: the limit of
