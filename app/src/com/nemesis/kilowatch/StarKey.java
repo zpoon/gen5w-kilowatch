@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
+import com.nemesis.kilowatch.core.Snapshot;
+
 /**
  * The ★ key (head unit or steering wheel), through HMG-API: kilowatch/mod.json offers
  * "Kilowatch: Precondition" in the car's button settings, and a press sends ACTION here.
@@ -19,7 +21,8 @@ public final class StarKey extends BroadcastReceiver {
     public void onReceive(final Context c, Intent i) {
         if (!ACTION.equals(i.getAction())) return;
         final Context app = c.getApplicationContext();
-        if (Monitor.latest == null) {   // Kilowatch's service isn't reading the car yet
+        final Snapshot last = Monitor.latest;
+        if (last == null || System.currentTimeMillis() - last.time > 30000) {   // not reading the car (yet, or now)
             app.startService(new Intent(app, Monitor.class));
             toast(app, "Kilowatch is starting: press ★ again in a moment.");
             return;
@@ -29,9 +32,9 @@ public final class StarKey extends BroadcastReceiver {
             public void run() {
                 try {
                     long before = Monitor.noticeTime;
-                    PrecondControl.toggle(app, Monitor.latest);
+                    PrecondControl.toggle(app, last);
                     String said = Monitor.noticeTime != before ? Monitor.notice : null;
-                    toast(app, said != null ? said : "Precondition: " + PrecondControl.state.status(Monitor.latest, System.currentTimeMillis()));
+                    toast(app, said != null ? said : "Precondition: " + PrecondControl.state.status(last, System.currentTimeMillis()));
                 } catch (Throwable t) {
                     toast(app, "Kilowatch: couldn't start preconditioning (" + HevSource.root(t) + ")");
                 } finally {
