@@ -138,19 +138,49 @@ public final class Monitor extends Service {
             lat = l.getLatitude(); lon = l.getLongitude();
             accuracy = l.hasAccuracy() ? l.getAccuracy() : 50f;
             fixTime = System.currentTimeMillis();
+            gps = "ok";
         }
         public void onStatusChanged(String p, int st, Bundle b) { }
-        public void onProviderEnabled(String p) { }
-        public void onProviderDisabled(String p) { }
+        public void onProviderEnabled(String p) { gps = "waiting for a position"; }
+        public void onProviderDisabled(String p) { gps = "the head unit's GPS is off"; }
     };
 
+    /** what the GPS is doing, for the places editor and Settings > Diagnostics */
+    static volatile String gps = "starting";
+
+    /**
+     * Updates every 10 s, also while standing still (a minimum distance would stop them once
+     * parked, and a parked car is when a spot is saved), and the head unit's last known
+     * position to start from, so there is one before the car moves.
+     */
     private void startLocation() {
         try {
             LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10000, 10, where);
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10000, 0, where);
+            gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ? "waiting for a position" : "the head unit's GPS is off";
+            lastKnown(lm);
         } catch (Throwable t) {
-            status = "no GPS: " + HevSource.root(t);
+            gps = "no GPS: " + HevSource.root(t);
+            status = gps;
         }
+    }
+
+    /** the head unit's last known GPS position, if it's newer than ours (by its age since boot) */
+    private void lastKnown(LocationManager lm) {
+        Location l = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+        if (l == null) return;
+        long ageMs = (android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1000000L;
+        if (ageMs < 0 || ageMs > 24 * 3600000L) return;
+        long at = System.currentTimeMillis() - ageMs;
+        if (at <= fixTime) return;
+        lat = l.getLatitude(); lon = l.getLongitude();
+        accuracy = l.hasAccuracy() ? l.getAccuracy() : 50f;
+        fixTime = at;
+    }
+
+    /** how old the position is, in ms (Long.MAX_VALUE: none yet) */
+    static long fixAge() {
+        return fixTime == 0 ? Long.MAX_VALUE : Math.max(0, System.currentTimeMillis() - fixTime);
     }
 
     private int fenceList = -1;
@@ -171,7 +201,10 @@ public final class Monitor extends Service {
         if (fence == null) fence = new Geofence(p.getInt("fenceAt", -1), s.plugged);
         final ChargePlan[] places = Plans.all(this);
         if (fence.at >= places.length) fence.at = -1;
-        boolean fresh = System.currentTimeMillis() - fixTime < 120000;
+        if (fixAge() > 15000) {
+            try { lastKnown((LocationManager) getSystemService(LOCATION_SERVICE)); } catch (Throwable ignored) { }
+        }
+        boolean fresh = fixAge() < 120000;
         int before = fence.at;
         final int k = fence.update(fresh ? lat : Double.NaN, fresh ? lon : Double.NaN, accuracy, s.plugged, places);
         if (fence.at != before) p.edit().putInt("fenceAt", fence.at).apply();
