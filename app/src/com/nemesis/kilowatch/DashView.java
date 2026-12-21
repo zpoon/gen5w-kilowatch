@@ -183,6 +183,7 @@ final class DashView extends View {
         long t = SystemClock.uptimeMillis();
         int key = screenKey();
         if (key != shownKey) {
+            pressedHit = null;   // the shade belongs to the old screen
             if (shownKey != Integer.MIN_VALUE && animations) {
                 boolean sectionOnly = key / 1000 == 3 && shownKey / 1000 == 3;
                 transAt = t;
@@ -252,6 +253,12 @@ final class DashView extends View {
         Hit h = pressedHit;
         if (h == null) return;
         if (pressedUntil != 0 && t > pressedUntil) { pressedHit = null; return; }
+        // only while something tappable is still there: a tap that changed the screen (a new
+        // page, a sheet or popup closed, a button gone) would leave a ghost of the old button
+        // over the new screen until the shade times out
+        boolean still = false;
+        for (Hit o : hits) if (o.r.left == h.r.left && o.r.top == h.r.top && o.r.right == h.r.right && o.r.bottom == h.r.bottom) { still = true; break; }
+        if (!still) { pressedHit = null; return; }
         p.setColor(0x22FFFFFF);
         c.drawRoundRect(h.r, 14, 14, p);
     }
