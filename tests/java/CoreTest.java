@@ -580,6 +580,12 @@ public class CoreTest {
         check(Math.abs(Decoder.decode(driving().set("DATC_OUTSIDE_TEMP", -35), 0).outsideC + 3.5f) < 0.01f, "outside temperature: tenths of a degree");
     }
 
+    static void limitUnits() {
+        check(Decoder.percent(200) == 100 && Decoder.percent(160) == 80 && Decoder.percent(100) == 50,
+            "limits: the car's half steps, 100 is 50 %: " + Decoder.percent(100));
+        check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
+    }
+
     static void recover() {
         long min = 60000;
         Mem m = new Mem();
@@ -720,6 +726,7 @@ public class CoreTest {
         timeOfUse();
         pauses();
         recover();
+        limitUnits();
         odometer();
         odometerFix();
         chargeEnd();
