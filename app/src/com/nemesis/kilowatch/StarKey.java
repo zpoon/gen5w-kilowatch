@@ -9,7 +9,7 @@ import com.nemesis.kilowatch.core.Snapshot;
 /**
  * The ★ key (head unit or steering wheel). Through HMG-API, kilowatch/mod.json offers
  * "Kilowatch: Precondition" and "Kilowatch: Charge port" in the car's button settings;
- * with the NEMESIS package, Settings > Star keys points a key at one of them. A press sends
+ * with the NEMESIS package, Settings > Keys and pop-ups points a key at one of them. A press sends
  * the chosen action here.
  *   Precondition works like the button on the Charging page: starts the car's battery warming,
  *   or cancels it if Kilowatch started it, with the same checks (changes allowed, READY,

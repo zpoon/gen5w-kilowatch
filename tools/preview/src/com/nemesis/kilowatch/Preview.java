@@ -82,7 +82,7 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac(), now);
 
         Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
-        Monitor.notice("At Home: sent Home (AC charge limit 80%). Charge limits set: AC 80%, DC 80%");
+        Monitor.notice("At Home · settings sent");
         v.newsDue = false;   // the What's new card only in its own shot (15)
         shot(v, out, "1-charging");
         // with the car's top bar showing: the view is shorter (the bar's height here is a guess)
@@ -120,7 +120,7 @@ public final class Preview {
             .set("MICOM_GEAR_P", 1), now);
         shot(v, out, "14-parked-charge-port");
         // the last session card opens that session's page; Back returns to the Charging page
-        tap(v, 1676, 200); shot(v, out, "14b-last-session-opened");
+        tap(v, 1676, 570); shot(v, out, "14b-last-session-opened");
         tap(v, 240, 656); System.out.println("back from the last session: page " + v.page + (v.session == null ? ", closed" : ", still open"));
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1).set("BCM_CDM_STATE", 1), now);
@@ -148,11 +148,13 @@ public final class Preview {
         v.popupTitle = null;
         v.page = 1; tap(v, 1800, 57); shot(v, out, "2h-plan-edit-mode");   // Edit: presets and places open to change
         tap(v, 1100, 508); v.planEdit = false; shot(v, out, "4-places");   // Home, in edit mode
-        tap(v, 1820, 262);   // change off-peak on
-        tap(v, 1820, 446);   // change departures on
-        shot(v, out, "5-places-editing");
-        tap(v, 1750, 320);   // Only
-        shot(v, out, "5e-places-off-peak-only");
+        tap(v, 1200, 300);   // off-peak hours: its sheet
+        shot(v, out, "5f-off-peak-as-the-car");
+        tap(v, 1432, 214); tap(v, 1050, 464);   // set them here, off-peak only
+        shot(v, out, "5e-off-peak-sheet");
+        tap(v, 1380, 578); tap(v, 1200, 420);   // Done; departures
+        tap(v, 1432, 172); shot(v, out, "5g-departures-sheet");
+        tap(v, 1380, 620); shot(v, out, "5-places-editing");
         // several places of the owner's own, with costs: Work is free, a friend's place
         int pw = Plans.add(ctx), pf = Plans.add(ctx), pg = Plans.add(ctx);
         com.nemesis.kilowatch.core.ChargePlan w = Plans.place(ctx, 1); w.rate = 0; Plans.savePlace(ctx, 1, w);
@@ -217,17 +219,24 @@ public final class Preview {
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
-        String[] sec = { "changes", "star-keys", "pop-ups", "smart-charging", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
+        String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "help" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        String[] rem = { "phone", "home-assistant", "server" };
+        v.section = 4;
+        for (int i = 0; i < rem.length; i++) { v.remotePage = i + 1; shot(v, out, "8e" + (i + 1) + "-remote-" + rem[i]); }
+        v.remotePage = 0;
+        ctx.getSharedPreferences("settings", 0).edit().putBoolean("plugReminder", true).apply();
+        v.section = 2; shot(v, out, "8c1-plug-in-reminder-no-spot");
+        ctx.getSharedPreferences("settings", 0).edit().putBoolean("plugReminder", false).apply();
         // a head unit key change the car's key service never answered (#36), and a wheel change on its way
         StarKey.headPending = new StarKey.Pending(StarKey.PORT, System.currentTimeMillis() - 10000);
         StarKey.wheelPending = new StarKey.Pending(StarKey.PRECONDITION, System.currentTimeMillis());
-        v.section = 1; shot(v, out, "8b2-star-keys-not-answering");
+        v.section = 2; shot(v, out, "8c2-star-keys-not-answering");
         StarKey.headPending = null; StarKey.wheelPending = null;
         // the wheel key's root service didn't answer (#36)
         StarKey.wheelSaid = "No answer: this needs the Kilowatch NEMESIS package's service (with HMG-API, use the car's button settings).";
         StarKey.wheelSaidAt = System.currentTimeMillis();
-        shot(v, out, "8b3-star-keys-wheel-no-answer");
+        shot(v, out, "8c3-star-keys-wheel-no-answer");
         StarKey.wheelSaid = null;
         // Smart charging after three weeks at Home: leaves 7:40 on weekdays, 9:30 at weekends; tonight's plan
         {
@@ -255,9 +264,9 @@ public final class Preview {
             fs.write(com.nemesis.kilowatch.core.Habits.LOG, tb.toString());
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", true).apply();
             v.learned = null;
-            v.section = 3; shot(v, out, "8d1-smart-charging-one");
+            v.section = 1; shot(v, out, "8b1-smart-charging-one");
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", false).apply();
-            shot(v, out, "8d5-smart-charging-changes-off");
+            shot(v, out, "8b5-smart-charging-changes-off");
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).apply();
             com.nemesis.kilowatch.core.ChargePlan homeWas = Plans.all(ctx)[0], home = Plans.all(ctx)[0];
             home.lat = 40; home.lon = -75; home.radius = 100; Plans.savePlace(ctx, 0, home);
@@ -269,7 +278,7 @@ public final class Preview {
             jp.departure = k.getTimeInMillis(); jp.ready = jp.departure - 30 * 60000L; jp.startMin = 2 * 60 + 10; jp.endMin = 9 * 60 + 40;
             SmartCharge.active = jp;
             v.learned = null;
-            v.section = 3; shot(v, out, "8d2-smart-charging-learned");
+            v.section = 1; shot(v, out, "8b2-smart-charging-learned");
             // tonight as a picture: plugged in 6:40 PM at 38 %, just enough 65 %, just in time, warmed to 72 °F
             k.setTimeInMillis(System.currentTimeMillis()); k.set(java.util.Calendar.HOUR_OF_DAY, 18); k.set(java.util.Calendar.MINUTE, 40);
             long plugAt = k.getTimeInMillis();
@@ -280,10 +289,10 @@ public final class Preview {
             SmartCharge.showTonight(tn);
             k.setTimeInMillis(jp.start);
             jp.startMin = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
-            v.page = 3; v.section = 3; v.learned = null; shot(v, out, "8d3-smart-charging-tonight");
+            v.page = 3; v.section = 1; v.learned = null; shot(v, out, "8b3-smart-charging-tonight");
             // a night that ended short: paused at Home, with Resume
             ctx.getSharedPreferences("settings", 0).edit().putString("smartPaused:Home", System.currentTimeMillis() + ",58,80").apply();
-            v.learned = null; shot(v, out, "8d4-smart-charging-paused");
+            v.learned = null; shot(v, out, "8b4-smart-charging-paused");
             ctx.getSharedPreferences("settings", 0).edit().remove("smartPaused:Home").apply();
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
@@ -337,8 +346,9 @@ public final class Preview {
         v.page = 2; v.session = null; shot(v, out, "tb-history");
         v.page = 1; v.editing = true; shot(v, out, "tb-places-editing"); v.editing = false;
         v.page = 2; v.session = ss.history().get(ss.history().size() - 1); shot(v, out, "tb-session"); v.session = null;
-        v.page = 3; v.section = 6; shot(v, out, "tb-settings-home-assistant");
-        v.section = 5; shot(v, out, "tb-settings-remote");
+        v.page = 3; v.section = 4; v.remotePage = 2; shot(v, out, "tb-settings-home-assistant");
+        v.remotePage = 1; shot(v, out, "tb-settings-remote");
+        v.remotePage = 0; shot(v, out, "tb-remote-access");
         v.section = 0; v.height = 720; Monitor.awaySession = awayWas;
         // a screen change half way through its slide and fade, and the press shade
         Monitor.awaySession = null; v.awayDismissed = true;

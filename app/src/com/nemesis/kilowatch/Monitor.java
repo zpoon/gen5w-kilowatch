@@ -154,7 +154,7 @@ public final class Monitor extends Service {
         public void onProviderDisabled(String p) { gps = "the head unit's GPS is off"; }
     };
 
-    /** what the GPS is doing, for the places editor and Settings > Diagnostics */
+    /** what the GPS is doing, for the places editor and Settings > Help */
     static volatile String gps = "starting";
 
     /**
@@ -238,14 +238,13 @@ public final class Monitor extends Service {
                 List<String> r = CarWriter.send(ctx, new HevSource(), ch);
                 p.edit().putString("lastPlan", want.name).apply();
                 if (sessions != null) sessions.place = want.name;
-                StringBuilder b = new StringBuilder(here + ": sent " + want.name + " (");
-                for (int i = 0; i < ch.list.size(); i++) b.append(i > 0 ? ", " : "").append(ch.list.get(i).what).append(' ').append(ch.list.get(i).to);
-                notice(b.append(')').toString() + (r.isEmpty() ? "" : ". " + r.get(r.size() - 1)));
+                // short when the car took all of it (the details are in commands.log), else what it said
+                notice(took(r) ? here + " · settings sent" : here + ": " + (r.isEmpty() ? "nothing came back" : join(r)));
             }
         }, "kilowatch-geofence").start();
     }
 
-    /** Settings > Pop-ups: on arriving at a saved place below the chosen level, unplugged (core/PlugReminder) */
+    /** Settings > Keys and pop-ups: on arriving at a saved place below the chosen level, unplugged (core/PlugReminder) */
     private void plugReminder(SharedPreferences p, Snapshot s, String name, boolean anywhereElse) {
         if (!p.getBoolean("plugReminder", false)) return;
         String msg = com.nemesis.kilowatch.core.PlugReminder.message(name, anywhereElse, s.soc, s.plugged,
@@ -254,6 +253,18 @@ public final class Monitor extends Service {
         CarWriter.log(this, "plug-in reminder: " + msg);
         // a toast lasts about 3.5 s; three in a row keep it up about 10 s, long enough to see while parking
         for (int i = 0; i < 3; i++) StarKey.toast(this, "Kilowatch: " + msg);
+    }
+
+    /** every line of CarWriter.send's read-back says the car took it */
+    static boolean took(List<String> r) {
+        for (String x : r) if (!x.matches("(Charge limits|Charging current|Off-peak hours|Departures) set.*|Battery conditioning (on|off).*")) return false;
+        return !r.isEmpty();
+    }
+
+    private static String join(List<String> r) {
+        StringBuilder b = new StringBuilder();
+        for (String x : r) if (!took(java.util.Collections.singletonList(x))) b.append(b.length() > 0 ? ". " : "").append(x);
+        return b.toString();
     }
 
     static void notice(String text) {
@@ -367,7 +378,7 @@ public final class Monitor extends Service {
     /**
      * The car's own pop-up (over any screen) when a charge ends while still plugged in:
      * complete, or stopped short of the limit. Not after a stop asked for from Kilowatch, which
-     * says so itself; off with Settings > Pop-ups.
+     * says so itself; off with Settings > Keys and pop-ups.
      */
     private void chargeEnded(Snapshot s) {
         String msg = chargeEnd.step(s);

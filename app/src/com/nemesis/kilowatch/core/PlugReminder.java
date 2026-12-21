@@ -1,7 +1,7 @@
 package com.nemesis.kilowatch.core;
 
 /**
- * The plug-in reminder (Settings > Pop-ups, off by default): on arriving at one of the owner's
+ * The plug-in reminder (Settings > Keys and pop-ups, off by default): on arriving at one of the owner's
  * saved places with the battery below the level they chose, and not plugged in, the car's own
  * pop-up says so. It only reads the car; nothing is sent to it. Once per arrival (the geofence
  * reports each arrival once), never for "Anywhere else".

@@ -70,16 +70,15 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   solar hours; `Sessions.price` prices each rise in the level by the time it went in, a
   charged-while-off session splits by the share of its time in the window; `Session.touKwh`/
   `touRate`; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
-  Charging, Plan + places editor, History + session, Settings: a list of sections on the left,
-  `SECTIONS`/`section`, the chosen one on the right; new settings go in a section there, a new
-  section when none fits; the raw-signal page is gone, `signals.csv` still logs them for the
+  Charging, Plan + places editor, History + session, Settings: six sections on the left,
+  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates, Remote access with its three pages in `remotePage`, Help), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
-  Settings > Pop-ups, `chargeEndPopup`, on by default). `core/PlugReminder` +
+  Settings > Keys and pop-ups, `chargeEndPopup`, on by default). `core/PlugReminder` +
   `Monitor.plugReminder`: on a geofence arrival at an own place (not "Anywhere else"), unplugged
   and below `plugBelow` (default 50 %), the car's toast says so; read-only; `plugReminder`, off
   by default, same section. `WhatsNew`: a card over the Charging page once after an update
-  (`seenNews` = `WhatsNew.ID`; not on a fresh install), again from Settings > About; change `ID`
+  (`seenNews` = `WhatsNew.ID`; not on a fresh install), again from Settings > Help; change `ID`
   with `LINES` for each beta. The battery card's energy line (`core/Energy`: level x pack size,
   "≈", hidden while warming).
 - Smart charging (2026-12-21, Settings > Smart charging, off by default): "Ready just in time".
@@ -150,6 +149,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
   the unplug level). Only from when trips.csv started; time unplugged isn't seen.
+- Simpler screens (owner's call, 2026-12-21; nothing removed): say each thing once, show a part's
+  choices only while it's on, and open the rest from a one-line summary (`openRow`). The places editor
+  shows limits, current and spot, with off-peak hours, departures (`placeSheet` 1/2) and cost
+  (`costEdit`) each in a sheet; "Not saved yet" beside Save while `edit` differs from the saved place.
+  Plan: the car's settings in five rows, full charges (once, monthly) together under them. Charging: no
+  state label over the car, no repeat of the limit and time in the status card; not charging, the range
+  is the big number and the last session is below. The arrival line is "At Home · settings sent" when the car took
+  everything (`Monitor.took`), else what it said. New help text 17 px or larger (History and the preset sheet still have some smaller).
 - The Charging page's Last session card (when not charging) opens that session's page (`page` 2,
   `session`); its Back returns to the Charging page (`sessionFromCharging`). Preview `14b`.
 - Background: the accent glow only on the Charging page (behind the car); other pages the same
@@ -167,7 +174,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   HMG-API's do; the car's touch-sound setting decides), a shade on the target from finger-down,
   a 220 ms slide and fade into a new screen (`screenKey`; a settings section fades the right
   side only), the popup slides in. `animations` is off in the preview. Hardware drawing by
-  default (`hwDraw`, Settings > Diagnostics switches back to software as a fallback): 4.4's GPU
+  default (`hwDraw`, Settings > Help switches back to software as a fallback): 4.4's GPU
   renderer drops shadow layers on shapes (text keeps them), so the ring and cell glows are drawn
   as halos there (`glowRect`/`glowArc`; the preview's `-hw` shots show them). Not yet on a car.
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
@@ -188,7 +195,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   as the button does) and `...action.CHARGE_PORT` (`ChargePort.toggle`: closes while the door reads open and nothing is
   plugged in, opens otherwise, each with its own checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
   `star_key` offers both in ButtonSettings (HMG-API's launcher receiver sends the broadcast).
-  Without HMG-API (NEMESIS package), Settings > Star keys gives each key Off / Precondition /
+  Without HMG-API (NEMESIS package), Settings > Keys and pop-ups gives each key Off / Precondition /
   Charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
   `setCustomKey`, no caller check, takes effect at once; the car's own previous action kept in
   `starPrev`); the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the
@@ -214,7 +221,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
-- `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Diagnostics, off by default): a
+- `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
   time asleep, wake lock and alarms. To learn whether the readings keep coming while the car
@@ -230,7 +237,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
   README images: `KW_HW=1 KW_ANIM=1 tools/preview/run.sh`, then copy into `docs/mockups/`
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
-  plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8d3, tonight <- 1e,
+  plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8b3, tonight <- 1e,
   care <- 6c; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
 - Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
@@ -282,7 +289,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   firmware since (`notes/dc-charging.md`): the telematics CAN service (`tm_hscan_service`) has the
   charger power the car's telematics app reports live (`ChargeInfo`, read only; `Decoder.dcPower`
   uses it first), and the body control service a derating flag ("power held back by the car").
-  Unit and whether an app may call the service: TO CHECK on AC at home (Diagnostics' "Charging
+  Unit and whether an app may call the service: TO CHECK on AC at home (Help's "Charging
   readings" line). The battery's own current and voltage may be in its diagnosis answers (the DC log stick). Range added (range now
   minus at plug-in, `Session.range0/range1`, in memory only) is shown with the energy added.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in

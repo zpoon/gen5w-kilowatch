@@ -265,6 +265,11 @@ public class SmartSim {
         check(SmartCharge.buffer(c) == 30 && SmartCharge.extra(c) == 20 && SmartCharge.floor(c) == 30, "old tight choices: 30 min, +20 %, 30 %");
         sp.edit().putInt("smartBuffer", 60).apply();
         check(SmartCharge.buffer(c) == 60, "an old 60 min margin stays");
+        // the arrival line on the Charging page: short only when the car took everything
+        check(Monitor.took(Arrays.asList("Charge limits set: AC 80%, DC 80%", "Charging current set: Maximum", "Off-peak hours set", "Battery conditioning on", "Departures set")),
+            "arrival: the car took it all");
+        check(!Monitor.took(Arrays.asList("Charge limits set: AC 80%, DC 80%", "Sent departures; the car shows Off / Off")) && !Monitor.took(new ArrayList<String>())
+            && !Monitor.took(Arrays.asList("The EV service isn't answering: nothing sent.")), "arrival: anything else is spelled out");
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);
