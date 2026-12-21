@@ -188,5 +188,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   outside temperature at plug-in (`Session.outC`, CSV column 16) under each month. The outside
   temperature comes from the climate service's status (`BatteryInfo`: one registered
   `IDATCListener`, `onDatcStatus`, `DatcStatus.getAmbientTempC`/`F`; read-only), not yet seen on a car.
+- DC power (2026-12-21, first owner report from a fast charger: no kW shown): the EV service
+  has no live DC power reading (`VCRM_QCKCHRGPWR_CUSTOM`, once taken for one, didn't follow a real
+  charge; the car's own EV app shows none either; `VCMS_PWRDIS` is its cumulative discharge).
+  `core/DcRate` estimates it from the level's rise (least squares over 3 min, at least 1 min and
+  1 %, × pack size; `Snapshot.powerEstimated`, card label "Charging · estimated"). The battery's own
+  current and voltage may be in its diagnosis answers (the DC log stick). Range added (range now
+  minus at plug-in, `Session.range0/range1`, in memory only) is shown with the energy added.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

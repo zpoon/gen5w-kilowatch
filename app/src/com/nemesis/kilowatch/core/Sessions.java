@@ -18,6 +18,7 @@ public final class Sessions {
         public long start, end;
         public String kind;            // ac, dc, away
         public float soc0, soc1, kwh, cost, peakKw = Float.NaN;
+        public float range0 = Float.NaN, range1 = Float.NaN;   // km, start and latest (while open; not logged)
         public boolean estimated;      // from the battery level change, not watched live
         public String place = "";      // the preset or place last sent to the car, if any
         public String where = "";      // the saved place the car was at (Geofence), if any
@@ -144,6 +145,7 @@ public final class Sessions {
                 open.start = s.time;
                 open.kind = s.state == Snapshot.State.DC ? "dc" : "ac";
                 open.soc0 = s.soc;
+                open.range0 = s.rangeKm;
                 open.odoKm = s.odoKm;
                 open.outC = s.outsideC;
                 open.place = place;
@@ -159,6 +161,7 @@ public final class Sessions {
             }
             open.end = s.time;
             open.soc1 = s.soc;
+            if (!Float.isNaN(s.rangeKm)) { open.range1 = s.rangeKm; if (Float.isNaN(open.range0)) open.range0 = s.rangeKm; }
             if (!Float.isNaN(s.powerKw) && (Float.isNaN(open.peakKw) || s.powerKw > open.peakKw)) open.peakKw = s.powerKw;
             price(open, s.time, capacity(s));
             if (save) { store.write(OPEN, open.csv()); save = false; }
