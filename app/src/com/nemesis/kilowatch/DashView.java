@@ -752,7 +752,12 @@ final class DashView extends View {
         switch (s.state) {
             case AC: return new String[] { "Charging", "AC · " + lim(s.targetAc) + "at " + done, "CHARGING" };
             case DC: return new String[] { "Fast charging", "DC · " + lim(s.targetDc) + "at " + done, "FAST CHARGING" };
-            case WAITING: return new String[] { "Scheduled", "Plugged in, waiting to start", "WAITING" };
+            case WAITING: {
+                com.nemesis.kilowatch.core.JustInTime.Plan sp = SmartCharge.active;
+                if (sp != null) return new String[] { "Smart charging", "Starts " + com.nemesis.kilowatch.core.Habits.clock(sp.startMin)
+                    + " · ready by " + Format.clock(sp.ready), "WAITING" };
+                return new String[] { "Scheduled", "Plugged in, waiting to start", "WAITING" };
+            }
             case DONE: return new String[] { "Charge complete", "At your limit · unplug any time", "COMPLETE" };
             case STOPPED: return new String[] { "Charging stopped", "Stopped before your limit (code " + Math.max(s.stopCode, s.alarmCode) + ")", "CHARGING STOPPED" };
             case V2L: return new String[] { "V2L", "Powering devices" + (s.v2lStopSoc > 0 ? " · stops at " + s.v2lStopSoc + "%" : ""), "V2L ON" };
@@ -1633,8 +1638,8 @@ final class DashView extends View {
     // ---------------------------------------------------------------- settings
 
     /** the settings sections, in the list on the left */
-    private static final String[] SECTIONS = { "Changing settings", "Star keys", "Pop-ups", "Rates", "Remote viewing",
-        "Home Assistant", "Your server", "Diagnostics", "About" };
+    private static final String[] SECTIONS = { "Changing settings", "Star keys", "Pop-ups", "Smart charging", "Rates",
+        "Remote viewing", "Home Assistant", "Your server", "Diagnostics", "About" };
     int section;   // package-visible for the preview
 
     private void settings(Snapshot s) {
@@ -1650,6 +1655,7 @@ final class DashView extends View {
             "Head unit: " + StarKey.NAMES[StarKey.headUnit()] + " · wheel: " + StarKey.NAMES[StarKey.wheel()],
             "Charge ended: " + (sp.getBoolean("chargeEndPopup", true) ? "on" : "off") + " · plug-in reminder: "
                 + (sp.getBoolean("plugReminder", false) ? "below " + sp.getInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.DEFAULT_BELOW) + "%" : "off"),
+            SmartCharge.on(ctx) ? (SmartCharge.active != null ? "On: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) : "On: ready just in time") : "Off",
             String.format(java.util.Locale.US, "AC $%.2f · DC $%.2f per kWh", sp.getFloat("homeRate", 0.17f), sp.getFloat("publicRate", 0.48f)),
             sp.getBoolean("remote", false) ? "On" + (sp.getBoolean("remoteStop", false) ? ", can stop a charge" : "") : "Off",
             sp.getBoolean("mqtt", false) ? ("off".equals(HomeAssistant.state) ? "On" : "On: " + HomeAssistant.state) : "Off",
@@ -1659,18 +1665,18 @@ final class DashView extends View {
         };
         for (int i = 0; i < SECTIONS.length; i++) {
             final int k = i;
-            float y = 112 + i * 63;
+            float y = 108 + i * 58;
             boolean on = i == section;
             if (on) {
-                r.set(144, y, 584, y + 56);
+                r.set(144, y, 584, y + 54);
                 p.setColor(0xFF15303B); c.drawRoundRect(r, 12, 12, p);
             }
-            text(SECTIONS[i], 164, y + 25, 22, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
+            text(SECTIONS[i], 164, y + 24, 22, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
             String line = sub[i];
             p.setTextSize(16); p.setTypeface(regular);
             while (line.length() > 4 && p.measureText(line) > 400) line = line.substring(0, line.length() - 2).trim() + "\u2026";
-            text(line, 164, y + 48, 16, DIM, regular, Paint.Align.LEFT);
-            hit(144, y, 584, y + 56, new Runnable() { public void run() { section = k; } });
+            text(line, 164, y + 46, 16, DIM, regular, Paint.Align.LEFT);
+            hit(144, y, 584, y + 54, new Runnable() { public void run() { section = k; } });
         }
 
         // the section itself
@@ -1680,11 +1686,12 @@ final class DashView extends View {
             case 0: secChanges(sp, ctx, allow); break;
             case 1: secStarKeys(ctx); break;
             case 2: secPopups(sp); break;
-            case 3: secRates(sp); break;
-            case 4: secRemote(sp, ctx, allow); break;
-            case 5: secHomeAssistant(sp, ctx); break;
-            case 6: secServer(ctx); break;
-            case 7: secDiagnostics(ctx, s); break;
+            case 3: secSmart(sp, ctx, s); break;
+            case 4: secRates(sp); break;
+            case 5: secRemote(sp, ctx, allow); break;
+            case 6: secHomeAssistant(sp, ctx); break;
+            case 7: secServer(ctx); break;
+            case 8: secDiagnostics(ctx, s); break;
             default: secAbout(ctx); break;
         }
     }
@@ -1762,6 +1769,67 @@ final class DashView extends View {
                 ch == null ? null : new Runnable() { public void run() { ch.pick(k); } });
         }
         p.setColor(0xFF1E2731); c.drawRect(664, y + 76, 1856 + E, y + 77, p);
+    }
+
+    /** what Smart charging has learned, worked out at most every 30 s (it reads trips.csv and the sessions) */
+    String[] learned;   // package-visible: the preview clears it
+    private long learnedAt;
+
+    private void secSmart(final SharedPreferences sp, final Context ctx, Snapshot s) {
+        boolean on = SmartCharge.on(ctx);
+        final int buf = SmartCharge.buffer(ctx);
+        switchRow("Ready just in time", on
+                ? "On: at your places, the car waits and charging ends " + buf + " minutes before you usually leave, instead of the battery sitting full all night."
+                : "Off: the car charges as soon as it's plugged in, or as its own off-peak schedule says.",
+            on ? CYAN : GREY, on, 160, new Runnable() { public void run() {
+                sp.edit().putBoolean("smartOn", !sp.getBoolean("smartOn", false)).apply();
+            } });
+        text("Finish before leaving", 664, 290, 22, TEXT, regular, Paint.Align.LEFT);
+        float x = 1856 + E;
+        for (int i = SmartCharge.BUFFERS.length - 1; i >= 0; i--) {
+            final int b = SmartCharge.BUFFERS[i];
+            x -= 130;
+            button(b + " min", x, 262, x + 120, 308, b == buf, true, new Runnable() { public void run() { sp.edit().putInt("smartBuffer", b).apply(); } });
+        }
+        p.setColor(0xFF1E2731); c.drawRect(664, 330, 1856 + E, 331, p);
+
+        long now = System.currentTimeMillis();
+        if (learned == null || now - learnedAt > 30000) { learned = learn(ctx, s, now); learnedAt = now; }
+        text("What Kilowatch has learned", 664, 376, 22, TEXT, regular, Paint.Align.LEFT);
+        float y = 412;
+        for (String l : learned) { y = wrap(l, 664, y, 1180 + E, 19, DIM) + 4; }
+        String st = SmartCharge.active != null
+            ? "Now: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) + ", ready by " + Format.clock(SmartCharge.active.ready)
+                + " (you usually leave at " + Format.clock(SmartCharge.active.departure) + ")"
+            : SmartCharge.status;
+        if (st != null && !st.isEmpty()) y = wrap(st, 664, y + 8, 1180 + E, 19, on ? CYAN : GREY) + 4;
+        wrap("It sets the car's own off-peak schedule for the night (charge only during off-peak), so the car waits by itself while "
+            + "the head unit is off, and puts your schedule back when you unplug or leave. If you already use off-peak hours, it only "
+            + "starts later inside them. It plans only for a usual departure within the next day.", 664, Math.max(y + 16, 586), 1180 + E, 17, DIM);
+    }
+
+    /** per own place: its usual departures and charging speed, or how much is still to learn; then an outing's usual use */
+    private static String[] learn(Context ctx, Snapshot s, long now) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        com.nemesis.kilowatch.core.ChargePlan[] all = Plans.all(ctx);
+        java.util.List<com.nemesis.kilowatch.core.Habits.Event> ev = SmartCharge.events(ctx);
+        for (int i = 0; i < all.length - 1 && out.size() < 3; i++) {
+            String name = all[i].name;
+            com.nemesis.kilowatch.core.Habits.Departures d =
+                com.nemesis.kilowatch.core.Habits.departures(ev, name, now, java.util.TimeZone.getDefault());
+            float kw = SmartCharge.rate(ctx, name);
+            if (d.total == 0 && Float.isNaN(kw)) continue;
+            String speed = Float.isNaN(kw) ? "charging speed still to learn" : String.format(java.util.Locale.US, "charges at about %.1f kW", kw);
+            out.add(name + ": " + (d.any() ? "you usually leave " + com.nemesis.kilowatch.core.Habits.describe(d)
+                : "still learning when you leave (" + d.total + (d.total == 1 ? " departure" : " departures") + " so far, needs 3 on a day)") + " · " + speed + ".");
+        }
+        if (out.isEmpty()) out.add("Nothing yet. Kilowatch notes when you plug in and unplug at your places (Plan page, Edit places), and learns from about a week of overnight charges.");
+        float use = com.nemesis.kilowatch.core.Habits.outingUse(ev, now);
+        if (!Float.isNaN(use) && s != null) {
+            float cap = Float.isNaN(s.capacityKwh) ? com.nemesis.kilowatch.core.Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+            out.add(String.format(java.util.Locale.US, "A usual outing uses about %.0f%% of the battery (%.0f kWh).", use, use / 100f * cap));
+        }
+        return out.toArray(new String[0]);
     }
 
     private void secPopups(final SharedPreferences sp) {

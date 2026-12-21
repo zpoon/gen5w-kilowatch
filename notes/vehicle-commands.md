@@ -329,3 +329,18 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   (read at the moment), not plugged in, and only while the car reports the door open (state 1). Logged in
   commands.log with the state before and after. The star key's Charge port action (`ChargePort.toggle`) closes with
   the same checks while the door reads open and nothing is plugged in, and opens otherwise.
+
+### setEconomicChargeTime for Smart charging: the off-peak mode (2026-12-21)
+
+- Smart charging sends the same 9 values as a place does (the car's own, with the four times
+  changed), plus the mode `CR_EV_ChgCtrMode`: 3 ("charge only during off-peak", as the car's EV
+  app sets it) for the night, then exactly the mode the car had before (0 or 1 when the owner's
+  off-peak charging was off, 2 or 3 when on). Places only switch between 2 and 3.
+- The service takes 0-3 (2 bits); CarWriter checks hours 0-23, steps 0-5 and mode 0-3, and reads
+  the result back, as for every schedule change.
+- A window the car reports out of range (31:7, never set) can't be sent back (hour > 23): it
+  stays as Smart charging set it, and with the mode back to off the car doesn't use it.
+- Risk: if the schedule isn't put back (head unit never sees the unplug, changes switched off),
+  the car keeps "charge only" in that window and waits there at the next plug-in, wherever it is.
+  Kilowatch puts it back at the first chance (the next sample unplugged or away from the place,
+  retried every minute), and the Smart charging section says when it can't.

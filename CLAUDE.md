@@ -82,6 +82,24 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`seenNews` = `WhatsNew.ID`; not on a fresh install), again from Settings > About; change `ID`
   with `LINES` for each beta. The battery card's energy line (`core/Energy`: level x pack size,
   "≈", hidden while warming).
+- Smart charging (2026-12-21, Settings > Smart charging, off by default): "Ready just in time".
+  `core/Habits` learns from `trips.csv` (every plug-in and unplug: time, place name, level; never
+  the position; exported with the logs): the usual departure per weekday at each own place
+  (unplugging after a stay of 3 h or more; a day's own departures from 3, else its group's,
+  weekdays or weekend, from 4; at least 60 % within 2 h of the median; the early quarter is taken),
+  the place's AC speed (median of its last sessions of an hour or more) and an outing's usual use.
+  `core/JustInTime` plans the night: start = departure - margin (15/30/60 min, `smartBuffer`) -
+  energy needed / speed x 1.15 - 10 min, in 10-minute steps; window to departure + 2 h; only for a
+  departure within the next day, and not for under 30 min of waiting. With the owner's own
+  off-peak schedule on it only starts later inside it (never outside; the owner's end kept with
+  "only"). `SmartCharge` carries it out through the car's own off-peak schedule
+  (`setEconomicChargeTime`, mode 3 "charge only during off-peak", both windows; `ChargePlan.exactMode`
+  lets it set and later put back any mode 0-3, plans and places never do), 30 s after arriving
+  at an own place or on plugging in there, so the car waits by itself while the head unit sleeps.
+  The car's schedule as it was (`smartPrev`: mode and both windows; a window the car never had
+  set stays, unused with the mode back off) goes back on unplugging, leaving the place unplugged,
+  or the switch going off. Logged in commands.log. The Charging page's waiting state reads
+  "Smart charging · Starts ... · ready by ...". Not yet on a car.
 - Layout (`DashView.onDraw`): drawn at 1920x720 and scaled to the view's height. With the car's
   top bar showing the view is shorter, so wider than 1920 at that scale (`lw`); the extra width
   is `E`. The rail keeps its size and the pages use E: Charging moves its right column to the

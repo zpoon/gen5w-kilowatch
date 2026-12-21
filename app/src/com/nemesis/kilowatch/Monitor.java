@@ -135,6 +135,7 @@ public final class Monitor extends Service {
         resumeAfterStop(s);
         chargeEnded(s);
         geofence(s);
+        SmartCharge.step(this, s);   // after the place's own settings
         status = "ok";
         logRaw(s);
     }

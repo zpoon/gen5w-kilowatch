@@ -213,7 +213,7 @@ public final class Preview {
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
-        String[] sec = { "changes", "star-keys", "pop-ups", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
+        String[] sec = { "changes", "star-keys", "pop-ups", "smart-charging", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
         // a head unit key change the car's key service never answered (#36), and a wheel change on its way
         StarKey.headPending = new StarKey.Pending(StarKey.PORT, System.currentTimeMillis() - 10000);
@@ -225,6 +225,38 @@ public final class Preview {
         StarKey.wheelSaidAt = System.currentTimeMillis();
         shot(v, out, "8b3-star-keys-wheel-no-answer");
         StarKey.wheelSaid = null;
+        // Smart charging after three weeks at Home: leaves 7:40 on weekdays, 9:30 at weekends; tonight's plan
+        {
+            Monitor.FileStore fs = new Monitor.FileStore(ctx.getFilesDir());
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            StringBuilder tb = new StringBuilder();
+            for (int d = 21; d >= 1; d--) {
+                k.setTimeInMillis(System.currentTimeMillis()); k.add(java.util.Calendar.DAY_OF_MONTH, -d);
+                int dow = (k.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;
+                k.set(java.util.Calendar.HOUR_OF_DAY, dow < 5 ? 7 : 9); k.set(java.util.Calendar.MINUTE, dow < 5 ? 40 : 30);
+                long out1 = k.getTimeInMillis();
+                tb.append(new com.nemesis.kilowatch.core.Habits.Event(out1 - 13 * 3600000L, true, "Home", 38).line()).append('\n');
+                tb.append(new com.nemesis.kilowatch.core.Habits.Event(out1, false, "Home", 80).line()).append('\n');
+                tb.append(new com.nemesis.kilowatch.core.Habits.Event(out1 + 9 * 3600000L, true, "Work", 62 - d % 5).line()).append('\n');
+                tb.append(new com.nemesis.kilowatch.core.Habits.Event(out1 + 10 * 3600000L, false, "Work", 62 - d % 5).line()).append('\n');
+            }
+            fs.write(com.nemesis.kilowatch.core.Habits.LOG, tb.toString());
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", true).apply();
+            com.nemesis.kilowatch.core.JustInTime.Plan jp = new com.nemesis.kilowatch.core.JustInTime.Plan();
+            k.setTimeInMillis(System.currentTimeMillis()); k.add(java.util.Calendar.DAY_OF_MONTH, 1);
+            k.set(java.util.Calendar.HOUR_OF_DAY, 7); k.set(java.util.Calendar.MINUTE, 40);
+            jp.departure = k.getTimeInMillis(); jp.ready = jp.departure - 30 * 60000L; jp.startMin = 2 * 60 + 10; jp.endMin = 9 * 60 + 40;
+            SmartCharge.active = jp;
+            v.learned = null;
+            v.section = 3; shot(v, out, "8d2-smart-charging-learned");
+            v.page = 0;
+            Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
+            shot(v, out, "1d-smart-charging-waiting");
+            v.page = 3;
+            SmartCharge.active = null;
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", false).apply();
+            fs.write(com.nemesis.kilowatch.core.Habits.LOG, "");
+        }
         v.section = 0;
         v.height = 640; shot(v, out, "0d-settings-with-top-bar"); v.height = 720;
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
@@ -261,8 +293,8 @@ public final class Preview {
         v.page = 2; v.session = null; shot(v, out, "tb-history");
         v.page = 1; v.editing = true; shot(v, out, "tb-places-editing"); v.editing = false;
         v.page = 2; v.session = ss.history().get(ss.history().size() - 1); shot(v, out, "tb-session"); v.session = null;
-        v.page = 3; v.section = 5; shot(v, out, "tb-settings-home-assistant");
-        v.section = 4; shot(v, out, "tb-settings-remote");
+        v.page = 3; v.section = 6; shot(v, out, "tb-settings-home-assistant");
+        v.section = 5; shot(v, out, "tb-settings-remote");
         v.section = 0; v.height = 720; Monitor.awaySession = awayWas;
         // a screen change half way through its slide and fade, and the press shade
         Monitor.awaySession = null; v.awayDismissed = true;
