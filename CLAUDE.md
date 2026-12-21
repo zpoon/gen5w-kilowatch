@@ -75,7 +75,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   section when none fits; the raw-signal page is gone, `signals.csv` still logs them for the
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
-  Settings > Pop-ups, `chargeEndPopup`, on by default).
+  Settings > Pop-ups, `chargeEndPopup`, on by default). `core/PlugReminder` +
+  `Monitor.plugReminder`: on a geofence arrival at an own place (not "Anywhere else"), unplugged
+  and below `plugBelow` (default 50 %), the car's toast says so; read-only; `plugReminder`, off
+  by default, same section. `WhatsNew`: a card over the Charging page once after an update
+  (`seenNews` = `WhatsNew.ID`; not on a fresh install), again from Settings > About; change `ID`
+  with `LINES` for each beta. The battery card's energy line (`core/Energy`: level x pack size,
+  "≈", hidden while warming).
 - Layout (`DashView.onDraw`): drawn at 1920x720 and scaled to the view's height. With the car's
   top bar showing the view is shorter, so wider than 1920 at that scale (`lw`); the extra width
   is `E`. The rail keeps its size and the pages use E: Charging moves its right column to the
@@ -103,20 +109,22 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   battery under 21 °C, and "allow changes" on. Cancelled on the owner's tap, no confirmation in
   2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
-- `StarKey` (2026-12-18): the ★ key through HMG-API. `kilowatch/mod.json` `star_key` offers
-  "Kilowatch: Precondition" in ButtonSettings; a press broadcasts
-  `com.nemesis.kilowatch.action.PRECONDITION` (HMG-API's launcher receiver sends it), and
-  `StarKey` runs `PrecondControl.toggle` with the latest reading, as the button does, and says
-  what happened with the car's own toast. Without HMG-API (NEMESIS package): the head unit's ★
-  from the app (Settings > Star keys switch, `StarKey.setHeadUnit`: the mode service's
-  `setCustomKey`, no caller check, takes effect at once; the previous action kept in `starPrev`);
-  the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the service): the app's
-  second switch (`StarKey.setWheel`) writes `files/star-wheel` ("on|off <time>"), and the package's
-  root service `package/svc/star-wheel.sh` applies each new request once (previous action in
-  `star-wheel.prev`, last request in `star-wheel.seen`, state folder), so a key changed later in
-  the car's settings stays. preun.sh puts a key that points at Kilowatch
-  back to None and notes it (`star.head`/`star.wheel` in the state folder), so an update's post.sh
-  points it back. Test: `tests/test_star.sh`. Not yet tried on a car.
+- `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Two actions:
+  `com.nemesis.kilowatch.action.PRECONDITION` (`PrecondControl.toggle` with the latest reading,
+  as the button does) and `...action.CHARGE_PORT` (`ChargePort.open`, its own Park and "allow
+  changes" checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
+  `star_key` offers both in ButtonSettings (HMG-API's launcher receiver sends the broadcast).
+  Without HMG-API (NEMESIS package), Settings > Star keys gives each key Off / Precondition /
+  Open charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
+  `setCustomKey`, no caller check, takes effect at once; the car's own previous action kept in
+  `starPrev`); the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the
+  service): `StarKey.setWheel` writes `files/star-wheel` ("on|port|off <time>"), and the
+  package's root service `package/svc/star-wheel.sh` applies each new request once (the car's
+  own previous action in `star-wheel.prev`, last request in `star-wheel.seen`, state folder), so a
+  key changed later in the car's settings stays. preun.sh puts a key that points at either
+  action back to None and notes the action (`star.head`/`star.wheel` in the state folder; an
+  empty note from before the charge port means Precondition), so an update's post.sh points it
+  back. Test: `tests/test_star.sh`. Not yet tried on a car.
 - `ChargePort` (2026-12-21): the Open charge port button under the car on the Charging page,
   shown only in Park (`MICOM_GEAR_P`, the system service's `getGearPStatus`) and not plugged in.
   `requestChargeLockDoor(false)` on the body control service (open; never `true`), as

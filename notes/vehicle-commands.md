@@ -281,6 +281,11 @@ Owner's request 2026-12-21; reviewed from the car's own framework and automotive
   `onCDMChanged` and answers the rest without reading them.
 - **Not used:** `requestChargeLockDoor(true)` (2: close or lock?), `lockDoor`.
 
+
+Star keys (2026-12-21): a ★ key can send the same request (`StarKey`, action
+`com.nemesis.kilowatch.action.CHARGE_PORT`). It goes through `ChargePort.open`, so the checks are
+the button's: "allow changes" on, and Park read at the moment of the press. No new command.
+
 ## The ★ key (not a vehicle command)
 
 Kilowatch can point the head unit's ★ key at itself (`IModeManager.setCustomKey`, the call the

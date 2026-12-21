@@ -62,4 +62,27 @@ echo "on 6" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
 echo "off 7" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
 [ "$(prop persist.sys.key.swrccustom)" = com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT ] || fail "off with nothing noted: None"
 echo "ok   star-wheel service: sets the wheel's key on request, back on off, each request once"
+
+# the charge port choice
+PORT=com.nemesis.kilowatch.action.CHARGE_PORT
+rm -f "$T/state/star-wheel.prev"
+printf %s com.example.mine > "$T/props/persist.sys.key.swrccustom"
+echo "port 8" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = "$PORT" ] || fail "port: the wheel key opens the charge port"
+echo "on 9" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = "$STAR" ] || fail "port -> precondition"
+echo "off 10" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = com.example.mine ] || fail "off after port and precondition: back to the car's own choice"
+echo "ok   star-wheel service: charge port choice, switching between Kilowatch's actions keeps the car's own"
+
+printf %s "$PORT" > "$T/props/persist.sys.key.custom"
+printf %s "$STAR" > "$T/props/persist.sys.key.swrccustom"
+$SH "$ROOT/package/scripts/preun.sh"
+[ "$(prop persist.sys.key.custom)" = com.mobis.intent.action.CUSTOM_SHORTCUT ] || fail "port key back to None"
+$SH "$ROOT/package/scripts/post.sh" >/dev/null
+[ "$(prop persist.sys.key.custom)" = "$PORT" ] && [ "$(prop persist.sys.key.swrccustom)" = "$STAR" ] || fail "an update keeps each key's action"
+: > "$T/state/star.head"; printf %s x > "$T/props/persist.sys.key.custom"
+$SH "$ROOT/package/scripts/post.sh" >/dev/null
+[ "$(prop persist.sys.key.custom)" = "$STAR" ] || fail "an empty note from an older version means Precondition"
+echo "ok   updates keep each key's action (older empty notes: Precondition)"
 echo "all passed"

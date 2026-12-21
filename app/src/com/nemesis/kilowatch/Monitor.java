@@ -218,6 +218,7 @@ public final class Monitor extends Service {
         if (fence.at != before) p.edit().putInt("fenceAt", fence.at).apply();
         place = fence.at >= 0 ? places[fence.at].name : "";
         if (k < 0) return;
+        plugReminder(p, s, places[k].name, k == places.length - 1);
         final ChargePlan want = FullChargeControl.keep(this, places[k]);
         final String here = k == places.length - 1 ? "Away from your places" : "At " + want.name;
         if (!CarWriter.allowed(this)) {
@@ -241,6 +242,17 @@ public final class Monitor extends Service {
                 notice(b.append(')').toString() + (r.isEmpty() ? "" : ". " + r.get(r.size() - 1)));
             }
         }, "kilowatch-geofence").start();
+    }
+
+    /** Settings > Pop-ups: on arriving at a saved place below the chosen level, unplugged (core/PlugReminder) */
+    private void plugReminder(SharedPreferences p, Snapshot s, String name, boolean anywhereElse) {
+        if (!p.getBoolean("plugReminder", false)) return;
+        String msg = com.nemesis.kilowatch.core.PlugReminder.message(name, anywhereElse, s.soc, s.plugged,
+            p.getInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.DEFAULT_BELOW));
+        if (msg == null) return;
+        CarWriter.log(this, "plug-in reminder: " + msg);
+        // a toast lasts about 3.5 s; three in a row keep it up about 10 s, long enough to see while parking
+        for (int i = 0; i < 3; i++) StarKey.toast(this, "Kilowatch: " + msg);
     }
 
     static void notice(String text) {

@@ -52,7 +52,7 @@ COMMAND_TTL = 12 * 3600          # a queued stop/resume no car picked up is drop
 LINK_TTL = 15 * 60
 SESSION_TTL = 30 * 86400
 MAX_BODY = 64 * 1024
-STATUS_KEYS = {"state", "time", "battery", "limit_ac", "limit_dc", "plugged", "charging", "power_kw",
+STATUS_KEYS = {"state", "time", "battery", "limit_ac", "limit_dc", "plugged", "charging", "power_kw", "power_estimated",
                "minutes_left", "range", "range_unit", "session_kwh", "last_session_end", "last_session_kwh",
                "battery_temp_c", "conditioning",
                "control", "stopped", "can_stop", "stop_note", "place", "app_version",
@@ -239,7 +239,7 @@ def car_card(car, csrf):
     s = json.loads(car["status"] or "{}")
     rows = []
     if s.get("charging"):
-        rows += [("Power", fmt(s.get("power_kw"), 1, " kW")),
+        rows += [("Power", fmt(s.get("power_kw"), 1, " kW (estimated)" if s.get("power_estimated") else " kW")),
                  ("Time to limit", "—" if s.get("minutes_left") is None else "%d min" % s["minutes_left"])]
     if s.get("session_kwh") is not None:
         rows.append(("Added this session", fmt(s["session_kwh"], 1, " kWh")))

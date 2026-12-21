@@ -7,20 +7,51 @@ import android.content.Intent;
 import com.nemesis.kilowatch.core.Snapshot;
 
 /**
- * The ★ key (head unit or steering wheel), through HMG-API: kilowatch/mod.json offers
- * "Kilowatch: Precondition" in the car's button settings, and a press sends ACTION here.
- * It works like the Precondition button on the Charging page: starts the car's battery
- * warming, or cancels it if Kilowatch started it, with the same checks (changes allowed,
- * READY, conditioning on, cold enough). What happened shows as the car's own toast, since
- * Kilowatch's screen is usually not open.
+ * The ★ key (head unit or steering wheel). Through HMG-API, kilowatch/mod.json offers
+ * "Kilowatch: Precondition" and "Kilowatch: Open charge port" in the car's button settings;
+ * with the NEMESIS package, Settings > Star keys points a key at one of them. A press sends
+ * the chosen action here.
+ *   Precondition works like the button on the Charging page: starts the car's battery warming,
+ *   or cancels it if Kilowatch started it, with the same checks (changes allowed, READY,
+ *   conditioning on, cold enough).
+ *   Open charge port works like the button under the car: only in Park, changes allowed.
+ * What happened shows as the car's own toast, since Kilowatch's screen is usually not open.
  */
 public final class StarKey extends BroadcastReceiver {
     static final String ACTION = "com.nemesis.kilowatch.action.PRECONDITION";
+    static final String ACTION_PORT = "com.nemesis.kilowatch.action.CHARGE_PORT";
+
+    /** what a key can do: 0 the car's own setting, 1 Precondition, 2 Open charge port */
+    static final int OFF = 0, PRECONDITION = 1, PORT = 2;
+    static final String[] NAMES = { "Off", "Precondition", "Open charge port" };
+    /** the request words the star-wheel service reads (package/svc/star-wheel.sh) */
+    static final String[] WORDS = { "off", "on", "port" };
+
+    static String action(int what) { return what == PORT ? ACTION_PORT : ACTION; }
+
+    static int of(String action) {
+        return ACTION.equals(action) ? PRECONDITION : ACTION_PORT.equals(action) ? PORT : OFF;
+    }
 
     @Override
     public void onReceive(final Context c, Intent i) {
-        if (!ACTION.equals(i.getAction())) return;
         final Context app = c.getApplicationContext();
+        if (ACTION_PORT.equals(i.getAction())) {
+            final PendingResult done = goAsync();
+            new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        toast(app, "Charge port: " + ChargePort.open(app));
+                    } catch (Throwable t) {
+                        toast(app, "Kilowatch: couldn't open the charge port (" + HevSource.root(t) + ")");
+                    } finally {
+                        done.finish();
+                    }
+                }
+            }, "kilowatch-starkey-port").start();
+            return;
+        }
+        if (!ACTION.equals(i.getAction())) return;
         final Snapshot last = Monitor.latest;
         if (last == null || System.currentTimeMillis() - last.time > 30000) {   // not reading the car (yet, or now)
             app.startService(new Intent(app, Monitor.class));
@@ -49,14 +80,14 @@ public final class StarKey extends BroadcastReceiver {
     /** what the car does with each key by default ("None" in its button settings) */
     static final String HEAD_NONE = "com.mobis.intent.action.CUSTOM_SHORTCUT", WHEEL_NONE = "com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT";
 
-    /** true if the head unit's ★ key sends Kilowatch's action */
-    static boolean headUnitOn() {
-        return ACTION.equals(prop("persist.sys.key.custom", HEAD_NONE));
+    /** what the head unit's ★ key does for Kilowatch (OFF: something else, the car's setting) */
+    static int headUnit() {
+        return of(prop("persist.sys.key.custom", HEAD_NONE));
     }
 
-    /** true if the wheel's ★ key sends it (only root can set it: the package's star-wheel service, or HMG-API) */
-    static boolean wheelOn() {
-        return ACTION.equals(prop("persist.sys.key.swrccustom", WHEEL_NONE));
+    /** the same for the wheel's ★ key (only root can set it: the package's star-wheel service, or HMG-API) */
+    static int wheel() {
+        return of(prop("persist.sys.key.swrccustom", WHEEL_NONE));
     }
 
     /**
@@ -65,21 +96,21 @@ public final class StarKey extends BroadcastReceiver {
      * what the car's own button settings call, with no check on the caller, and it takes effect
      * at once. Nothing goes to the car's network: a press only sends the action as a broadcast.
      */
-    static synchronized void setHeadUnit(Context c, boolean on) {
+    static synchronized void setHeadUnit(Context c, int what) {
         android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         try {
             String now = (String) mode("getCustomKeyAction");
             String to;
-            if (on) {
-                if (now != null && !now.equals(ACTION)) sp.edit().putString("starPrev", now).apply();
-                to = ACTION;
+            if (what != OFF) {
+                if (now != null && of(now) == OFF) sp.edit().putString("starPrev", now).apply();   // the car's own choice
+                to = action(what);
             } else {
                 to = sp.getString("starPrev", HEAD_NONE);
-                if (to == null || to.isEmpty() || to.equals(ACTION)) to = HEAD_NONE;
+                if (to == null || to.isEmpty() || of(to) != OFF) to = HEAD_NONE;
             }
             mode("setCustomKey", to);
-            CarWriter.log(c, "head unit ★ key: " + (on ? "Precondition" : "back to " + to));
-            Monitor.notice(on ? "Star key: starts or cancels preconditioning" : "Star key: back to the car's setting");
+            CarWriter.log(c, "head unit ★ key: " + (what != OFF ? NAMES[what] : "back to " + to));
+            Monitor.notice(what != OFF ? "Star key: " + NAMES[what] : "Star key: back to the car's setting");
         } catch (Throwable t) {
             Monitor.notice("Star key: couldn't change it (" + HevSource.root(t) + ")");
         }
@@ -95,18 +126,18 @@ public final class StarKey extends BroadcastReceiver {
      * seconds, and waits for it. Without that service (the HMG-API mod) nothing answers: the
      * car's own button settings offer Kilowatch there.
      */
-    static synchronized void setWheel(Context c, boolean on) {
+    static synchronized void setWheel(Context c, int what) {
         try {
             java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(c.getFilesDir(), WHEEL_REQUEST));
             try {
-                o.write(((on ? "on " : "off ") + System.currentTimeMillis() + "\n").getBytes("UTF-8"));
+                o.write((WORDS[what] + " " + System.currentTimeMillis() + "\n").getBytes("UTF-8"));
             } finally {
                 o.close();
             }
-            for (int i = 0; i < 30 && wheelOn() != on; i++) Thread.sleep(500);
-            if (wheelOn() == on) {
-                CarWriter.log(c, "wheel ★ key: " + (on ? "Precondition" : "back to the car's setting"));
-                Monitor.notice(on ? "Wheel star key: starts or cancels preconditioning" : "Wheel star key: back to the car's setting");
+            for (int i = 0; i < 30 && wheel() != what; i++) Thread.sleep(500);
+            if (wheel() == what) {
+                CarWriter.log(c, "wheel ★ key: " + (what != OFF ? NAMES[what] : "back to the car's setting"));
+                Monitor.notice(what != OFF ? "Wheel star key: " + NAMES[what] : "Wheel star key: back to the car's setting");
             } else {
                 Monitor.notice("Wheel star key: no answer. It needs Kilowatch's NEMESIS package; with HMG-API, choose Kilowatch in the car's button settings.");
             }

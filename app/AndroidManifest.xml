@@ -35,10 +35,12 @@
     </activity>
     <service android:name=".Monitor" android:exported="false" />
     <receiver android:name=".Awake$Alarm" android:exported="false" />
-    <!-- the ★ key through HMG-API (kilowatch/mod.json "star_key"): start or cancel preconditioning -->
+    <!-- the ★ key (kilowatch/mod.json "star_key", or Settings > Star keys): start or cancel
+         preconditioning, or open the charge port (both with the same checks as the buttons) -->
     <receiver android:name=".StarKey" android:exported="true">
       <intent-filter>
         <action android:name="com.nemesis.kilowatch.action.PRECONDITION" />
+        <action android:name="com.nemesis.kilowatch.action.CHARGE_PORT" />
       </intent-filter>
     </receiver>
     <receiver android:name=".Monitor$Boot" android:exported="true">
