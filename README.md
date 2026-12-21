@@ -14,6 +14,7 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 - **Live charging:** power, time left and when it'll be done, the charge limit, and range now and at the limit, for AC and DC charging and V2L.
 - **The battery pack lights up** to the charge level and pulses while energy flows.
 - **Battery temperature** (the coldest cell) and whether the car is conditioning it, with heater power.
+- **Open the charge port** from the screen, in Park, with one tap.
 - **Stop charging,** AC or fast charging, with one button (the car has none of its own). Kilowatch lowers the charge limit to just below the battery level, and puts your limits back when you unplug or tap *Put limits back*. Works above 50%, the car's lowest limit.
 - **A pop-up when a charge ends** while you're in the car: complete, or stopped short of the limit (over any screen; can be switched off).
 - **Charged while the car was off?** Kilowatch works out what was added from the battery level before and after, and logs it as a session.

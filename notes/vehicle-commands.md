@@ -251,6 +251,36 @@ particular (whether the car ends a DC session when its DC limit drops below the 
 Only works while the head unit is awake: with the car off it is suspended and the page
 doesn't answer.
 
+## Charge port door: requestChargeLockDoor(false), the Open charge port button
+
+Owner's request 2026-12-21; reviewed from the car's own framework and automotive-service
+(US 260903 and 260507, Canada 260903; every firmware here has the same code).
+
+- **What it sends.** `com.hkmc.bcm.IBCMService.requestChargeLockDoor(boolean)`, transaction
+  0x54 (84). In the stock `BCMService` (automotive-service): `false` sends the charging door
+  module's open command (`HU_CDMOpenCmd`, value 1) to the MICOM, through its delayed-send path
+  on cars with the multimedia CAN, else `sendCommand` plus a reset 500 ms later; `true` sends
+  value 2. **Kilowatch only ever sends `false` (open).** It's a body control command like the
+  car's own, not a CAN frame of ours: the MICOM and the door module decide.
+- **No caller check** in the service: an app can call it, as the other reads here do. The
+  other version of the service (`BCMServiceV2`, where it does nothing) belongs to another
+  system server (`HkmcSystemServerV2`); these cars load `com.hkmc.server.HkmcSystemServer`
+  (framework2's loader), so the working one runs.
+- **Confirmed on a car** by eclipseempire's hkmc-chargeport-button (MIT): the same call (as
+  root, `service call com.hkmc.micom.bcm 84 i32 0`) opens the door on a US Ioniq 5, 260507.
+  Not yet seen on 260903, an EV6 or an Ioniq 6.
+- **Only in Park:** `com.hkmc.micom.ISystemService.getGearPStatus()` (0x24; 1 = P), a plain
+  getter, checked right before sending; the button is shown only in P and not plugged in.
+  Only with "Let Kilowatch change charge settings" on; each press logged in `commands.log`.
+- **Read back:** a listener for the body control service's charging-door status
+  (`IBCMListener.onCDMChanged(type, open/close state, warning)`, transaction 0x21; the service
+  sends its cached values on registering, then each change). The three numbers go to the raw
+  signals as `BCM_CDM_TYPE`, `BCM_CDM_STATE`, `BCM_CDM_WARN` and the log notes the state before
+  and after a press; what the values mean is TO CHECK. The listener is sent every body control
+  callback (among them the charging station's ids, `onEVSEChanged`): it reads only
+  `onCDMChanged` and answers the rest without reading them.
+- **Not used:** `requestChargeLockDoor(true)` (2: close or lock?), `lockDoor`.
+
 ## The ★ key (not a vehicle command)
 
 Kilowatch can point the head unit's ★ key at itself (`IModeManager.setCustomKey`, the call the

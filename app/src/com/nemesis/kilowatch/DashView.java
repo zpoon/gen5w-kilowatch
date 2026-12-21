@@ -521,6 +521,11 @@ final class DashView extends View {
         } else if (!Monitor.place.isEmpty()) {
             text("At " + Monitor.place, 992, 668, 18, DIM, regular, Paint.Align.CENTER);
         }
+        // the charge port door, under the car: only parked (P) and not plugged in (ChargePort)
+        if (s.park && !s.plugged) {
+            boolean ok = CarWriter.allowed(getContext());
+            button("Open charge port", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { openPort(); } });
+        }
         unshift(E / 2);
 
         // charging status card
@@ -975,6 +980,11 @@ final class DashView extends View {
             if (l.get(0).startsWith("Limit lowered")) l.add("Your limits go back when you unplug, or with “Put limits back”.");
             return l;
         } });
+    }
+
+    private void openPort() {
+        final Context ctx = getContext();
+        run("Charge port", new Task() { public List<String> run() { return one(ChargePort.open(ctx)); } });
     }
 
     /** sends a plan (preset, place, a setting) straight away; the popup shows what the car took */
