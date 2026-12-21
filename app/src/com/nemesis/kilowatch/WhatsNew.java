@@ -13,7 +13,7 @@ final class WhatsNew {
 
     static final String ID = "2026-12-21b";
     static final String[] LINES = {
-        "Close the charge port too: the button under the car closes it while it's open (in Park, unplugged).",
+        "Close the charge port too: the button under the car and the star key close it while it's open (in Park, unplugged).",
         "The Charging page shows when the charge port is open, and warns if it's open out of Park.",
         "Star keys page: changes show right away, and say if they can't go through instead of freezing.",
         "Fixed: an occasional flash of light over the screen.",

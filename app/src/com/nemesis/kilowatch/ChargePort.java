@@ -88,6 +88,18 @@ final class ChargePort {
         synchronized (OPEN) { return send(c, false); }
     }
 
+    /**
+     * The star key's action: closes the door while the car reports it open and nothing is plugged
+     * in, otherwise opens it. Each with its own checks (Park, changes allowed; close also unplugged
+     * and reading open), as the button under the car.
+     */
+    static String toggle(Context c) {
+        Integer now = state;
+        com.nemesis.kilowatch.core.Snapshot last = Monitor.latest;
+        boolean close = now != null && now == DOOR_OPEN && last != null && !last.plugged;
+        return close ? close(c) : open(c);
+    }
+
     /** closes the door: only in Park, not plugged in, and while the car reports it open */
     static String close(Context c) {
         synchronized (OPEN) { return send(c, true); }

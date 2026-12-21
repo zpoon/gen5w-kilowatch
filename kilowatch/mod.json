@@ -48,7 +48,7 @@
       },
       {
         "id": "charge_port",
-        "title": "Kilowatch: Open charge port",
+        "title": "Kilowatch: Charge port",
         "broadcast": "com.nemesis.kilowatch.action.CHARGE_PORT"
       }
     ]

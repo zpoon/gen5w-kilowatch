@@ -327,4 +327,5 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   own safety (the warning message).
 - **Kilowatch's checks.** On the owner's tap only, with "Let Kilowatch change charge settings" on, in Park
   (read at the moment), not plugged in, and only while the car reports the door open (state 1). Logged in
-  commands.log with the state before and after. The star key still only opens.
+  commands.log with the state before and after. The star key's Charge port action (`ChargePort.toggle`) closes with
+  the same checks while the door reads open and nothing is plugged in, and opens otherwise.

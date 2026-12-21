@@ -111,11 +111,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
 - `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Two actions:
   `com.nemesis.kilowatch.action.PRECONDITION` (`PrecondControl.toggle` with the latest reading,
-  as the button does) and `...action.CHARGE_PORT` (`ChargePort.open`, its own Park and "allow
-  changes" checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
+  as the button does) and `...action.CHARGE_PORT` (`ChargePort.toggle`: closes while the door reads open and nothing is
+  plugged in, opens otherwise, each with its own checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
   `star_key` offers both in ButtonSettings (HMG-API's launcher receiver sends the broadcast).
   Without HMG-API (NEMESIS package), Settings > Star keys gives each key Off / Precondition /
-  Open charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
+  Charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
   `setCustomKey`, no caller check, takes effect at once; the car's own previous action kept in
   `starPrev`); the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the
   service): `StarKey.setWheel` writes `files/star-wheel` ("on|port|off <time>"), and the

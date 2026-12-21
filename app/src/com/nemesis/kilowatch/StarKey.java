@@ -8,22 +8,23 @@ import com.nemesis.kilowatch.core.Snapshot;
 
 /**
  * The ★ key (head unit or steering wheel). Through HMG-API, kilowatch/mod.json offers
- * "Kilowatch: Precondition" and "Kilowatch: Open charge port" in the car's button settings;
+ * "Kilowatch: Precondition" and "Kilowatch: Charge port" in the car's button settings;
  * with the NEMESIS package, Settings > Star keys points a key at one of them. A press sends
  * the chosen action here.
  *   Precondition works like the button on the Charging page: starts the car's battery warming,
  *   or cancels it if Kilowatch started it, with the same checks (changes allowed, READY,
  *   conditioning on, cold enough).
- *   Open charge port works like the button under the car: only in Park, changes allowed.
+ *   Charge port works like the button under the car: opens the port, or closes it while the car
+ *   reports it open and nothing is plugged in; only in Park, changes allowed (ChargePort.toggle).
  * What happened shows as the car's own toast, since Kilowatch's screen is usually not open.
  */
 public final class StarKey extends BroadcastReceiver {
     static final String ACTION = "com.nemesis.kilowatch.action.PRECONDITION";
     static final String ACTION_PORT = "com.nemesis.kilowatch.action.CHARGE_PORT";
 
-    /** what a key can do: 0 the car's own setting, 1 Precondition, 2 Open charge port */
+    /** what a key can do: 0 the car's own setting, 1 Precondition, 2 Charge port (open, or close while open) */
     static final int OFF = 0, PRECONDITION = 1, PORT = 2;
-    static final String[] NAMES = { "Off", "Precondition", "Open charge port" };
+    static final String[] NAMES = { "Off", "Precondition", "Charge port" };
     /** the request words the star-wheel service reads (package/svc/star-wheel.sh) */
     static final String[] WORDS = { "off", "on", "port" };
 
@@ -41,7 +42,7 @@ public final class StarKey extends BroadcastReceiver {
             new Thread(new Runnable() {
                 public void run() {
                     try {
-                        toast(app, "Charge port: " + ChargePort.open(app));
+                        toast(app, "Charge port: " + ChargePort.toggle(app));
                     } catch (Throwable t) {
                         toast(app, "Kilowatch: couldn't open the charge port (" + HevSource.root(t) + ")");
                     } finally {

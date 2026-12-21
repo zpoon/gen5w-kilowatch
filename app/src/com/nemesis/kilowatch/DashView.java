@@ -1637,7 +1637,7 @@ final class DashView extends View {
             hmg ? "With HMG-API, set this one in the car's button settings (“Kilowatch: …”)." : null, 300,
             hmg ? null : new Choice() { public void pick(int k) { StarKey.change(ctx, true, k); } });
         wrap("Precondition works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
-            + "conditioning on and the battery cold enough. Open charge port works like the button under the car: only in Park. "
+            + "conditioning on and the battery cold enough. Charge port works like the button under the car: it opens the port, or closes it while it's open and unplugged, only in Park. "
             + "The car's own pop-up says what happened.", 664, 430, 1100 + E, 20, DIM);
     }
 
@@ -1645,13 +1645,13 @@ final class DashView extends View {
 
     /**
      * A star key: its name, what it does now (or the change on its way, or how the last one ended),
-     * and Off / Precondition / Open charge port on the right; ch null: shown but not changeable here.
+     * and Off / Precondition / Charge port on the right; ch null: shown but not changeable here.
      */
     private void keyRow(String name, int now, StarKey.Pending pending, long stuckMs, String said, long saidAt, String fixed,
                         float y, final Choice ch) {
         text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
         String line = now == StarKey.PRECONDITION ? "Starts or cancels preconditioning."
-            : now == StarKey.PORT ? "Opens the charge port door (in Park)." : "Does what the car's own button settings say.";
+            : now == StarKey.PORT ? "Opens the charge port, or closes it while it's open (in Park)." : "Does what the car's own button settings say.";
         int lineColor = now != StarKey.OFF ? CYAN : GREY;
         long t = System.currentTimeMillis();
         if (pending != null) {   // the choice on its way shows at once; the line says how it's going
