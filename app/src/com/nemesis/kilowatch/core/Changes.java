@@ -81,7 +81,9 @@ public final class Changes {
 
     public static String dep(ChargePlan.Departure d) {
         if (!d.on) return "Off";
-        return ChargePlan.clock(d.minutes) + " · " + d.days() + (d.climate ? " · climate" : "") + (d.defrost ? " · defrost" : "");
+        return ChargePlan.clock(d.minutes) + " · " + d.days()
+            + (d.climate ? " · climate" + (ChargePlan.tempOk(d.temp) ? " " + ChargePlan.temp(d.temp, ChargePlan.showF) : "") : "")
+            + (d.defrost ? " · defrost" : "");
     }
 
     /** the AC and DC limits in the car's own units (0.5 % steps: 200 = 100 %) for setTargetSOC */

@@ -109,7 +109,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   charge that night. "Warm the car before I leave" (`smartWarm`, `smartWarmBelow` 10 °C / 0 °C /
   always): below that outside temperature, a departure (`setDepartTimeNClimateSet`) with climate
   (defrost below 0 °C) at the usual time rounded down to 10 min, only that weekday, in a free slot
-  (else slot 1), not when the car's own departure already warms it then. What each part changed is
+  (none when both are in use), not when the car's own departure already warms it then; to
+  `smartWarmTemp` (none: the car's own). Departure climate temperature (`Departure.temp`, the car's
+  coding 2-36 = 58-92 °F = 15-32 °C in halves, `ChargePlan.temp`): the places editor has a stepper
+  per departure while climate is on; saved with places (older lines: none, the car's). What each part changed is
   kept (`smartPrev`, `smartLimitPrev`/`smartLimitSet`, `smartDepPrev`/`smartDepSlot`) and put back
   on unplugging or leaving (all), or its switch going off (that part); a limit changed since stays,
   and a departure only while its slot still has ours. An unplug is remembered (`smartBack`) until

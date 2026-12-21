@@ -69,9 +69,24 @@ to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
   enable; then 20–23 departure 1 precondition, temperature (6 bits), temperature unit,
   defrost; 24–27 the same for departure 2.
 - Kilowatch: starts from the 28 values the car reports and changes only the times
-  (10-minute steps), days, on/off, climate (precondition) and defrost. The temperature and
-  its unit are always sent back as read (not decoded yet). Every bit field checked 0/1,
-  temperatures 0–63.
+  (10-minute steps), days, on/off, climate (precondition), defrost and, since 2026-12-21, the
+  climate temperature. Every bit field checked 0/1, temperatures 0–63.
+- Temperature (decoded 2026-12-21 from the car's EV app, `HKMC_TAppEV3` `data/e` tables, Ioniq 5
+  US 260903): 2–36 is 58–92 °F in 1 °F steps, which the app maps to 15–32 °C in 0.5 °C steps
+  (raw r: °F = r + 56, °C = 15 + (r − 2) / 2); its default is 20 (76 °F, 24 °C). The unit field
+  next to it (22, 26) only says how the car shows it, and is always sent back as read. Kilowatch
+  sends a temperature only in 2–36, only for a departure the owner edited (places editor
+  stepper) or Smart charging's "Warm the car" (`smartWarmTemp`; none chosen = the car's own);
+  otherwise the value read goes back unchanged. TO CHECK on a car: that the car's screen shows
+  the temperature sent, in both units.
+- Not possible here: heated seats and the steering wheel are not in this setter (28 values),
+  so a departure can't include them on this firmware. They are in the telematics app's
+  immediate climate (below), not reviewed or used.
+- Immediate climate ("start now", Bluelink's remote start; read only, 2026-12-21, not used):
+  `HKMC_TAppService` sends `TM_HSCANAdapter.requestImmediatelyAirCon(1, 0, temp, defrost)` on
+  the telematics CAN service (`tm_hscan_service`, the one ChargeInfo reads), with heating
+  (steering wheel / rear window, JSON `heating1`) and seat heat states (`seatHeaterVentInfo`)
+  set beside it. A new command: needs its own review, and the owner's call, before any use.
 
 ## setBatteryConditioning(int mode)
 

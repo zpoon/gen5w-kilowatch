@@ -24,20 +24,42 @@ public final class ChargePlan {
     public static final String[] CURRENT = { "Maximum", "Reduced", "Minimum" };
     public static final String[] DAYS = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
 
+    /**
+     * Departure climate temperature, as the car's EV app codes it (its data/e tables): 2-36 is
+     * 58-92 °F in 1 °F steps, the same as 15-32 °C in 0.5 °C steps; the unit field beside it only
+     * says how the car shows it. TEMP_DEFAULT is the app's own default (20: 76 °F, 24 °C).
+     */
+    public static final int TEMP_MIN = 2, TEMP_MAX = 36, TEMP_DEFAULT = 20;
+    /** how temperatures are shown (Decoder sets it from the car's own setting) */
+    public static volatile boolean showF = true;
+
+    public static boolean tempOk(int raw) { return raw >= TEMP_MIN && raw <= TEMP_MAX; }
+
+    /** "72°F" or "22°C" / "22.5°C"; "car's" when not a coded temperature */
+    public static String temp(int raw, boolean f) {
+        if (!tempOk(raw)) return "car's";
+        if (f) return (raw + 56) + "°F";
+        int half = 30 + raw - 2;   // 15.0 °C at 2, in halves
+        return (half / 2) + (half % 2 == 1 ? ".5" : "") + "°C";
+    }
+
     public static final class Departure {
         public int minutes = -1;           // minute of the day, 10-minute steps
         public boolean[] days = new boolean[7];   // Mon..Sun
         public boolean on, climate, defrost;
+        /** climate temperature as the car codes it (TEMP_MIN..TEMP_MAX = 58-92 °F, 15-32 °C); -1: as the car has it */
+        public int temp = -1;
         public boolean set;                // false in a wanted plan: leave as is
 
         Departure copy() {
             Departure d = new Departure();
-            d.minutes = minutes; d.days = days.clone(); d.on = on; d.climate = climate; d.defrost = defrost; d.set = set;
+            d.minutes = minutes; d.days = days.clone(); d.on = on; d.climate = climate; d.defrost = defrost; d.set = set; d.temp = temp;
             return d;
         }
 
         public boolean same(Departure o) {
-            return minutes == o.minutes && Arrays.equals(days, o.days) && on == o.on && climate == o.climate && defrost == o.defrost;
+            return minutes == o.minutes && Arrays.equals(days, o.days) && on == o.on && climate == o.climate && defrost == o.defrost
+                && (temp < 0 || o.temp < 0 || temp == o.temp);
         }
 
         public String days() {
@@ -118,6 +140,7 @@ public final class ChargePlan {
                 x.on = (d[b + DEP_ON] & 1) == 1;
                 x.climate = (d[PRECOND[k]] & 1) == 1;
                 x.defrost = (d[DEFROST[k]] & 1) == 1;
+                x.temp = d[TEMP[k]];
                 x.set = true;
             }
         }
@@ -146,10 +169,11 @@ public final class ChargePlan {
         else if (modeOn(want.offPeakMode) && modeOn(offPeakMode)) p.offPeakMode = want.offPeakMode;   // only between the two known ones
         for (int k = 0; k < 2; k++) {
             if (!want.deps[k].set) continue;
-            int keep = p.deps[k].minutes;
+            int keep = p.deps[k].minutes, keepTemp = p.deps[k].temp;
             p.deps[k] = want.deps[k].copy();
             p.deps[k].set = true;
             if (p.deps[k].minutes < 0) p.deps[k].minutes = keep;   // no time given: the car's stays
+            if (p.deps[k].temp < 0) p.deps[k].temp = keepTemp;     // no temperature given: the car's stays
         }
         return p;
     }
@@ -189,6 +213,7 @@ public final class ChargePlan {
             a[b + DEP_ON] = x.on ? 1 : 0;
             a[PRECOND[k]] = x.climate ? 1 : 0;
             a[DEFROST[k]] = x.defrost ? 1 : 0;
+            if (x.temp >= 0 && x.temp <= 63) a[TEMP[k]] = x.temp;   // -1: as read
         }
         return a;
     }
@@ -201,7 +226,7 @@ public final class ChargePlan {
 
     // ------------------------------------------------------------ saving presets and places
 
-    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1|lat,lon,radius|rate|time of use (dep: set,min,days,on,climate,defrost) */
+    /** one line: name|ac|dc|current|wd start,end|we start,end|dep0|dep1|lat,lon,radius|rate|time of use (dep: set,min,days,on,climate,defrost,temp) */
     public String encode() {
         StringBuilder b = new StringBuilder();
         b.append(name.replace('|', '/')).append('|').append(acLimit).append('|').append(dcLimit).append('|').append(current).append('|');
@@ -210,7 +235,8 @@ public final class ChargePlan {
             int days = 0;
             for (int i = 0; i < 7; i++) if (x.days[i]) days |= 1 << i;
             b.append('|').append(x.set ? 1 : 0).append(',').append(x.minutes).append(',').append(days).append(',')
-                .append(x.on ? 1 : 0).append(',').append(x.climate ? 1 : 0).append(',').append(x.defrost ? 1 : 0);
+                .append(x.on ? 1 : 0).append(',').append(x.climate ? 1 : 0).append(',').append(x.defrost ? 1 : 0)
+                .append(',').append(x.temp);
         }
         b.append('|').append(Double.isNaN(lat) ? "" : String.valueOf(lat)).append(',')
             .append(Double.isNaN(lon) ? "" : String.valueOf(lon)).append(',').append(radius);
@@ -234,6 +260,7 @@ public final class ChargePlan {
                 int days = Integer.parseInt(d[2]);
                 for (int i = 0; i < 7; i++) x.days[i] = (days >> i & 1) == 1;
                 x.on = "1".equals(d[3]); x.climate = "1".equals(d[4]); x.defrost = "1".equals(d[5]);
+                if (d.length > 6) { int t = Integer.parseInt(d[6]); x.temp = tempOk(t) ? t : -1; }   // older lines: none
             }
             if (p.length > 8) {
                 String[] g = p[8].split(",", -1);

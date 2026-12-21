@@ -1121,6 +1121,11 @@ final class DashView extends View {
 
     private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(hi, v)); }
 
+    /** one step of a departure's climate temperature; from the app's default when the car's isn't a coded one */
+    static int stepTemp(int t, int d) {
+        return ChargePlan.tempOk(t) ? clamp(t + d, ChargePlan.TEMP_MIN, ChargePlan.TEMP_MAX) : ChargePlan.TEMP_DEFAULT;
+    }
+
     private static int addMin(int m, int d) { return ((m + d) % 1440 + 1440) % 1440; }
 
     private void places(Snapshot s) {
@@ -1235,10 +1240,16 @@ final class DashView extends View {
                     final int day = i;
                     chip(ChargePlan.DAYS[i].substring(0, 2), 950 + i * 58, y - 22, 950 + i * 58 + 52, y + 22, d.days[i], new Runnable() { public void run() { d.days[day] = !d.days[day]; } });
                 }
-                chip("Climate", 1370 + E, y - 22, 1510 + E, y + 22, d.climate, new Runnable() { public void run() { d.climate = !d.climate; } });
-                chip("Defrost", 1522 + E, y - 22, 1662 + E, y + 22, d.defrost, new Runnable() { public void run() { d.defrost = !d.defrost; } });
+                chip("Climate", 1370 + E, y - 22, 1490 + E, y + 22, d.climate, new Runnable() { public void run() { d.climate = !d.climate; } });
+                chip("Defrost", 1500 + E, y - 22, 1620 + E, y + 22, d.defrost, new Runnable() { public void run() { d.defrost = !d.defrost; } });
+                // the climate temperature, while climate is on (the car's own when never set)
+                if (d.climate) {
+                    final boolean f = s != null && s.fahrenheit;
+                    stepper(1756 + E, y, ChargePlan.temp(d.temp, f), 64, new Runnable() { public void run() { d.temp = stepTemp(d.temp, -1); } },
+                        new Runnable() { public void run() { d.temp = stepTemp(d.temp, 1); } });
+                }
             }
-            text("climate temperature stays as set in the car", 800, 452, 15, GREY, regular, Paint.Align.LEFT);
+            text("temperature in 1°F (0.5°C) steps, while climate is on", 800, 452, 15, GREY, regular, Paint.Align.LEFT);
         }
 
         button("Back", 616, 630, 776, 682, false, true, new Runnable() { public void run() { editing = false; deleteArmed = -1; costEdit = false; } });
@@ -1356,7 +1367,7 @@ final class DashView extends View {
 
     private static ChargePlan.Departure copyDep(ChargePlan.Departure d) {
         ChargePlan.Departure x = new ChargePlan.Departure();
-        x.minutes = d.minutes; x.days = d.days.clone(); x.on = d.on; x.climate = d.climate; x.defrost = d.defrost;
+        x.minutes = d.minutes; x.days = d.days.clone(); x.on = d.on; x.climate = d.climate; x.defrost = d.defrost; x.temp = d.temp;
         return x;
     }
 
@@ -1719,7 +1730,8 @@ final class DashView extends View {
             float x = 1414 + E + i * 124;
             button("+" + x2 + "%", x, 238, x + 112, 278, x2 == extra, true, new Runnable() { public void run() { sp.edit().putInt("smartExtra", x2).apply(); } });
         }
-        smartRow("Warm the car before I leave", warm ? "On cold nights, a departure with climate at your usual time (defrost below freezing), warmed from the wall."
+        smartRow("Warm the car before I leave", warm ? "On cold nights, a departure with climate at your usual time (defrost below freezing), warmed from the wall"
+                + (ChargePlan.tempOk(SmartCharge.warmTemp(ctx)) ? " to " + ChargePlan.temp(SmartCharge.warmTemp(ctx), f) : "") + "."
                 : "Off: departures stay as you set them in the car.",
             warm, 386, "smartWarm");
         int[] belows = { 10, 0, SmartCharge.WARM_ALWAYS };
@@ -1729,12 +1741,18 @@ final class DashView extends View {
             String t = b == SmartCharge.WARM_ALWAYS ? "Always" : "< " + SmartCharge.temp(b, f);
             button(t, x, 356, x + 112, 396, b == below, true, new Runnable() { public void run() { sp.edit().putInt("smartWarmBelow", b).apply(); } });
         }
-        p.setColor(0xFF1E2731); c.drawRect(664, 450, 1856 + E, 451, p);
+        // the temperature it warms to: the car's own for that departure, or the owner's
+        final int wt = SmartCharge.warmTemp(ctx);
+        text("Warm to", 1414 + E, 444, 18, DIM, regular, Paint.Align.LEFT);
+        stepper(1712 + E, 436, ChargePlan.tempOk(wt) ? ChargePlan.temp(wt, f) : "car's", 64, new Runnable() { public void run() {
+                sp.edit().putInt("smartWarmTemp", ChargePlan.tempOk(wt) && wt == ChargePlan.TEMP_MIN ? -1 : stepTemp(wt, -1)).apply();
+            } }, new Runnable() { public void run() { sp.edit().putInt("smartWarmTemp", stepTemp(wt, 1)).apply(); } });
+        p.setColor(0xFF1E2731); c.drawRect(664, 476, 1856 + E, 477, p);
 
         long now = System.currentTimeMillis();
         if (learned == null || now - learnedAt > 30000) { learned = learn(ctx, s, now); learnedAt = now; }
-        text("What Kilowatch has learned", 664, 490, 20, TEXT, regular, Paint.Align.LEFT);
-        float y = 522;
+        text("What Kilowatch has learned", 664, 514, 20, TEXT, regular, Paint.Align.LEFT);
+        float y = 546;
         for (String l : learned) { if (y > 650) break; y = wrap(l, 664, y, 1180 + E, 17, DIM) + 2; }
         String st = SmartCharge.active != null
             ? "Now: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) + ", ready by " + Format.clock(SmartCharge.active.ready)

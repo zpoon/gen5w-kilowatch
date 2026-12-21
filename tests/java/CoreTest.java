@@ -577,6 +577,32 @@ public class CoreTest {
             "just in time: never earlier than the owner's off-peak start");
     }
 
+    static void climateTemp() {
+        check("72°F".equals(ChargePlan.temp(16, true)) && "22°C".equals(ChargePlan.temp(16, false)), "climate temp: 16 is 72 °F, 22 °C");
+        check("58°F".equals(ChargePlan.temp(2, true)) && "15.5°C".equals(ChargePlan.temp(3, false)) && "32°C".equals(ChargePlan.temp(36, false)),
+            "climate temp: the ends and half degrees");
+        check("car's".equals(ChargePlan.temp(0, true)) && "car's".equals(ChargePlan.temp(37, true)), "climate temp: outside 2-36 isn't ours to name");
+        Snapshot s = Decoder.decode(ac(), 1000);
+        int[] raw = { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 20, 1, 0, 0, 22, 1, 1 };
+        s.groups.put("getLastDepartTimeNClimateSet", raw.clone());
+        ChargePlan car = ChargePlan.fromCar(s);
+        check(car.deps[0].temp == 20 && car.deps[1].temp == 22, "climate temp: read from the car");
+        ChargePlan want = new ChargePlan();
+        want.deps[0].set = true; want.deps[0].on = true; want.deps[0].minutes = 450; want.deps[0].climate = true; want.deps[0].temp = 16;
+        for (int i = 0; i < 5; i++) want.deps[0].days[i] = true;
+        int[] a = car.with(want).departArray();
+        check(a[21] == 16 && a[25] == 22 && a[22] == 1, "climate temp: sent for that departure, the other and the unit as read");
+        want.deps[0].temp = -1;
+        check(car.with(want).departArray()[21] == 20, "climate temp: none chosen, the car's stays");
+        want.deps[0].temp = 30;
+        ChargePlan back = ChargePlan.decode(want.encode());
+        check(back != null && back.deps[0].temp == 30, "climate temp: saved with a place");
+        String old = want.encode().replace(",1,1,0,30|", ",1,1,0|");
+        ChargePlan o = ChargePlan.decode(old);
+        check(o != null && o.deps[0].temp == -1 && o.deps[0].climate, "climate temp: a place saved before has none (the car's)");
+        check(Changes.dep(back.deps[0]).contains("climate 86°F") || Changes.dep(back.deps[0]).contains("climate 30°C"), "climate temp: in words: " + Changes.dep(back.deps[0]));
+    }
+
     static void justEnough() {
         // three weeks: leave Home 8:00 at 80 %, plug in at Work at 70 %, back Home at 62 % (Fridays 45 %)
         java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
@@ -856,6 +882,7 @@ public class CoreTest {
         habits();
         justInTime();
         justEnough();
+        climateTemp();
         care();
         exactMode();
         dcService();

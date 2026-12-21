@@ -68,6 +68,8 @@ final class SmartCharge {
     /** warm the car before leaving, when the outside temperature is below warmBelow (°C; WARM_ALWAYS: always) */
     static boolean warm(Context c) { return prefs(c).getBoolean("smartWarm", false); }
     static int warmBelow(Context c) { return prefs(c).getInt("smartWarmBelow", 10); }
+    /** the climate temperature to warm to (ChargePlan coding); -1: the car's own for that departure */
+    static int warmTemp(Context c) { int t = prefs(c).getInt("smartWarmTemp", -1); return ChargePlan.tempOk(t) ? t : -1; }
     static boolean any(Context c) { return on(c) || enough(c) || warm(c); }
 
     /** every sample, from Monitor */
@@ -220,6 +222,7 @@ final class SmartCharge {
                 ChargePlan.Departure d = new ChargePlan.Departure();
                 d.set = true; d.on = true; d.climate = true;
                 d.defrost = !Float.isNaN(out) && out < 0;
+                d.temp = warmTemp(c);
                 k.setTimeInMillis(dep);
                 d.minutes = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
                 d.days[day] = true;
@@ -228,7 +231,8 @@ final class SmartCharge {
                 else {
                     slot = !car.deps[0].on ? 0 : 1;
                     want.deps[slot] = d;
-                    said.add("warms the car for " + Format.clock(dep) + (d.defrost ? " with defrost" : ""));
+                    said.add("warms the car" + (ChargePlan.tempOk(d.temp) ? " to " + ChargePlan.temp(d.temp, s.fahrenheit) : "")
+                        + " for " + Format.clock(dep) + (d.defrost ? " with defrost" : ""));
                 }
             }
         }
@@ -353,11 +357,11 @@ final class SmartCharge {
         if (pending(p) == 0) p.edit().remove("smartPlace").remove("smartBack").apply();
     }
 
-    /** a departure as "on,minutes,days(1/0 x7),climate,defrost" */
+    /** a departure as "on,minutes,days(1/0 x7),climate,defrost,temp" (temp as the car had it, any value) */
     static String depStr(ChargePlan.Departure d) {
         StringBuilder b = new StringBuilder();
         for (boolean x : d.days) b.append(x ? '1' : '0');
-        return (d.on ? 1 : 0) + "," + d.minutes + "," + b + "," + (d.climate ? 1 : 0) + "," + (d.defrost ? 1 : 0);
+        return (d.on ? 1 : 0) + "," + d.minutes + "," + b + "," + (d.climate ? 1 : 0) + "," + (d.defrost ? 1 : 0) + "," + d.temp;
     }
 
     static ChargePlan.Departure parseDep(String t) {
@@ -369,6 +373,7 @@ final class SmartCharge {
             for (int i = 0; i < 7; i++) d.days[i] = x[2].charAt(i) == '1';
             d.climate = x[3].equals("1");
             d.defrost = x[4].equals("1");
+            if (x.length > 5) d.temp = Integer.parseInt(x[5]);   // put back exactly as it was
             d.set = true;
             return d;
         } catch (RuntimeException e) {

@@ -79,6 +79,7 @@ public final class Decoder {
         if (tu == 1 || tu == 2) { s.fahrenheit = tu == 2; s.tempUnitFrom = "car"; }
         else if (us == 0 || us == 1) { s.fahrenheit = us == 1; s.tempUnitFrom = "region"; }
         else { s.fahrenheit = s.miles; s.tempUnitFrom = "distance"; }
+        ChargePlan.showF = s.fahrenheit;
         // ELECTRIC_DTE read 0 for 3 s at 95 % (17:14:13 in the log): a blip, not an empty battery
         if (s.rangeKm == 0 && !(s.soc < 5)) s.rangeKm = Float.NaN;
         // 460 at 100 % while ELECTRIC_DTE said 270 mi at 97 %: km whatever the unit. TO CHECK
