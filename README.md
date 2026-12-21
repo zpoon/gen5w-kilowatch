@@ -2,6 +2,8 @@
 
 # Kilowatch
 
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Kilowatch-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/zpoon) [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-zpoon-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/zpoon)
+
 **A charging dashboard for Hyundai, Kia and Genesis EVs with the Gen5W navigation head unit.** See exactly how your car is charging, set it up the way you want for each place you charge, let it learn your routine and charge just in time, warm the battery before a fast charge, and keep track of every session and what it cost, right on the car's screen.
 
 Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hmg_nemesis), or as an [HMG-API](https://github.com/Open-HMG/HMG-API) mod. It reads everything through the car's own services and never touches the car's software.
@@ -145,7 +147,7 @@ Reports from other cars (especially DC charging and V2L logs) and bug reports he
 
 ## Credits and licences
 
-- Kilowatch is made by [zpoon](https://github.com/zpoon). Copyright (C) 2026 Nicholas Torkos. If it helps you, you can support it on [Ko-fi](https://ko-fi.com/zpoon).
+- Kilowatch is made by [zpoon](https://github.com/zpoon). Copyright (C) 2026 Nicholas Torkos. If it helps you, you can support it on [Ko-fi](https://ko-fi.com/zpoon) or [GitHub Sponsors](https://github.com/sponsors/zpoon).
 - Preconditioning follows paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning) (GPL-3.0); the charge port button follows eclipseempire's [hkmc-chargeport-button](https://github.com/eclipseempire/hkmc-chargeport-button) (MIT); see `NOTICE.md`.
 - Runs through [NEMESIS](https://github.com/xwtk/hmg_nemesis) by xwtk, or as an [HMG-API](https://github.com/Open-HMG/HMG-API) mod.
 - Kilowatch is AGPL-3.0 (see `LICENSE`). The Ioniq 5 picture on the charging screen (`app/assets/car_top.png`) is used under a license held by the maintainer and isn't covered by the AGPL; see `app/assets/NOTICE.md`.
