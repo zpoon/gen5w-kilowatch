@@ -109,10 +109,27 @@ final class DashView extends View {
 
     // ---------------------------------------------------------------- drawing helpers
 
+    /*
+     * Gradients are made once and kept. Android 4.4's hardware renderer turns a gradient into a
+     * texture per shader object, so a new one on every frame made a new texture every frame; on a
+     * car (2026-12-21) a frame now and then came out with the background's round glow far too
+     * bright, a light patch over the page for a frame or two.
+     */
+    private Shader bg, platform, railShader;
+    private int bgAccent, platformColor;
+    private float bgE = -1;
+    private final java.util.HashMap<String, Shader> cardShaders = new java.util.HashMap<String, Shader>();
+
     private void card(float l, float t, float rr, float b) {
         r.set(l, t, rr, b);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(l, t, rr, b, 0xEB1C2A37, 0xEB0F171F, Shader.TileMode.CLAMP));
+        String key = (int) l + "," + (int) t + "," + (int) rr + "," + (int) b;
+        Shader g = cardShaders.get(key);
+        if (g == null) {
+            if (cardShaders.size() > 160) cardShaders.clear();
+            cardShaders.put(key, g = new LinearGradient(l, t, rr, b, 0xEB1C2A37, 0xEB0F171F, Shader.TileMode.CLAMP));
+        }
+        p.setShader(g);
         c.drawRoundRect(r, 18, 18, p);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
@@ -171,8 +188,12 @@ final class DashView extends View {
 
         Snapshot s = Monitor.latest;
         int accent = accent(s);
-        p.setShader(new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
-            new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP));
+        if (bg == null || bgAccent != accent || bgE != E) {
+            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
+                new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP);
+            bgAccent = accent; bgE = E;
+        }
+        p.setShader(bg);
         c.drawRect(0, 0, lw, H, p);
         p.setShader(null);
 
@@ -377,7 +398,8 @@ final class DashView extends View {
     private static final String[] PAGES = { "Charging", "Plan", "History", "Settings" };
 
     private void rail() {
-        p.setShader(new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP));
+        if (railShader == null) railShader = new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP);
+        p.setShader(railShader);
         c.drawRect(0, 0, 104, H, p);
         p.setShader(null);
         p.setColor(0xFF1E2A36);
@@ -591,9 +613,15 @@ final class DashView extends View {
                 float wave = 0.5f + 0.5f * (float) Math.sin(ph);
                 r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
                 p.setColor(0xFF120D08); c.drawRoundRect(r, 7, 7, p);   // cover the charge colours
-                int a = (int) ((on ? 150 : 45) + (on ? 90 : 45) * wave);
+                int a = ((int) ((on ? 150 : 45) + (on ? 90 : 45) * wave)) / 12 * 12;   // in steps, so the gradients can be kept
                 if (on) glowRect(r, 7, 8 + 8 * wave, tint(0xFFFF8A2B, 0xAA));
-                p.setShader(new LinearGradient(0, r.bottom, 0, r.top, tint(0xFFFF7A2A, a), tint(AMBER, a * 2 / 3), Shader.TileMode.CLAMP));
+                String key = "w" + (int) r.top + "," + (int) r.bottom + "," + a;
+                Shader g = cardShaders.get(key);
+                if (g == null) {
+                    if (cardShaders.size() > 160) cardShaders.clear();
+                    cardShaders.put(key, g = new LinearGradient(0, r.bottom, 0, r.top, tint(0xFFFF7A2A, a), tint(AMBER, a * 2 / 3), Shader.TileMode.CLAMP));
+                }
+                p.setShader(g);
                 c.drawRoundRect(r, 7, 7, p);
                 p.setShader(null); p.clearShadowLayer();
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(AMBER, on ? 0xE6 : 0x66));
@@ -629,7 +657,11 @@ final class DashView extends View {
     /** the top-down car (front to the left) with the battery lit inside the floor */
     private void car(Snapshot s, int A, long now, boolean live, boolean v2l) {
         // platform
-        p.setShader(new RadialGradient(992, 560, 380, tint(A, 0x50), tint(A, 0), Shader.TileMode.CLAMP));
+        if (platform == null || platformColor != A) {
+            platform = new RadialGradient(992, 560, 380, tint(A, 0x50), tint(A, 0), Shader.TileMode.CLAMP);
+            platformColor = A;
+        }
+        p.setShader(platform);
         r.set(612, 500, 1372, 620); c.drawOval(r, p); p.setShader(null);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f);
         float[][] rings = { { 400, 66, 0x30 }, { 320, 52, 0x55 }, { 230, 36, 0x75 } };
