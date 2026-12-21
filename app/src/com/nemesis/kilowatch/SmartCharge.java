@@ -41,7 +41,8 @@ import java.util.TimeZone;
 final class SmartCharge {
     private SmartCharge() { }
 
-    static final int[] BUFFERS = { 15, 30, 60 };
+    /** charging ends this long before the usual departure (min) */
+    static final int BUFFER = 30;
 
     /** what the Smart charging section and the Charging page show */
     static volatile String status = "";
@@ -70,27 +71,37 @@ final class SmartCharge {
 
     static boolean on(Context c) { return prefs(c).getBoolean("smartOn", false); }
 
-    static int buffer(Context c) { return prefs(c).getInt("smartBuffer", 30); }
+    /** no longer a choice; a longer one picked in 0.1.0 stays */
+    static int buffer(Context c) { return Math.max(BUFFER, prefs(c).getInt("smartBuffer", BUFFER)); }
 
-    static final int[] EXTRAS = { 10, 20, 30 };
+    static final int[] EXTRAS = { 20, 30, 40 };
     /** "Ready just in time" never holds a charge back below this level: the car's own schedule decides, as without Kilowatch */
-    static final int[] FLOORS = { 20, 30, 40 };
-    static int floor(Context c) { return prefs(c).getInt("smartFloor", 30); }
+    static final int[] FLOORS = { 30, 40, 50 };
+    static int floor(Context c) { return Math.max(FLOORS[0], prefs(c).getInt("smartFloor", FLOORS[0])); }
     /** just enough for tomorrow: the AC limit lowered to a usual day's use plus extra */
     static boolean enough(Context c) { return prefs(c).getBoolean("smartEnough", false); }
-    static int extra(Context c) { return prefs(c).getInt("smartExtra", 20); }
+    static int extra(Context c) { return Math.max(EXTRAS[0], prefs(c).getInt("smartExtra", EXTRAS[0])); }
     /** warm the car before leaving, when the outside temperature is below warmBelow (°C; WARM_ALWAYS: always) */
     static boolean warm(Context c) { return prefs(c).getBoolean("smartWarm", false); }
     static int warmBelow(Context c) { return prefs(c).getInt("smartWarmBelow", 10); }
     /** the climate temperature to warm to (ChargePlan coding); -1: the car's own for that departure */
     static int warmTemp(Context c) { int t = prefs(c).getInt("smartWarmTemp", -1); return ChargePlan.tempOk(t) ? t : -1; }
     static boolean any(Context c) { return on(c) || enough(c) || warm(c); }
-    /** where "Ready just in time" may hold a charge back: Home only (default), or every own place */
-    static boolean allPlaces(Context c) { return prefs(c).getBoolean("smartAll", false); }
-    static boolean holdsAt(Context c, String where) {
-        if (allPlaces(c)) return true;
+    /** the owner's home: the first place (it can be renamed) */
+    static String home(Context c) { return Plans.all(c)[0].name; }
+    static boolean homeSpot(Context c) { return com.nemesis.kilowatch.core.Geofence.hasSpot(Plans.all(c)[0]); }
+    /** any of the owner's places has a spot (the other parts work at all of them) */
+    static boolean anySpot(Context c) {
         ChargePlan[] all = Plans.all(c);
-        return all.length > 1 && where.equals(all[0].name);
+        for (int i = 0; i < all.length - 1; i++) if (com.nemesis.kilowatch.core.Geofence.hasSpot(all[i])) return true;
+        return false;
+    }
+    /** "Ready just in time" holds a charge back at home only: a shared charger may end an idle session or charge for it */
+    static boolean holdsAt(Context c, String where) { return where.equals(home(c)); }
+    /** the car's schedule or limit is ours now and not skipped: "Skip tonight" is offered */
+    static boolean holding(Context c) {
+        SharedPreferences p = prefs(c);
+        return (active != null || (pending(p) & (SCHED | LIMIT)) != 0) && !p.contains("smartSkip");
     }
     /** a night of ours that ended this far under its limit pauses "Ready just in time" at that place */
     static final int MISS_MARGIN = 5;
@@ -248,7 +259,7 @@ final class SmartCharge {
         if ((parts & SCHED) == 0 || !on(c)) {
             // not this part
         } else if (!holdsAt(c, where)) {
-            why.add("ready just in time is for Home only (Settings > Smart charging)");
+            why.add("ready just in time works at " + home(c) + " only");
         } else if (paused != null) {
             why.add(paused);
         } else if (s.soc < floor(c)) {
@@ -404,8 +415,8 @@ final class SmartCharge {
     /**
      * At unplugging: a night of ours that should have been ready by now but is well under the limit
      * it planned for (the charger or the car didn't start, or it charged slower than learned) pauses
-     * "Ready just in time" at that place until the owner resumes it. Leaving earlier than usual is
-     * counted too (the unplug may be seen late): either way the car was short.
+     * "Ready just in time" at that place until the owner resumes it. An unplug
+     * seen before the planned end isn't counted: the charge hadn't had its time.
      */
     static void missedCheck(Context c, SharedPreferences p, Snapshot s) {
         JustInTime.Plan a = active;

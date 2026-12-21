@@ -193,7 +193,9 @@ public class SmartSim {
         SmartCharge.step(c, snap(t, 45, true));
         settle();
         check(econ()[8] == 3 && dep()[19] == 1, "planned (schedule and warm-up)");
+        check(SmartCharge.holding(c), "Skip tonight offered");
         SmartCharge.skip(c);
+        check(!SmartCharge.holding(c), "and not again once tapped");
         SmartCharge.step(c, snap(t + 60000, 45, true));
         settle();
         check(econ()[8] == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160 && dep()[19] == 1 && SmartCharge.active == null,
@@ -244,7 +246,7 @@ public class SmartSim {
         SmartCharge.step(c, snap(t + 13 * H, 70, false));
         settle();
 
-        // thirteenth: at Work (a shared charger) nothing is held back unless "all my places" is chosen
+        // thirteenth: at Work (a shared charger) nothing is held back
         t += D;
         StringBuilder wb = new StringBuilder(fs.read(Habits.LOG));
         for (int d = 0; d < 21; d++) {
@@ -257,7 +259,12 @@ public class SmartSim {
         long work = t + 15 * H;   // 9:00 the next day
         SmartCharge.step(c, snap(work - 8 * H, 45, true));   // plugged in at 1:00, leaves 17:00
         settle();
-        check(econ()[8] == 0 && SmartCharge.status.contains("Home only"), "Work: not held back: " + SmartCharge.status);
+        check(econ()[8] == 0 && SmartCharge.status.contains("at Home only"), "Work: not held back: " + SmartCharge.status);
+        // choices from 0.1.0 tighter than what's offered now are lifted to the safe ones; a longer margin stays
+        sp.edit().putInt("smartBuffer", 15).putInt("smartExtra", 10).putInt("smartFloor", 20).apply();
+        check(SmartCharge.buffer(c) == 30 && SmartCharge.extra(c) == 20 && SmartCharge.floor(c) == 30, "old tight choices: 30 min, +20 %, 30 %");
+        sp.edit().putInt("smartBuffer", 60).apply();
+        check(SmartCharge.buffer(c) == 60, "an old 60 min margin stays");
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);
