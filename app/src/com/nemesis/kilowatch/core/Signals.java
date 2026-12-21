@@ -45,6 +45,13 @@ public final class Signals {
         // the charge port door (ChargePort on the car): Park from the system service (1 = P), and
         // the body control service's charging-door status (type, open/close state, warning; TO CHECK)
         "MICOM_GEAR_P", "BCM_CDM_TYPE", "BCM_CDM_STATE", "BCM_CDM_WARN",
+        // charging readings the EV service doesn't have (ChargeInfo on the car; read only): the
+        // telematics CAN service's charger power (as the car's telematics app reports live charging
+        // power: OBC AC power, else CCM mains power, else VCMS EVSE power; x100 of the service's
+        // number, unit TO CHECK), battery energy total (x10), charging alarm; and the body control
+        // service's charging power derating (0 normal) and power difference flag
+        "HS_VCMS_EVSEPWRDIS", "HS_CCM_EVSEMAINSPWR", "HS_OBC_ACPWRDIS", "HS_XEV_BATPWRSUM_KWH",
+        "HS_VCMS_CHGALARM_STAT", "HS_VCMS_CHGALARM_SUBCODE", "BCM_VCMS_CHGPWRDERATING", "BCM_CHRG_CHGPWRDIFFFLAG",
         // efficiency
         "AVG_FCI", "TERM_AVG_FCI",
     };

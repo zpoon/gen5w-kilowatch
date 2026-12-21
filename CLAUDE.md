@@ -200,8 +200,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   has no live DC power reading (`VCRM_QCKCHRGPWR_CUSTOM`, once taken for one, didn't follow a real
   charge; the car's own EV app shows none either; `VCMS_PWRDIS` is its cumulative discharge).
   `core/DcRate` estimates it from the level's rise (least squares over 3 min, at least 1 min and
-  1 %, × pack size; `Snapshot.powerEstimated`, card label "Charging · estimated"). The battery's own
-  current and voltage may be in its diagnosis answers (the DC log stick). Range added (range now
+  1 %, × pack size; `Snapshot.powerEstimated`, card label "Charging · estimated"). Found in the
+  firmware since (`notes/dc-charging.md`): the telematics CAN service (`tm_hscan_service`) has the
+  charger power the car's telematics app reports live (`ChargeInfo`, read only; `Decoder.dcPower`
+  uses it first), and the body control service a derating flag ("power held back by the car").
+  Unit and whether an app may call the service: TO CHECK on AC at home (Diagnostics' "Charging
+  readings" line). The battery's own current and voltage may be in its diagnosis answers (the DC log stick). Range added (range now
   minus at plug-in, `Session.range0/range1`, in memory only) is shown with the energy added.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

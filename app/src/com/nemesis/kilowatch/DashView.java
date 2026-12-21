@@ -820,7 +820,7 @@ final class DashView extends View {
             case AC: case DC:
                 return new String[] { s.powerEstimated ? "Charging · estimated" : "Charging status",
                     Format.num(s.powerKw, s.powerKw >= 100 ? 0 : 1), "kW",
-                    s.targetForState() > 0 ? "Charging to " + (int) s.targetForState() + "%" : "Charging", "Ready by " + Format.doneAt(s),
+                    s.targetForState() > 0 ? "Charging to " + (int) s.targetForState() + "%" : "Charging", "Ready by " + Format.doneAt(s) + (s.derated ? " · power held back by the car" : ""),
                     "Time remaining", Format.duration(s.minutesLeft), "Energy added", added };
             case V2L:
                 return new String[] { "V2L output", Format.num(s.powerKw, 1), "kW", s.v2lStopSoc > 0 ? "Stops at " + s.v2lStopSoc + "%" : "",
@@ -1807,11 +1807,20 @@ final class DashView extends View {
             new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
         } });
         if (exportMsg != null) wrap(exportMsg, 664, 476, 1100 + E, 19, CYAN);
+        String ci = ChargeInfo.error;
+        text("Charging readings: " + (ci != null ? ci : s == null ? "not yet" : "charger " + raw(s, "HS_CCM_EVSEMAINSPWR") + " / "
+            + raw(s, "HS_VCMS_EVSEPWRDIS") + " · AC " + raw(s, "HS_OBC_ACPWRDIS") + " (EV service " + raw(s, "OBC_ACPWRDIS")
+            + ") · derating " + raw(s, "BCM_VCMS_CHGPWRDERATING")), 664, 600, 16, DIM, regular, Paint.Align.LEFT);
         long ga = Monitor.fixAge();
         text("GPS: " + (ga == Long.MAX_VALUE ? Monitor.gps : "last position " + (ga < 60000 ? ga / 1000 + " s" : ga / 60000 + " min") + " ago"
             + (Monitor.gps.startsWith("the head") || Monitor.gps.startsWith("no GPS") ? " · " + Monitor.gps : "")), 664, 630, 16, DIM, regular, Paint.Align.LEFT);
         if (s != null) text("Reading the car: " + Monitor.status + " · " + s.raw.size() + " values", 664, 660, 16, DIM, regular, Paint.Align.LEFT);
         else text("Reading the car: " + (Monitor.status == null ? "not yet" : Monitor.status), 664, 660, 16, DIM, regular, Paint.Align.LEFT);
+    }
+
+    private static String raw(Snapshot s, String name) {
+        Integer v = s.raw.get(name);
+        return v == null ? "–" : String.valueOf(v);
     }
 
     private void secAbout(Context ctx) {
