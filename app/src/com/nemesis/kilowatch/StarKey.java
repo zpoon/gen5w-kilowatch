@@ -110,8 +110,22 @@ public final class StarKey extends BroadcastReceiver {
     }
 
     static volatile Pending headPending, wheelPending;
-    /** after this long the page says the car's key service isn't answering */
-    static final long STUCK_MS = 6000;
+    /** after this long the page says the change isn't going through: the head unit's key is one
+     *  call into the car's mode service; the wheel's waits up to 15 s for the package's root service */
+    static final long STUCK_MS = 6000, WHEEL_STUCK_MS = 20000;
+    /** what the last change of each key ended with, shown under it on the Star keys page for a while */
+    static volatile String headSaid, wheelSaid;
+    static volatile long headSaidAt, wheelSaidAt;
+
+    /** HMG-API is installed: the wheel's key is set in the car's own button settings there (no root service) */
+    static boolean hmgApi() {
+        return new java.io.File("/system/framework/hmgapi-hook.jar").exists();
+    }
+
+    private static void said(boolean wheelKey, String text) {
+        if (wheelKey) { wheelSaid = text; wheelSaidAt = System.currentTimeMillis(); }
+        else { headSaid = text; headSaidAt = System.currentTimeMillis(); }
+    }
 
     /** from the Star keys page: change a key on its own thread; false while that key's last change is still on its way */
     static boolean change(final Context c, final boolean wheelKey, final int what) {
@@ -125,7 +139,7 @@ public final class StarKey extends BroadcastReceiver {
                     if (wheelKey) setWheel(c, what); else setHeadUnit(c, what);
                 } finally {
                     long took = System.currentTimeMillis() - p.since;
-                    if (took > STUCK_MS) CarWriter.log(c, (wheelKey ? "wheel" : "head unit") + " ★ key: the change took " + took / 1000 + " s");
+                    if (took > (wheelKey ? WHEEL_STUCK_MS : STUCK_MS)) CarWriter.log(c, (wheelKey ? "wheel" : "head unit") + " ★ key: the change took " + took / 1000 + " s");
                     if (wheelKey) wheelPending = null; else headPending = null;
                 }
             }
@@ -148,8 +162,12 @@ public final class StarKey extends BroadcastReceiver {
             mode("setCustomKey", to);
             CarWriter.log(c, "head unit ★ key: " + (what != OFF ? NAMES[what] : "back to " + to));
             Monitor.notice(what != OFF ? "Star key: " + NAMES[what] : "Star key: back to the car's setting");
+            said(false, null);
         } catch (Throwable t) {
-            Monitor.notice("Star key: couldn't change it (" + HevSource.root(t) + ")");
+            String m = "Couldn't change it (" + HevSource.root(t) + ")";
+            CarWriter.log(c, "head unit ★ key: " + m);
+            said(false, m);
+            Monitor.notice("Star key: " + m);
         }
     }
 
@@ -175,11 +193,18 @@ public final class StarKey extends BroadcastReceiver {
             if (wheel() == what) {
                 CarWriter.log(c, "wheel ★ key: " + (what != OFF ? NAMES[what] : "back to the car's setting"));
                 Monitor.notice(what != OFF ? "Wheel star key: " + NAMES[what] : "Wheel star key: back to the car's setting");
+                said(true, null);
             } else {
-                Monitor.notice("Wheel star key: no answer. It needs Kilowatch's NEMESIS package; with HMG-API, choose Kilowatch in the car's button settings.");
+                String m = "No answer: this needs the Kilowatch NEMESIS package's service (with HMG-API, use the car's button settings).";
+                CarWriter.log(c, "wheel ★ key: no answer from the star-wheel service (asked for " + NAMES[what] + ")");
+                said(true, m);
+                Monitor.notice("Wheel star key: " + m);
             }
         } catch (Throwable t) {
-            Monitor.notice("Wheel star key: couldn't change it (" + HevSource.root(t) + ")");
+            String m = "Couldn't change it (" + HevSource.root(t) + ")";
+            CarWriter.log(c, "wheel ★ key: " + m);
+            said(true, m);
+            Monitor.notice("Wheel star key: " + m);
         }
     }
 

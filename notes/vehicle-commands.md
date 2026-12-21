@@ -310,3 +310,5 @@ values (`soc 166 200`, `obc 1 1`, the 9 and 28 values with untouched fields as r
 `setEVReset` is refused. Conditioning: `tests/run.sh` checks On → Off is the only change and
 that nothing is sent while the car reports 0; the preview shows the sheet. Not yet tested on
 a car.
+
+First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and from the head unit's ★ key opened the door. The body control service's charging-door status then went from state 2 to 1 within about 2 s (warning 1); a request while it read 1 changed nothing. Read as 2 closed, 1 open; to check against the door closing.

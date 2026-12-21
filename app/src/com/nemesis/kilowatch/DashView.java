@@ -1624,43 +1624,57 @@ final class DashView extends View {
 
     private void secStarKeys(final Context ctx) {
         final int head = StarKey.headUnit(), wheel = StarKey.wheel();
-        keyRow("Head unit star key", head, StarKey.headPending, 170, new Choice() { public void pick(int k) {
-            StarKey.change(ctx, false, k);
-        } });
-        keyRow("Steering wheel star key", wheel, StarKey.wheelPending, 290, new Choice() { public void pick(int k) {
-            StarKey.change(ctx, true, k);
-        } });
+        final boolean hmg = StarKey.hmgApi();
+        keyRow("Head unit star key", head, StarKey.headPending, StarKey.STUCK_MS, StarKey.headSaid, StarKey.headSaidAt, null, 170,
+            new Choice() { public void pick(int k) { StarKey.change(ctx, false, k); } });
+        // with HMG-API the wheel's key can't be set from here (no root service): the car's button settings offer Kilowatch
+        keyRow("Steering wheel star key", wheel, StarKey.wheelPending, StarKey.WHEEL_STUCK_MS, StarKey.wheelSaid, StarKey.wheelSaidAt,
+            hmg ? "With HMG-API, set this one in the car's button settings (“Kilowatch: …”)." : null, 300,
+            hmg ? null : new Choice() { public void pick(int k) { StarKey.change(ctx, true, k); } });
         wrap("Precondition works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
             + "conditioning on and the battery cold enough. Open charge port works like the button under the car: only in Park. "
-            + "The car's own pop-up says what happened. With HMG-API, choose “Kilowatch: Precondition” or “Kilowatch: Open charge "
-            + "port” in the car's button settings instead.", 664, 410, 1100 + E, 20, DIM);
+            + "The car's own pop-up says what happened.", 664, 430, 1100 + E, 20, DIM);
     }
 
     interface Choice { void pick(int k); }
 
-    /** a star key: its name, what it does now, and Off / Precondition / Open charge port on the right */
-    private void keyRow(String name, int now, StarKey.Pending pending, float y, final Choice ch) {
+    /**
+     * A star key: its name, what it does now (or the change on its way, or how the last one ended),
+     * and Off / Precondition / Open charge port on the right; ch null: shown but not changeable here.
+     */
+    private void keyRow(String name, int now, StarKey.Pending pending, long stuckMs, String said, long saidAt, String fixed,
+                        float y, final Choice ch) {
         text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
         String line = now == StarKey.PRECONDITION ? "Starts or cancels preconditioning."
             : now == StarKey.PORT ? "Opens the charge port door (in Park)." : "Does what the car's own button settings say.";
         int lineColor = now != StarKey.OFF ? CYAN : GREY;
+        long t = System.currentTimeMillis();
         if (pending != null) {   // the choice on its way shows at once; the line says how it's going
             now = pending.what;
-            boolean stuck = System.currentTimeMillis() - pending.since > StarKey.STUCK_MS;
-            line = stuck ? "The car's key settings aren't answering. Restart the head unit to change this key."
+            boolean stuck = t - pending.since > stuckMs;
+            line = stuck ? "This change isn't going through. If it stays like this, restart the head unit."
                 : "Changing to " + StarKey.NAMES[pending.what] + "\u2026";
             lineColor = stuck ? AMBER : DIM;
             postInvalidateDelayed(500);
+        } else if (said != null && t - saidAt < 15000) {
+            line = said;
+            lineColor = AMBER;
+            postInvalidateDelayed(1000);
+        } else if (fixed != null) {
+            line = fixed;
+            lineColor = GREY;
         }
-        text(line, 664, y + 34, 19, lineColor, regular, Paint.Align.LEFT);
         float[] w = { 110, 190, 230 };
         float x = 1856 + E;
+        float right = x - w[0] - w[1] - w[2] - 24;   // the line wraps before the buttons
+        wrap(line, 664, y + 34, right - 664, 19, lineColor);
         for (int i = w.length - 1; i >= 0; i--) {
             final int k = i;
             x -= w[i];
-            button(StarKey.NAMES[i], x, y - 34, x + w[i] - 10, y + 14, i == now, true, new Runnable() { public void run() { ch.pick(k); } });
+            button(StarKey.NAMES[i], x, y - 34, x + w[i] - 10, y + 14, i == now, ch != null,
+                ch == null ? null : new Runnable() { public void run() { ch.pick(k); } });
         }
-        p.setColor(0xFF1E2731); c.drawRect(664, y + 66, 1856 + E, y + 67, p);
+        p.setColor(0xFF1E2731); c.drawRect(664, y + 76, 1856 + E, y + 77, p);
     }
 
     private void secPopups(final SharedPreferences sp) {

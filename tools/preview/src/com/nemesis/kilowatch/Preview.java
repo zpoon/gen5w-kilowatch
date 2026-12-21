@@ -207,6 +207,11 @@ public final class Preview {
         StarKey.wheelPending = new StarKey.Pending(StarKey.PRECONDITION, System.currentTimeMillis());
         v.section = 1; shot(v, out, "8b2-star-keys-not-answering");
         StarKey.headPending = null; StarKey.wheelPending = null;
+        // the wheel key's root service didn't answer (#36)
+        StarKey.wheelSaid = "No answer: this needs the Kilowatch NEMESIS package's service (with HMG-API, use the car's button settings).";
+        StarKey.wheelSaidAt = System.currentTimeMillis();
+        shot(v, out, "8b3-star-keys-wheel-no-answer");
+        StarKey.wheelSaid = null;
         v.section = 0;
         v.height = 640; shot(v, out, "0d-settings-with-top-bar"); v.height = 720;
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
