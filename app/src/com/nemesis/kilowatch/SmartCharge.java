@@ -73,6 +73,9 @@ final class SmartCharge {
     static int buffer(Context c) { return prefs(c).getInt("smartBuffer", 30); }
 
     static final int[] EXTRAS = { 10, 20, 30 };
+    /** "Ready just in time" never holds a charge back below this level: the car charges at once, as usual */
+    static final int[] FLOORS = { 20, 30, 40 };
+    static int floor(Context c) { return prefs(c).getInt("smartFloor", 30); }
     /** just enough for tomorrow: the AC limit lowered to a usual day's use plus extra */
     static boolean enough(Context c) { return prefs(c).getBoolean("smartEnough", false); }
     static int extra(Context c) { return prefs(c).getInt("smartExtra", 20); }
@@ -199,7 +202,12 @@ final class SmartCharge {
 
         // ready just in time: the car's own off-peak schedule, only charge from the start worked out
         JustInTime.Plan plan = null;
-        if (on(c) && s.soc < chargeTo - 0.5f) {
+        if (on(c) && s.soc < floor(c)) {
+            // the battery is low: charge now, as the car would on its own. The car's schedule can't
+            // "charge to the floor, then wait" without the head unit awake to change it mid-charge,
+            // so below the floor the charge isn't held back at all
+            why.add(Math.round(s.soc) + "% is below " + floor(c) + "%, so it charges now");
+        } else if (on(c) && s.soc < chargeTo - 0.5f) {
             if (!car.hasOffPeak()) why.add("the car hasn't reported its off-peak schedule yet");
             else {
                 int[] owner = null;

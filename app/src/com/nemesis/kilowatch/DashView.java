@@ -2193,13 +2193,21 @@ final class DashView extends View {
         final int buf = SmartCharge.buffer(ctx), extra = SmartCharge.extra(ctx), below = SmartCharge.warmBelow(ctx);
         boolean f = s != null && s.fahrenheit;
         // three parts, each with its switch, a line on what it does and its one choice
-        smartRow("Ready just in time", on ? "Charging ends " + buf + " min before you usually leave, instead of the battery waiting full all night."
+        smartRow("Ready just in time", on ? "Charging ends " + buf + " min before you usually leave, instead of the battery waiting full all night. Below " + SmartCharge.floor(ctx) + "% it charges right away."
                 : "Off: the car charges as soon as it's plugged in, or as its own off-peak schedule says.",
             on, 150, "smartOn");
         for (int i = 0; i < SmartCharge.BUFFERS.length; i++) {
             final int b = SmartCharge.BUFFERS[i];
             float x = 1414 + E + i * 124;
             button(b + " min", x, 120, x + 112, 160, b == buf, true, new Runnable() { public void run() { sp.edit().putInt("smartBuffer", b).apply(); } });
+        }
+        // the floor: below it the charge isn't held back
+        final int floor = SmartCharge.floor(ctx);
+        text("Charge now below", 1414 + E, 200, 15, GREY, regular, Paint.Align.LEFT);
+        for (int i = 0; i < SmartCharge.FLOORS.length; i++) {
+            final int fl = SmartCharge.FLOORS[i];
+            float x = 1550 + E + i * 80;
+            chip(fl + "%", x, 178, x + 70, 210, fl == floor, new Runnable() { public void run() { sp.edit().putInt("smartFloor", fl).apply(); } });
         }
         smartRow("Just enough for tomorrow", enough ? "The AC limit goes down to what that day usually uses, plus " + extra + "%, or no charge at all when the battery covers it."
                 : "Off: the car charges to your limit.",

@@ -155,6 +155,16 @@ public class SmartSim {
         settle();
         check(SmartCharge.pending(sp) == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160 && econ()[8] == 0 && Arrays.equals(dep(), dep0),
             "and put back on the next sample, still at Home");
+        // eighth: plugged in at 20 %, below the 30 % floor: the charge isn't held back (schedule left as it is)
+        t += D;
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        SmartCharge.step(c, snap(t, 20, true));
+        settle();
+        check(econ()[8] == 0 && Arrays.equals(Arrays.copyOf(econ(), 9), Arrays.copyOf(econ0, 9)), "20 %, below the floor: charges now, schedule untouched");
+        check(SmartCharge.status.contains("below 30%"), "and it says why: " + SmartCharge.status);
+        SmartCharge.step(c, snap(t + 13 * H, 70, false));
+        settle();
+        check(SmartCharge.pending(sp) == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160, "unplug: all back");
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);
