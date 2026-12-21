@@ -79,6 +79,7 @@ public final class Decoder {
         if (tu == 1 || tu == 2) { s.fahrenheit = tu == 2; s.tempUnitFrom = "car"; }
         else if (us == 0 || us == 1) { s.fahrenheit = us == 1; s.tempUnitFrom = "region"; }
         else { s.fahrenheit = s.miles; s.tempUnitFrom = "distance"; }
+        ChargePlan.showF = s.fahrenheit;
         // ELECTRIC_DTE read 0 for 3 s at 95 % (17:14:13 in the log): a blip, not an empty battery
         if (s.rangeKm == 0 && !(s.soc < 5)) s.rangeKm = Float.NaN;
         // 460 at 100 % while ELECTRIC_DTE said 270 mi at 97 %: km whatever the unit. TO CHECK
@@ -100,6 +101,8 @@ public final class Decoder {
         s.lowVoltW = Float.NaN;  // LDC_LOADPWRSUMVAL only counts up (an energy total), not watts
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
         s.park = get(s, "MICOM_GEAR_P") == 1;
+        int door = get(s, "BCM_CDM_STATE");
+        s.portDoor = door == 1 || door == 2 ? door : 0;
         // conditioning status (read only). The indicator: 0 off, 1 active (the car's EV app and
         // Launchpad's tests). The temperature: the cluster's XEV_MIN_BATT_TEMP, whole C.
         int ind = get(s, "BCM_BATTCONDINDSTA");
@@ -150,9 +153,15 @@ public final class Decoder {
     }
 
     /** a limit in % (50-100), whether the car gives % or half-% steps */
-    static int percent(int raw) {
-        if (raw >= 1 && raw <= 100) return raw;
-        if (raw > 100 && raw <= 200 && raw % 2 == 0) return raw / 2;
+    /**
+     * A charge limit as the car reports it: 0.5 % steps (200 = 100 %; the service copies the
+     * byte setTargetSOC sends), and limits are 50-100 %, so 100-200 is always half steps: 100 is
+     * 50 %, not 100 % (read that way, a 50 % limit showed as 100 %). Below 100, whole percent, a
+     * guess kept for a car that reports it so (none seen). An odd value (a half percent) rounds down.
+     */
+    public static int percent(int raw) {
+        if (raw >= 100 && raw <= 200) return raw / 2;
+        if (raw >= 1 && raw < 100) return raw;
         return -1;
     }
 

@@ -499,6 +499,196 @@ public class CoreTest {
         check(s.powerKw == 150f && s.derated, "dc power: decoded from the service, derating shown");
     }
 
+    static void portDoor() {
+        check(Decoder.decode(ac().set("BCM_CDM_STATE", 1), 1000).portDoor == 1, "charge port door: 1 open");
+        check(Decoder.decode(ac().set("BCM_CDM_STATE", 2), 1000).portDoor == 2, "charge port door: 2 closed");
+        check(Decoder.decode(ac().set("BCM_CDM_STATE", 0), 1000).portDoor == 0 && Decoder.decode(ac(), 1000).portDoor == 0,
+            "charge port door: anything else, or not read, unknown");
+    }
+
+    // ---- smart charging: learning and the night's plan (UTC so the times read plainly)
+    static final java.util.TimeZone UTC = java.util.TimeZone.getTimeZone("UTC");
+    static final long DAY = 24 * 3600000L;
+    // 2026-12-07 was a Monday (UTC midnight)
+    static final long MON = 1796601600000L;
+
+    static long jt(int dayOffset, int h, int m) { return MON + dayOffset * DAY + h * 3600000L + m * 60000L; }
+
+    /** plugged in at Home at 18:30 each evening, unplugged at the given minute the next morning */
+    static java.util.List<Habits.Event> nights(int weeks, int weekdayMin, int weekendMin) {
+        java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
+        for (int d = 0; d < weeks * 7; d++) {
+            int dow = d % 7;   // the morning's day: Mon 0
+            int m = dow < 5 ? weekdayMin : weekendMin;
+            if (m < 0) continue;
+            ev.add(new Habits.Event(jt(d - 1, 18, 30), true, "Home", 40));
+            ev.add(new Habits.Event(jt(d, m / 60, m % 60), false, "Home", 80));
+        }
+        return ev;
+    }
+
+    static void habits() {
+        java.util.List<Habits.Event> ev = nights(3, 7 * 60 + 40, 9 * 60 + 30);
+        long now = jt(21, 19, 0);   // Monday evening, week 4
+        Habits.Departures d = Habits.departures(ev, "Home", now, UTC);
+        check(d.minute[0] == 460 && d.minute[4] == 460 && d.minute[5] == 570 && d.minute[6] == 570, "habits: weekdays 7:40, weekends 9:30");
+        check("weekdays 7:40 AM, weekends 9:30 AM".equals(Habits.describe(d)), "habits: described: " + Habits.describe(d));
+        check(Habits.next(d, now, UTC) == jt(22, 7, 40), "habits: next departure is tomorrow 7:40");
+        check(Habits.departures(ev, "Work", now, UTC).total == 0, "habits: another place learns nothing from Home");
+        // too few: two weeks of Saturdays only
+        java.util.List<Habits.Event> few = new java.util.ArrayList<Habits.Event>();
+        few.add(new Habits.Event(jt(4, 19, 0), true, "Home", 40)); few.add(new Habits.Event(jt(5, 9, 0), false, "Home", 80));
+        check(!Habits.departures(few, "Home", now, UTC).any(), "habits: one departure isn't a habit");
+        // a short top-up isn't a departure
+        java.util.List<Habits.Event> top = new java.util.ArrayList<Habits.Event>();
+        for (int k = 0; k < 6; k++) { top.add(new Habits.Event(jt(k, 12, 0), true, "Home", 40)); top.add(new Habits.Event(jt(k, 13, 0), false, "Home", 50)); }
+        check(Habits.departures(top, "Home", now, UTC).total == 0, "habits: an hour's top-up isn't a departure");
+        // one 4 am outlier among 7:40s doesn't move it, and the early side is taken
+        java.util.List<Habits.Event> odd = nights(2, 7 * 60 + 40, -1);
+        odd.add(new Habits.Event(jt(13, 19, 0), true, "Home", 40)); odd.add(new Habits.Event(jt(14, 4, 0), false, "Home", 80));
+        check(Habits.departures(odd, "Home", jt(14, 19, 0), UTC).minute[0] == 460, "habits: a one-off 4:00 is left out");
+        // no departure learned for the weekend: nothing to aim for on Friday night
+        java.util.List<Habits.Event> wk = nights(3, 7 * 60 + 40, -1);
+        check(Habits.next(Habits.departures(wk, "Home", jt(18, 20, 0), UTC), jt(18, 20, 0), UTC) < 0,
+            "habits: Friday night, no usual Saturday departure: none");
+        // outing use: 80 at unplug, 62 at the next plug-in
+                java.util.List<Habits.Event> trips = new java.util.ArrayList<Habits.Event>();
+        for (int k = 0; k < 6; k++) { trips.add(new Habits.Event(jt(k, 8, 0), false, "Home", 80)); trips.add(new Habits.Event(jt(k, 18, 0), true, "Home", 65 - k)); }
+        check(Habits.outingUse(trips, jt(7, 0, 0)) == 18f, "habits: outing use median: " + Habits.outingUse(trips, jt(7, 0, 0)));
+        // charging speed from Home's AC sessions
+        java.util.List<Sessions.Session> h = new java.util.ArrayList<Sessions.Session>();
+        for (int k = 0; k < 3; k++) {
+            Sessions.Session x = new Sessions.Session();
+            x.kind = "ac"; x.where = "Home"; x.start = jt(k, 19, 0); x.end = jt(k, 22, 0); x.kwh = 21 + k * 0.3f;
+            h.add(x);
+        }
+        check(Math.abs(Habits.rateKw(h, "Home") - 7.1f) < 0.01f, "habits: charging speed at Home: " + Habits.rateKw(h, "Home"));
+        check(Float.isNaN(Habits.rateKw(h, "Work")), "habits: no speed for a place with no sessions");
+    }
+
+    static void justInTime() {
+        long now = jt(0, 19, 0);
+        long dep = jt(1, 7, 40);
+        // 40 -> 80 % of 77.4 kWh = 30.96 kWh at 7.2 kW x 1.15 = 4.95 h; ready 7:10 - 4:57 - 10 min wake = 2:03 -> 2:00
+        JustInTime.Plan p = JustInTime.plan(now, 40, 80, 77.4f, 7.2f, dep, 30, null, false, UTC);
+        check(p != null && p.startMin == 2 * 60 && p.endMin == 9 * 60 + 40 && p.ready == jt(1, 7, 10),
+            "just in time: starts 2:00, window to 9:40, ready 7:10: " + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
+        check(JustInTime.plan(now, 79.5f, 80, 77.4f, 7.2f, dep, 30, null, false, UTC) == null, "just in time: already at the limit, nothing");
+        check(JustInTime.plan(jt(1, 2, 0), 40, 80, 77.4f, 7.2f, dep, 30, null, false, UTC) == null, "just in time: needs to start now, nothing");
+        check(JustInTime.plan(now, 40, 80, 77.4f, Float.NaN, dep, 30, null, false, UTC) == null, "just in time: speed not learned, nothing");
+        // the owner's own off-peak hours 23:00-6:00 (only): it starts later inside them, ends at 6:00
+        p = JustInTime.plan(now, 70, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC);
+        check(p != null && p.startMin == 5 * 60 + 40 && p.endMin == 6 * 60, "just in time: inside the owner's window, its end kept: "
+            + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
+        check(JustInTime.plan(now, 5, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC) == null,
+            "just in time: never earlier than the owner's off-peak start");
+    }
+
+    static void climateTemp() {
+        check("72°F".equals(ChargePlan.temp(16, true)) && "22°C".equals(ChargePlan.temp(16, false)), "climate temp: 16 is 72 °F, 22 °C");
+        check("58°F".equals(ChargePlan.temp(2, true)) && "15.5°C".equals(ChargePlan.temp(3, false)) && "32°C".equals(ChargePlan.temp(36, false)),
+            "climate temp: the ends and half degrees");
+        check("car's".equals(ChargePlan.temp(0, true)) && "car's".equals(ChargePlan.temp(37, true)), "climate temp: outside 2-36 isn't ours to name");
+        Snapshot s = Decoder.decode(ac(), 1000);
+        int[] raw = { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 20, 1, 0, 0, 22, 1, 1 };
+        s.groups.put("getLastDepartTimeNClimateSet", raw.clone());
+        ChargePlan car = ChargePlan.fromCar(s);
+        check(car.deps[0].temp == 20 && car.deps[1].temp == 22, "climate temp: read from the car");
+        ChargePlan want = new ChargePlan();
+        want.deps[0].set = true; want.deps[0].on = true; want.deps[0].minutes = 450; want.deps[0].climate = true; want.deps[0].temp = 16;
+        for (int i = 0; i < 5; i++) want.deps[0].days[i] = true;
+        int[] a = car.with(want).departArray();
+        check(a[21] == 16 && a[25] == 22 && a[22] == 1, "climate temp: sent for that departure, the other and the unit as read");
+        want.deps[0].temp = -1;
+        check(car.with(want).departArray()[21] == 20, "climate temp: none chosen, the car's stays");
+        want.deps[0].temp = 30;
+        ChargePlan back = ChargePlan.decode(want.encode());
+        check(back != null && back.deps[0].temp == 30, "climate temp: saved with a place");
+        String old = want.encode().replace(",1,1,0,30|", ",1,1,0|");
+        ChargePlan o = ChargePlan.decode(old);
+        check(o != null && o.deps[0].temp == -1 && o.deps[0].climate, "climate temp: a place saved before has none (the car's)");
+        check(Changes.dep(back.deps[0]).contains("climate 86°F") || Changes.dep(back.deps[0]).contains("climate 30°C"), "climate temp: in words: " + Changes.dep(back.deps[0]));
+    }
+
+    static void tonight() {
+        // plugged in 18:30 at 40 %, owner 80 %, just enough 60 %, 7.2 kW, 77.4 kWh, leaving 7:40
+        long dep = jt(1, 7, 40);
+        JustInTime.Plan p = new JustInTime.Plan(); p.start = jt(1, 4, 0);
+        Tonight t = Tonight.build("Home", jt(0, 18, 30), 40, 80, 60, 77.4f, 7.2f, dep, null, p, UTC);
+        long h80 = (long) (0.40f * 77.4f / 7.2f * 3600000L), h60 = (long) (0.20f * 77.4f / 7.2f * 3600000L);
+        check(t.usualStart == jt(0, 18, 30) && Math.abs(t.usualEnd - (jt(0, 18, 30) + h80)) < 1000, "tonight: on its own from plug-in, 4.3 h");
+        check(t.start == jt(1, 4, 0) && Math.abs(t.end - (jt(1, 4, 0) + h60)) < 1000 && t.jit, "tonight: smart from the planned start, to 60 %");
+        long[] w = t.waitingFull();
+        check(w[0] > 8 * 3600000L && w[1] < 2 * 3600000L, "tonight: hours at the top on its own vs. smart: " + Tonight.span(w[0]) + " / " + Tonight.span(w[1]));
+        // the car's own off-peak 23:00-7:00: on its own it starts at 23:00
+        Tonight o = Tonight.build("Home", jt(0, 18, 30), 40, 80, 80, 77.4f, Float.NaN, dep, new int[] { 23 * 60, 7 * 60 }, null, UTC);
+        check(o.usualStart == jt(0, 23, 0) && o.kwGuess && o.start == o.usualStart, "tonight: the car's own off-peak start, speed guessed");
+        // plugged in inside the window: from plug-in
+        check(Tonight.build("Home", jt(1, 1, 0), 40, 80, 80, 77.4f, 7.2f, dep, new int[] { 23 * 60, 7 * 60 }, null, UTC).usualStart == jt(1, 1, 0),
+            "tonight: inside the owner's window, from plug-in");
+        // already covered: no charge
+        check(Tonight.build("Home", jt(0, 18, 30), 70, 80, 55, 77.4f, 7.2f, dep, null, null, UTC).start == -1, "tonight: 70 % covers 55 %, no charge");
+        Tonight d = Tonight.decode(t.encode());
+        check(d != null && d.start == t.start && d.end == t.end && d.target == 60 && "Home".equals(d.where), "tonight: kept and read back");
+        check("8 h 10 min".equals(Tonight.span(490 * 60000L)) && "35 min".equals(Tonight.span(35 * 60000L)), "tonight: spans in words");
+    }
+
+    static void justEnough() {
+        // three weeks: leave Home 8:00 at 80 %, plug in at Work at 70 %, back Home at 62 % (Fridays 45 %)
+        java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
+        for (int d = 0; d < 21; d++) {
+            if (d % 7 >= 5) continue;
+            ev.add(new Habits.Event(jt(d, 8, 0), false, "Home", 80));
+            ev.add(new Habits.Event(jt(d, 9, 0), true, "Work", 70));
+            ev.add(new Habits.Event(jt(d, 17, 0), false, "Work", 75));
+            ev.add(new Habits.Event(jt(d, 18, 0), true, "Home", d % 7 == 4 ? 45 : 62));
+        }
+        float[] need = Habits.dayNeed(ev, "Home", jt(21, 19, 0), UTC);
+        check(need[0] == 18f && need[4] == 35f, "just enough: Mondays take 18 %, Fridays 35 %: " + need[0] + ", " + need[4]);
+        check(need[5] == 18f, "just enough: no Saturdays yet, all days' busier side: " + need[5]);
+        check(Float.isNaN(Habits.dayNeed(ev, "Gym", jt(21, 19, 0), UTC)[0]), "just enough: nothing learned for a place never left");
+        check(JustInTime.enough(18, 20, 80) == 50, "just enough: 18 + 20 = 38, at least 50 %");
+        check(JustInTime.enough(35, 20, 80) == 55, "just enough: 35 + 20 = 55 %");
+        check(JustInTime.enough(62, 20, 80) == -1, "just enough: 82 isn't below the owner's 80 %: left");
+        check(JustInTime.enough(Float.NaN, 20, 80) == -1, "just enough: nothing learned: left");
+    }
+
+    static void care() {
+        int dec = 2026 * 12 + 11;
+        java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
+        ev.add(new Habits.Event(jt(0, 18, 0), true, "Home", 40));
+        ev.add(new Habits.Event(jt(1, 8, 0), false, "Home", 100));
+        java.util.List<Sessions.Session> h = new java.util.ArrayList<Sessions.Session>();
+        Sessions.Session x = new Sessions.Session();
+        x.kind = "ac"; x.start = jt(0, 18, 5); x.end = jt(0, 23, 0); x.soc0 = 40; x.soc1 = 100;
+        h.add(x);
+        float[][] m = Care.monthly(ev, h, dec, 1, UTC);
+        // 9 h resting at 100 %, plus the last sixth of 4 h 55 min of charging above 90 %
+        check(Math.abs(m[0][0] - 9.82f) < 0.01f && Math.abs(m[0][1] - 14f) < 0.01f, "care: 9.8 h at 90 %+ of 14 h: " + m[0][0] + " of " + m[0][1]);
+        check(Math.abs(Care.average(m[0]) - 89.1f) < 0.1f, "care: average level plugged in: " + Care.average(m[0]));
+        // just in time: the same charge ending at 7:00, an hour before leaving
+        x.start = jt(1, 2, 5); x.end = jt(1, 7, 0);
+        m = Care.monthly(ev, h, dec, 1, UTC);
+        check(Math.abs(m[0][0] - 1.82f) < 0.01f, "care: charged just in time, 1.8 h at 90 %+: " + m[0][0]);
+        check(Care.monthly(ev, h, dec + 1, 1, UTC)[0][1] == 0, "care: other months empty");
+    }
+
+    static void exactMode() {
+        Snapshot s = Decoder.decode(ac(), 1000);
+        s.groups.put("getLastEconomicChargeTime", new int[] { 23, 0, 6, 0, 23, 0, 6, 0, 0, 0, 0, 0 });
+        ChargePlan car = ChargePlan.fromCar(s);
+        ChargePlan want = new ChargePlan();
+        want.weekday = new int[] { 130, 580 }; want.weekend = new int[] { 130, 580 };
+        want.offPeakMode = ChargePlan.MODE_ONLY;
+        check(car.with(want).econArray()[8] == 0, "plans: a plan alone can't turn off-peak charging on");
+        want.exactMode = true;
+        int[] a = car.with(want).econArray();
+        check(a[8] == 3 && a[0] == 2 && a[1] == 1 && a[2] == 9 && a[3] == 4, "smart charging: turns it on with its window (2:10-9:40)");
+        ChargePlan back = new ChargePlan(); back.offPeakMode = 0; back.exactMode = true;
+        ChargePlan smart = car.with(want);
+        check(smart.with(back).econArray()[8] == 0, "smart charging: puts the mode back to off");
+    }
+
     static void energy() {
         check("\u2248 30.0 kWh \u00b7 30.0 kWh to 80%".equals(Energy.line(40, 80, 75)), "energy: now and to the limit: " + Energy.line(40, 80, 75));
         check("\u2248 60.0 kWh".equals(Energy.line(80, 80, 75)), "energy: at the limit, only now");
@@ -571,6 +761,12 @@ public class CoreTest {
         float[][] mo = Sessions.monthly(h, 75, 2026 * 12 + 10, 2, utc);
         check(Math.abs(mo[0][0] - 100) < 0.01f && Math.abs(mo[0][2] - 3) < 0.01f && mo[1][0] == 0, "odometer: monthly totals and outside temperature");
         check(Math.abs(Decoder.decode(driving().set("DATC_OUTSIDE_TEMP", -35), 0).outsideC + 3.5f) < 0.01f, "outside temperature: tenths of a degree");
+    }
+
+    static void limitUnits() {
+        check(Decoder.percent(200) == 100 && Decoder.percent(160) == 80 && Decoder.percent(100) == 50,
+            "limits: the car's half steps, 100 is 50 %: " + Decoder.percent(100));
+        check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
     }
 
     static void recover() {
@@ -713,12 +909,21 @@ public class CoreTest {
         timeOfUse();
         pauses();
         recover();
+        limitUnits();
         odometer();
         odometerFix();
         chargeEnd();
         dcRate();
         plugReminder();
         energy();
+        portDoor();
+        habits();
+        justInTime();
+        justEnough();
+        tonight();
+        climateTemp();
+        care();
+        exactMode();
         dcService();
         offPeakMode();
         tempUnit();

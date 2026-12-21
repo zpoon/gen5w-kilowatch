@@ -1,0 +1,162 @@
+package com.nemesis.kilowatch;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.nemesis.kilowatch.core.*;
+import java.util.*;
+
+/** Smart charging over a week of nights against the stand-in car (tests/test_smart.sh). */
+public class SmartSim {
+    static int fails;
+    static void check(boolean ok, String what) { System.out.println((ok ? "ok   " : "FAIL ") + what); if (!ok) fails++; }
+    static final long H = 3600000L, D = 24 * H;
+
+    static Snapshot snap(long t, float soc, boolean plugged) {
+        HevSource.f.put("DISPLAY_SOC", Math.round(soc * 2));
+        HevSource.f.put("STD_CHA", plugged ? 1 : 0);
+        HevSource.f.put("CHG_STS", 0);
+        return Decoder.decode(new HevSource(), t);
+    }
+
+    static void settle() throws Exception { Thread.sleep(4800); }
+
+    static int[] econ() { return HevSource.g.get("getLastEconomicChargeTime"); }
+    static int[] dep() { return HevSource.g.get("getLastDepartTimeNClimateSet"); }
+
+    public static void main(String[] a) throws Exception {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Context c = new Context();
+        SharedPreferences sp = c.getSharedPreferences("settings", 0);
+        // the car: limits 80/80, off-peak off (mode 0) with 23:00-7:00 set, departure 1 on (7:30 weekdays, climate), 2 off
+        HevSource.f.put("TARGET_SOC_SLOW", 160); HevSource.f.put("TARGET_SOC_QUICK", 160);
+        HevSource.f.put("BMS_EVENERGYCAPA", 38700); HevSource.f.put("TRIP_UNIT", 2);
+        HevSource.f.put("VCMS_CHGINCURRMODSTA", 1);
+        HevSource.g.put("getLastEconomicChargeTime", new int[] { 23, 0, 7, 0, 23, 0, 7, 0, 0, 0, 0, 0 });
+        int[] dep0 = { 7, 3, 1, 1, 1, 1, 1, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 1, 0, 0, 22, 1, 0 };
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        int[] econ0 = econ().clone();
+
+        // three weeks at Home: plug in 18:30 at 40 %, leave 7:40 at 80 %, the day out back at 50 % (Fridays 35 %)
+        long mon = 1796601600000L;   // Mon 2026-12-07 00:00 UTC
+        StringBuilder tb = new StringBuilder();
+        Monitor.FileStore fs = new Monitor.FileStore(c.getFilesDir());
+        for (int d = 0; d < 21; d++) {
+            tb.append(new Habits.Event(mon + d * D - 5 * H - 30 * 60000, true, "Home", d % 7 == 5 ? 35 : 50).line()).append('\n');
+            tb.append(new Habits.Event(mon + d * D + 7 * H + 40 * 60000, false, "Home", 80).line()).append('\n');
+            Sessions.Session x = new Sessions.Session();
+            x.kind = "ac"; x.where = "Home"; x.start = mon + d * D - 5 * H; x.end = x.start + 4 * H; x.kwh = 28; x.soc0 = 40; x.soc1 = 80;
+            fs.append(Sessions.LOG, x.csv());
+        }
+        fs.write(Habits.LOG, tb.toString());
+        sp.edit().putBoolean("smartOn", true).putBoolean("smartEnough", true).putBoolean("smartWarm", true).putInt("smartWarmBelow", 10).apply();
+
+        // Monday of week 4, 18:00: arrive Home unplugged at 45 %, 2 °C outside
+        long t = mon + 21 * D - 6 * H;   // Sunday 18:00 -> departure Monday 7:40
+        HevSource.f.put("DATC_OUTSIDE_TEMP", 20);
+        Monitor.place = "Home";
+        Snapshot s = snap(t, 45, false);
+        System.out.println("outside " + s.outsideC + " targetAc " + s.targetAc);
+        SmartCharge.step(c, s);
+        SmartCharge.step(c, snap(t + 31000, 45, false));
+        settle();
+        System.out.println("status: " + SmartCharge.status);
+        System.out.println("sent: " + HevSource.sent);
+        int ac = HevSource.f.get("TARGET_SOC_SLOW") / 2;
+        check(ac < 80 && ac >= 50, "limit lowered for tomorrow: " + ac);
+        check(econ()[8] == 3, "off-peak only for the night: " + Arrays.toString(econ()));
+        int[] d1 = dep();
+        check(d1[10 + 9] == 1 && d1[10] == 7 && d1[11] == 4 && d1[24] == 1, "warm-up on departure 2 at 7:40 with climate: " + Arrays.toString(d1));
+        check(d1[9] == 1 && d1[0] == 7 && d1[1] == 3, "departure 1 untouched");
+
+        // plug in 10 min later: already planned, nothing more
+        HevSource.sent.clear();
+        SmartCharge.step(c, snap(t + 10 * 60000, 45, true));
+        settle();
+        check(HevSource.sent.isEmpty(), "plugging in: already planned for this stay");
+
+        // the next morning: unplug at 7:40 -> everything back
+        HevSource.sent.clear();
+        SmartCharge.step(c, snap(t + 13 * H + 40 * 60000, ac, false));
+        settle();
+        System.out.println("sent: " + HevSource.sent);
+        check(HevSource.f.get("TARGET_SOC_SLOW") == 160, "limit back to 80");
+        check(Arrays.equals(Arrays.copyOf(econ(), 9), Arrays.copyOf(econ0, 9)), "off-peak back: " + Arrays.toString(econ()));
+        check(Arrays.equals(dep(), dep0), "departures back: " + Arrays.toString(dep()));
+        check(SmartCharge.pending(sp) == 0 && !sp.contains("smartBack") && !sp.contains("smartPlace"), "nothing left pending");
+
+        // second night: the owner taps a 100 % preset at night and edits departure 2 in the car: both stay
+        t += D;
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        HevSource.f.put("TARGET_SOC_SLOW", 200);
+        int[] dd = dep(); dd[10] = 6; dd[11] = 0; HevSource.g.put("getLastDepartTimeNClimateSet", dd);
+        HevSource.sent.clear();
+        SmartCharge.step(c, snap(t + 13 * H, 90, false));
+        settle();
+        System.out.println("sent: " + HevSource.sent);
+        check(HevSource.f.get("TARGET_SOC_SLOW") == 200, "a limit set by hand overnight stays");
+        check(dep()[10] == 6, "a departure changed in the car overnight stays");
+        check(econ()[8] == 0, "off-peak still back");
+        check(SmartCharge.pending(sp) == 0, "nothing pending");
+        HevSource.f.put("TARGET_SOC_SLOW", 160);
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+
+        // third night: switching "just enough" off puts only the limit back
+        t += D;
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        sp.edit().putBoolean("smartEnough", false).apply();
+        SmartCharge.step(c, snap(t + 3 * 60000, 45, true));
+        settle();
+        check(HevSource.f.get("TARGET_SOC_SLOW") == 160 && econ()[8] == 3, "switch off: limit back, schedule kept");
+        sp.edit().putBoolean("smartEnough", true).apply();
+        SmartCharge.step(c, snap(t + 13 * H, 70, false));
+        settle();
+        check(econ()[8] == 0 && SmartCharge.pending(sp) == 0, "unplug: the rest back");
+
+        // fourth night: both departures in use -> no warm-up, the rest still planned
+        t += D;
+        int[] both = dep0.clone(); both[19] = 1; HevSource.g.put("getLastDepartTimeNClimateSet", both.clone());
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(Arrays.equals(dep(), both), "both departures in use: left alone");
+        check(SmartCharge.status.contains("departures are in use"), "and it says so: " + SmartCharge.status);
+        SmartCharge.step(c, snap(t + 13 * H, 70, false));
+        settle();
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+
+        // fifth: a warm night (15 °C): no warm-up
+        t += D;
+        HevSource.f.put("DATC_OUTSIDE_TEMP", 150);
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(Arrays.equals(dep(), dep0), "15 °C: no warm-up");
+        SmartCharge.step(c, snap(t + 13 * H, 70, false));
+        settle();
+        // sixth: the owner's departure 1 with climate at 7:30 already warms the car: no warm-up of ours
+        t += D;
+        HevSource.f.put("DATC_OUTSIDE_TEMP", 20);
+        int[] own = dep0.clone(); own[20] = 1; for (int i = 2; i < 9; i++) own[i] = 1; HevSource.g.put("getLastDepartTimeNClimateSet", own.clone());
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(Arrays.equals(dep(), own), "the owner's own warm-up at 7:30: left alone");
+        SmartCharge.step(c, snap(t + 13 * H, 70, false));
+        settle();
+        check(SmartCharge.pending(sp) == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160, "all back at the end");
+        // seventh: unplugged while tonight's change is still going out, then still parked at Home
+        t += D;
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        SmartCharge.step(c, snap(t, 45, true));          // plans (a thread, about 4 s)
+        Thread.sleep(300);
+        SmartCharge.step(c, snap(t + 60000, 45, false)); // unplugged meanwhile
+        settle();
+        check(SmartCharge.pending(sp) != 0 && sp.getBoolean("smartBack", false), "unplugged mid-send: remembered");
+        SmartCharge.step(c, snap(t + 2 * 60000 + 5000, 45, false));   // a later sample, still at Home
+        settle();
+        check(SmartCharge.pending(sp) == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160 && econ()[8] == 0 && Arrays.equals(dep(), dep0),
+            "and put back on the next sample, still at Home");
+        if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
+        System.out.println(fails == 0 ? "all passed" : fails + " failed");
+        System.exit(fails == 0 ? 0 : 1);
+    }
+}

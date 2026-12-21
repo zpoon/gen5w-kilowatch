@@ -69,9 +69,24 @@ to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
   enable; then 20–23 departure 1 precondition, temperature (6 bits), temperature unit,
   defrost; 24–27 the same for departure 2.
 - Kilowatch: starts from the 28 values the car reports and changes only the times
-  (10-minute steps), days, on/off, climate (precondition) and defrost. The temperature and
-  its unit are always sent back as read (not decoded yet). Every bit field checked 0/1,
-  temperatures 0–63.
+  (10-minute steps), days, on/off, climate (precondition), defrost and, since 2026-12-21, the
+  climate temperature. Every bit field checked 0/1, temperatures 0–63.
+- Temperature (decoded 2026-12-21 from the car's EV app, `HKMC_TAppEV3` `data/e` tables, Ioniq 5
+  US 260903): 2–36 is 58–92 °F in 1 °F steps, which the app maps to 15–32 °C in 0.5 °C steps
+  (raw r: °F = r + 56, °C = 15 + (r − 2) / 2); its default is 20 (76 °F, 24 °C). The unit field
+  next to it (22, 26) only says how the car shows it, and is always sent back as read. Kilowatch
+  sends a temperature only in 2–36, only for a departure the owner edited (places editor
+  stepper) or Smart charging's "Warm the car" (`smartWarmTemp`; none chosen = the car's own);
+  otherwise the value read goes back unchanged. TO CHECK on a car: that the car's screen shows
+  the temperature sent, in both units.
+- Not possible here: heated seats and the steering wheel are not in this setter (28 values),
+  so a departure can't include them on this firmware. They are in the telematics app's
+  immediate climate (below), not reviewed or used.
+- Immediate climate ("start now", Bluelink's remote start; read only, 2026-12-21, not used):
+  `HKMC_TAppService` sends `TM_HSCANAdapter.requestImmediatelyAirCon(1, 0, temp, defrost)` on
+  the telematics CAN service (`tm_hscan_service`, the one ChargeInfo reads), with heating
+  (steering wheel / rear window, JSON `heating1`) and seat heat states (`seatHeaterVentInfo`)
+  set beside it. A new command: needs its own review, and the owner's call, before any use.
 
 ## setBatteryConditioning(int mode)
 
@@ -310,3 +325,52 @@ values (`soc 166 200`, `obc 1 1`, the 9 and 28 values with untouched fields as r
 `setEVReset` is refused. Conditioning: `tests/run.sh` checks On → Off is the only change and
 that nothing is sent while the car reports 0; the preview shows the sheet. Not yet tested on
 a car.
+
+First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and from the head unit's ★ key opened the door. The body control service's charging-door status then went from state 2 to 1 within about 2 s (warning 1); a request while it read 1 changed nothing. Read as 2 closed, 1 open; to check against the door closing.
+
+### Closing the charge port door: requestChargeLockDoor(true) (2026-12-21)
+
+- **What it sends.** The same body control service call as open, with `true`: `BCMService` sends the charging
+  door module's command `HU_CDMOpenCmd` with value 2 (open is 1), through the MICOM as every BCM command.
+- **Who else sends it.** The car's own telematics app (`HKMC_TAppService`, `RemoteControlChargeDoorMgr`) uses it for
+  the phone app's remote charge door command: `false` is its "Request ChareDoor Unlock", `true` its "Request
+  ChareDoor Lock". So this is a factory command, the remote close, not something new to the car.
+- **Its state.** The same code reads the door's state (`onCDMChanged`'s open/close state) as 2 LOCK (closed),
+  1 UNLOCK (open), anything else unknown, and takes the command as done when the state reaches the target and
+  the warning (`CDM_HS_WarnMsg`) is 1. An owner's car showed exactly that on open (#36): 2 -> 1, warning 1.
+- **The car's own checks.** The remote command only checks the car's power state. The door module has its
+  own safety (the warning message).
+- **Kilowatch's checks.** On the owner's tap only, with "Let Kilowatch change charge settings" on, in Park
+  (read at the moment), not plugged in, and only while the car reports the door open (state 1). Logged in
+  commands.log with the state before and after. The star key's Charge port action (`ChargePort.toggle`) closes with
+  the same checks while the door reads open and nothing is plugged in, and opens otherwise.
+
+### setEconomicChargeTime for Smart charging: the off-peak mode (2026-12-21)
+
+- Smart charging sends the same 9 values as a place does (the car's own, with the four times
+  changed), plus the mode `CR_EV_ChgCtrMode`: 3 ("charge only during off-peak", as the car's EV
+  app sets it) for the night, then exactly the mode the car had before (0 or 1 when the owner's
+  off-peak charging was off, 2 or 3 when on). Places only switch between 2 and 3.
+- The service takes 0-3 (2 bits); CarWriter checks hours 0-23, steps 0-5 and mode 0-3, and reads
+  the result back, as for every schedule change.
+- A window the car reports out of range (31:7, never set) can't be sent back (hour > 23): it
+  stays as Smart charging set it, and with the mode back to off the car doesn't use it.
+- Risk: if the schedule isn't put back (head unit never sees the unplug, changes switched off),
+  the car keeps "charge only" in that window and waits there at the next plug-in, wherever it is.
+  Kilowatch puts it back at the first chance (the next sample unplugged or away from the place,
+  retried every minute), and the Smart charging section says when it can't.
+
+### setTargetSOC and setDepartTimeNClimateSet for Smart charging (2026-12-21)
+
+- "Just enough for tomorrow" lowers only the AC limit (DC as the car has it), through the same
+  `setTargetSOC` as presets and places, to 50-100 % in 5 % steps, and only below the limit the
+  owner (or the place sent on arrival) set. It is put back on unplugging or leaving, and only
+  while the car still has the lowered value. Risk: a day out bigger than usual starts with less
+  charge than the owner's limit; the margin (+10/20/30 %) and the busier-quarter rule are there
+  for that, and any limit the owner sets by hand (a preset) ends it for the night.
+- "Warm the car" sets one departure through the same `setDepartTimeNClimateSet` as places:
+  on, the usual time, that weekday only, climate on, defrost below 0 °C; the climate temperature
+  stays as the car has it. The other slot is sent as the car reported it. TO CHECK on a car:
+  whether a departure set this way changes when the car charges (the car's own departure-time
+  charging) alongside the off-peak window Smart charging sets; both aim at the same time.
+

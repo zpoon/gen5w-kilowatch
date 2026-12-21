@@ -44,7 +44,7 @@ import java.util.Map;
  */
 final class DashView extends View {
     static final int W = 1920, H = 720;
-    static final int CYAN = 0xFF3DC4E6, AMBER = 0xFFE8A33A, BLUE = 0xFF6F9DB5, GREY = 0xFF8D99A6;
+    static final int CYAN = 0xFF3DC4E6, AMBER = 0xFFE8A33A, BLUE = 0xFF6F9DB5, GREY = 0xFF8D99A6, GREEN = 0xFF4CC38A;
     static final int TEXT = 0xFFE8EDF2, DIM = 0xFFA9B4C0, LINE = 0xFF22303D;
 
     volatile String exportMsg;
@@ -109,10 +109,27 @@ final class DashView extends View {
 
     // ---------------------------------------------------------------- drawing helpers
 
+    /*
+     * Gradients are made once and kept. Android 4.4's hardware renderer turns a gradient into a
+     * texture per shader object, so a new one on every frame made a new texture every frame; on a
+     * car (2026-12-21) a frame now and then came out with the background's round glow far too
+     * bright, a light patch over the page for a frame or two.
+     */
+    private Shader bg, platform, railShader;
+    private int bgAccent, platformColor;
+    private float bgE = -1;
+    private final java.util.HashMap<String, Shader> cardShaders = new java.util.HashMap<String, Shader>();
+
     private void card(float l, float t, float rr, float b) {
         r.set(l, t, rr, b);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(l, t, rr, b, 0xEB1C2A37, 0xEB0F171F, Shader.TileMode.CLAMP));
+        String key = (int) l + "," + (int) t + "," + (int) rr + "," + (int) b;
+        Shader g = cardShaders.get(key);
+        if (g == null) {
+            if (cardShaders.size() > 160) cardShaders.clear();
+            cardShaders.put(key, g = new LinearGradient(l, t, rr, b, 0xEB1C2A37, 0xEB0F171F, Shader.TileMode.CLAMP));
+        }
+        p.setShader(g);
         c.drawRoundRect(r, 18, 18, p);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
@@ -171,8 +188,15 @@ final class DashView extends View {
 
         Snapshot s = Monitor.latest;
         int accent = accent(s);
-        p.setShader(new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
-            new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP));
+        // the accent glow only behind the car on the Charging page; the other pages keep the same
+        // dark vignette without it, so it doesn't show through their cards
+        int centre = page == 0 ? tint(accent, 0x30) : 0xFF0B1218;
+        if (bg == null || bgAccent != centre || bgE != E) {
+            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { centre, 0xFF0B1218, 0xFF080D12 },
+                new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP);
+            bgAccent = centre; bgE = E;
+        }
+        p.setShader(bg);
         c.drawRect(0, 0, lw, H, p);
         p.setShader(null);
 
@@ -207,14 +231,20 @@ final class DashView extends View {
         else plan(s);
         c.restoreToCount(base);   // also anything a page shifted and returned early from
         hx = 0;
-        if (moving) {   // the page's own background colour, fading out over the new screen
-            p.setColor(((int) (235 * (1 - ease)) << 24) | 0x0B1218);
+        if (moving) {   // the page's own background, fading out over the new screen: the content fades
+            // in while the background (and the Charging page's glow) stays as it is, not dimmed and lit again
+            p.setShader(bg);
+            p.setAlpha((int) (235 * (1 - ease)));
             c.drawRect(transLeft, 0, lw, H, p);
+            p.setShader(null);
+            p.setAlpha(255);
         }
         // sheets and the popup: centred over the pages
         shift(E / 2);
         if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
+        if (presetIdx >= 0 && presetEdit != null && page == 1 && !editing && s != null) presetSheet();
+        if (tonightOpen) tonightSheet(s);
         Sessions.Session a = Monitor.awaySession;
         if (a != null && !awayDismissed) away(a, s);
         else if (page == 0 && popupTitle == null && newsWanted()) news();
@@ -377,7 +407,8 @@ final class DashView extends View {
     private static final String[] PAGES = { "Charging", "Plan", "History", "Settings" };
 
     private void rail() {
-        p.setShader(new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP));
+        if (railShader == null) railShader = new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP);
+        p.setShader(railShader);
         c.drawRect(0, 0, 104, H, p);
         p.setShader(null);
         p.setColor(0xFF1E2A36);
@@ -397,7 +428,7 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(i, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; presetIdx = -1; tonightOpen = false; planEdit = false; sessionFromCharging = false; } });
         }
         text("KILOWATCH", 52, 690, 12, DIM, medium, Paint.Align.CENTER);
     }
@@ -521,8 +552,13 @@ final class DashView extends View {
 
         // centre: title, line, status, car
         String[] t = titles(s);
-        text(t[0], 552, 84, 48, TEXT, light, Paint.Align.LEFT);
-        text(t[1], 552, 124, 21, DIM, regular, Paint.Align.LEFT);
+        float t0w = text(t[0], 552, 84, 48, TEXT, light, Paint.Align.LEFT);
+        if (SmartCharge.active != null && "Smart charging".equals(t[0])) smartMark(552 + t0w + 32, 68, 44, false);
+        float t1w = text(t[1], 552, 124, 21, DIM, regular, Paint.Align.LEFT);
+        // tonight's Smart charging plan as a picture
+        if (SmartCharge.tonight(getContext()) != null && s.plugged) {
+            chip("Tonight's plan", 552 + t1w + 20, 100, 552 + t1w + 190, 134, true, new Runnable() { public void run() { tonightOpen = true; } });
+        }
         boolean warn = s.state == Snapshot.State.STOPPED;
         shift(E / 2);
         text(t[2], 992, 176, 16, warn ? AMBER : A, medium, Paint.Align.CENTER);
@@ -533,16 +569,21 @@ final class DashView extends View {
         } else if (!Monitor.place.isEmpty()) {
             text("At " + Monitor.place, 992, 668, 18, DIM, regular, Paint.Align.CENTER);
         }
-        // the charge port door, under the car: only parked (P) and not plugged in (ChargePort)
+        // the charge port door, under the car (ChargePort): in Park and not plugged in, a button that
+        // opens it, or closes it while the car reports it open; out of Park, a warning while it's open
+        final boolean doorOpen = s.portDoor == ChargePort.DOOR_OPEN;
         if (s.park && !s.plugged) {
             boolean ok = CarWriter.allowed(getContext());
-            button("", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { openPort(); } });
+            button("", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { portDoor(doorOpen); } });
             // a charging socket (a round inlet with its pins) before the label, centred together
-            String label = "Open charge port";
+            String label = doorOpen ? "Close charge port" : "Open charge port";
             p.setTextSize(20); p.setTypeface(medium);
             float tw = p.measureText(label), iw = 24, gap = 10, x = 992 - (tw + iw + gap) / 2, my = 614;
-            socket(x + iw / 2, my, ok ? CYAN : GREY);
+            socket(x + iw / 2, my, ok ? (doorOpen ? AMBER : CYAN) : GREY);
             text(label, x + iw + gap, my + 7, 20, ok ? TEXT : GREY, medium, Paint.Align.LEFT);
+            if (doorOpen) text("Charge port open", 992, 578, 16, AMBER, medium, Paint.Align.CENTER);
+        } else if (doorOpen && !s.plugged) {
+            text("Charge port open", 992, 621, 20, AMBER, medium, Paint.Align.CENTER);
         }
         unshift(E / 2);
 
@@ -565,6 +606,12 @@ final class DashView extends View {
         text(st[6], 1854, 336, 18, TEXT, regular, Paint.Align.RIGHT);
         text(st[7], 1498, 384, 18, DIM, regular, Paint.Align.LEFT);
         text(st[8], 1854, 384, 18, TEXT, regular, Paint.Align.RIGHT);
+        // the last session: the whole card opens its page (power and battery graph, cost, the drive before)
+        final Sessions.Session last = "Last session".equals(st[0]) ? lastSession() : null;
+        if (last != null) {
+            text("Details \u203a", 1870, 62, 16, DIM, medium, Paint.Align.RIGHT);
+            hit(1456, 24, 1896, 428, new Runnable() { public void run() { page = 2; session = last; sessionFromCharging = true; } });
+        }
 
         // range card
         card(1456, 452, 1896, 696);
@@ -591,9 +638,15 @@ final class DashView extends View {
                 float wave = 0.5f + 0.5f * (float) Math.sin(ph);
                 r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
                 p.setColor(0xFF120D08); c.drawRoundRect(r, 7, 7, p);   // cover the charge colours
-                int a = (int) ((on ? 150 : 45) + (on ? 90 : 45) * wave);
+                int a = ((int) ((on ? 150 : 45) + (on ? 90 : 45) * wave)) / 12 * 12;   // in steps, so the gradients can be kept
                 if (on) glowRect(r, 7, 8 + 8 * wave, tint(0xFFFF8A2B, 0xAA));
-                p.setShader(new LinearGradient(0, r.bottom, 0, r.top, tint(0xFFFF7A2A, a), tint(AMBER, a * 2 / 3), Shader.TileMode.CLAMP));
+                String key = "w" + (int) r.top + "," + (int) r.bottom + "," + a;
+                Shader g = cardShaders.get(key);
+                if (g == null) {
+                    if (cardShaders.size() > 160) cardShaders.clear();
+                    cardShaders.put(key, g = new LinearGradient(0, r.bottom, 0, r.top, tint(0xFFFF7A2A, a), tint(AMBER, a * 2 / 3), Shader.TileMode.CLAMP));
+                }
+                p.setShader(g);
                 c.drawRoundRect(r, 7, 7, p);
                 p.setShader(null); p.clearShadowLayer();
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(AMBER, on ? 0xE6 : 0x66));
@@ -629,7 +682,11 @@ final class DashView extends View {
     /** the top-down car (front to the left) with the battery lit inside the floor */
     private void car(Snapshot s, int A, long now, boolean live, boolean v2l) {
         // platform
-        p.setShader(new RadialGradient(992, 560, 380, tint(A, 0x50), tint(A, 0), Shader.TileMode.CLAMP));
+        if (platform == null || platformColor != A) {
+            platform = new RadialGradient(992, 560, 380, tint(A, 0x50), tint(A, 0), Shader.TileMode.CLAMP);
+            platformColor = A;
+        }
+        p.setShader(platform);
         r.set(612, 500, 1372, 620); c.drawOval(r, p); p.setShader(null);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f);
         float[][] rings = { { 400, 66, 0x30 }, { 320, 52, 0x55 }, { 230, 36, 0x75 } };
@@ -714,7 +771,12 @@ final class DashView extends View {
         switch (s.state) {
             case AC: return new String[] { "Charging", "AC · " + lim(s.targetAc) + "at " + done, "CHARGING" };
             case DC: return new String[] { "Fast charging", "DC · " + lim(s.targetDc) + "at " + done, "FAST CHARGING" };
-            case WAITING: return new String[] { "Scheduled", "Plugged in, waiting to start", "WAITING" };
+            case WAITING: {
+                com.nemesis.kilowatch.core.JustInTime.Plan sp = SmartCharge.active;
+                if (sp != null) return new String[] { "Smart charging", "Starts " + com.nemesis.kilowatch.core.Habits.clock(sp.startMin)
+                    + " · ready by " + Format.clock(sp.ready), "WAITING" };
+                return new String[] { "Scheduled", "Plugged in, waiting to start", "WAITING" };
+            }
             case DONE: return new String[] { "Charge complete", "At your limit · unplug any time", "COMPLETE" };
             case STOPPED: return new String[] { "Charging stopped", "Stopped before your limit (code " + Math.max(s.stopCode, s.alarmCode) + ")", "CHARGING STOPPED" };
             case V2L: return new String[] { "V2L", "Powering devices" + (s.v2lStopSoc > 0 ? " · stops at " + s.v2lStopSoc + "%" : ""), "V2L ON" };
@@ -852,6 +914,7 @@ final class DashView extends View {
     int page;   // 0 charging, 1 plan, 2 history, 3 settings
     boolean editing;            // the places editor (page 1)
     Sessions.Session session;   // a history row opened (page 2)
+    boolean sessionFromCharging; // opened from the Charging page's last session card: Back goes there
     // a change is sent straight away; a short popup says what the car took (read back)
     String popupTitle;                 // null: no popup (package-visible for the preview)
     private List<String> popupLines;
@@ -860,6 +923,10 @@ final class DashView extends View {
     private int placeIdx;
     private int deleteArmed = -1;   // a place's Delete tapped once
     boolean costEdit;               // the place's cost sheet is open (places editor)
+    int presetIdx = -1;             // a quick preset's edit sheet is open (Plan page)
+    ChargePlan presetEdit;
+    boolean tonightOpen;            // tonight's Smart charging plan (Charging page, Settings)
+    boolean planEdit;               // Plan page edit mode: a preset or place opens to change instead of sending
     private ChargePlan edit;
 
     private static String pct(int v) { return v > 0 ? v + "%" : Format.DASH; }
@@ -898,16 +965,26 @@ final class DashView extends View {
 
         card(924, 24, 1896 + E, 696);
         label("Quick presets", 956, 70);
+        // edit mode: a tap on a preset or place opens it to change, instead of sending it
+        button(planEdit ? "Done" : "Edit", 1744 + E, 36, 1864 + E, 78, planEdit, true, new Runnable() { public void run() { planEdit = !planEdit; } });
         for (int i = 0; i < Plans.PRESETS; i++) {
             final ChargePlan pr = Plans.preset(getContext(), i);
             float pw = 444 + E / 2, l = 956 + (i % 2) * (pw + 20), t = 90 + (i / 2) * 156;
             r.set(l, t, l + pw, t + 140);
             p.setColor(0xFF1D2733); c.drawRoundRect(r, 16, 16, p);
             text(pr.name, l + 24, t + 48, 26, TEXT, regular, Paint.Align.LEFT);
-            text(Plans.PRESET_WHAT[i], l + 24, t + 80, 17, DIM, regular, Paint.Align.LEFT);
+            text(fit(Plans.presetWhat(i, pr), 30), l + 24, t + 80, 17, DIM, regular, Paint.Align.LEFT);
             text(cur(pr.current) + " current", l + 24, t + 116, 17, GREY, regular, Paint.Align.LEFT);
             text(pr.acLimit + "%", l + pw - 24, t + 66, 44, CYAN, light, Paint.Align.RIGHT);
-            hit(l, t, l + pw, t + 140, new Runnable() { public void run() { open(car, pr); } });
+            final int k = i;
+            if (planEdit) {
+                editable(l, t, l + pw, t + 140);
+                pencil(l + pw - 40, t + 112, CYAN);
+            }
+            hit(l, t, l + pw, t + 140, new Runnable() { public void run() {
+                if (planEdit) { presetIdx = k; presetEdit = Plans.preset(getContext(), k).copy(); }
+                else open(car, pr);
+            } });
         }
         label("Places", 956, 438);
         final ChargePlan[] all = Plans.all(getContext());
@@ -932,16 +1009,29 @@ final class DashView extends View {
                 text(fit(pl.name, 18), l + 18, t + 28, 19, TEXT, regular, Paint.Align.LEFT);
                 text(sub, l + 18, t + 54, 15, DIM, regular, Paint.Align.LEFT);
             }
-            hit(l, t, l + cw, t + chh, new Runnable() { public void run() { open(car, pl); } });
+            final int k = i;
+            if (planEdit) {
+                editable(l, t, l + cw, t + chh);
+                pencil(l + cw - 28, t + chh / 2, CYAN);
+            }
+            hit(l, t, l + cw, t + chh, new Runnable() { public void run() {
+                if (planEdit) { editPlace(k); editing = true; }
+                else open(car, pl);
+            } });
         }
-        button("Edit places", 956, 600, 1180, 656, false, true, new Runnable() { public void run() { editPlace(0); editing = true; } });
         boolean ok = CarWriter.allowed(getContext());
-        if (CarWriter.stopped(getContext())) {
-            text("Charge stopped: your limits are lowered until you unplug.", 1210, 612, 18, AMBER, regular, Paint.Align.LEFT);
+        if (planEdit) {
+            button("+ Add place", 956, 600, 1180, 656, false, Plans.own(ctx) < Plans.MAX_OWN, new Runnable() { public void run() {
+                int k = Plans.add(ctx);
+                if (k >= 0) { editPlace(k); editing = true; }
+            } });
+            text("Editing: tap a preset or place to change it. Done when you're finished.", 1864 + E, 636, 16, CYAN, regular, Paint.Align.RIGHT);
+        } else if (CarWriter.stopped(getContext())) {
+            text("Charge stopped: your limits are lowered until you unplug.", 956, 612, 18, AMBER, regular, Paint.Align.LEFT);
             button("Put limits back", 1640 + E, 628, 1864 + E, 680, true, ok, new Runnable() { public void run() { resumeNow(); } });
         } else if (fc.active() || fc.once) {
             // a full charge under way (or asked for): what goes back when the battery is full
-            button("Cancel 100%", 1196, 600, 1420, 656, false, true, new Runnable() { public void run() {
+            button("Cancel 100%", 956, 600, 1180, 656, false, true, new Runnable() { public void run() {
                 new Thread(new Runnable() { public void run() { FullChargeControl.cancel(ctx); postInvalidate(); } }, "kilowatch-fullcharge-cancel").start();
             } });
             String back = fc.active() ? FullCharge.limits(fc.back()) : "";
@@ -949,10 +1039,10 @@ final class DashView extends View {
                 + (back.isEmpty() ? ": waiting for the car's limits" : ": back to " + back + " when full"),
                 1864 + E, 636, 17, CYAN, regular, Paint.Align.RIGHT);
         } else {
-            button("100% once", 1196, 600, 1420, 656, false, ok, new Runnable() { public void run() {
+            button("100% once", 956, 600, 1180, 656, false, ok, new Runnable() { public void run() {
                 new Thread(new Runnable() { public void run() { FullChargeControl.once(ctx); postInvalidate(); } }, "kilowatch-fullcharge").start();
             } });
-            text(ok ? "Tap a preset or place to send it." : "Sending is off: switch it on in Settings.",
+            text(ok ? "Tap a preset or place to send it. Edit to change them." : "Sending is off: switch it on in Settings.",
                 1864 + E, 636, 16, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
         }
     }
@@ -1019,9 +1109,9 @@ final class DashView extends View {
         c.drawCircle(x, y + 4.6f, 1.9f, p);
     }
 
-    private void openPort() {
+    private void portDoor(final boolean close) {
         final Context ctx = getContext();
-        run("Charge port", new Task() { public List<String> run() { return one(ChargePort.open(ctx)); } });
+        run("Charge port", new Task() { public List<String> run() { return one(close ? ChargePort.close(ctx) : ChargePort.open(ctx)); } });
     }
 
     /** sends a plan (preset, place, a setting) straight away; the popup shows what the car took */
@@ -1115,6 +1205,11 @@ final class DashView extends View {
     }
 
     private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    /** one step of a departure's climate temperature; from the app's default when the car's isn't a coded one */
+    static int stepTemp(int t, int d) {
+        return ChargePlan.tempOk(t) ? clamp(t + d, ChargePlan.TEMP_MIN, ChargePlan.TEMP_MAX) : ChargePlan.TEMP_DEFAULT;
+    }
 
     private static int addMin(int m, int d) { return ((m + d) % 1440 + 1440) % 1440; }
 
@@ -1230,10 +1325,16 @@ final class DashView extends View {
                     final int day = i;
                     chip(ChargePlan.DAYS[i].substring(0, 2), 950 + i * 58, y - 22, 950 + i * 58 + 52, y + 22, d.days[i], new Runnable() { public void run() { d.days[day] = !d.days[day]; } });
                 }
-                chip("Climate", 1370 + E, y - 22, 1510 + E, y + 22, d.climate, new Runnable() { public void run() { d.climate = !d.climate; } });
-                chip("Defrost", 1522 + E, y - 22, 1662 + E, y + 22, d.defrost, new Runnable() { public void run() { d.defrost = !d.defrost; } });
+                chip("Climate", 1370 + E, y - 22, 1490 + E, y + 22, d.climate, new Runnable() { public void run() { d.climate = !d.climate; } });
+                chip("Defrost", 1500 + E, y - 22, 1620 + E, y + 22, d.defrost, new Runnable() { public void run() { d.defrost = !d.defrost; } });
+                // the climate temperature, while climate is on (the car's own when never set)
+                if (d.climate) {
+                    final boolean f = s != null && s.fahrenheit;
+                    stepper(1756 + E, y, ChargePlan.temp(d.temp, f), 64, new Runnable() { public void run() { d.temp = stepTemp(d.temp, -1); } },
+                        new Runnable() { public void run() { d.temp = stepTemp(d.temp, 1); } });
+                }
             }
-            text("climate temperature stays as set in the car", 800, 452, 15, GREY, regular, Paint.Align.LEFT);
+            text("temperature in 1°F (0.5°C) steps, while climate is on", 800, 452, 15, GREY, regular, Paint.Align.LEFT);
         }
 
         button("Back", 616, 630, 776, 682, false, true, new Runnable() { public void run() { editing = false; deleteArmed = -1; costEdit = false; } });
@@ -1319,6 +1420,372 @@ final class DashView extends View {
         button("Done", 1300, 610, 1460, 660, true, true, new Runnable() { public void run() { costEdit = false; } });
     }
 
+    /** a quick preset's sheet: its name, limits and current; saved here, sent from the card */
+    private void presetSheet() {
+        final ChargePlan e = presetEdit;
+        final int i = presetIdx;
+        final Context ctx = getContext();
+        p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, null);
+        r.set(460, 90, 1460, 630); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(460, 90, 1460, 630);
+        text(fit(e.name, 28), 500, 154, 32, TEXT, light, Paint.Align.LEFT);
+        button("Rename", 1280, 120, 1420, 166, false, true, new Runnable() { public void run() {
+            ask("Preset name", e.name, InputType.TYPE_CLASS_TEXT, new Answer() { public void got(String v) { if (!v.isEmpty()) e.name = v; } });
+        } });
+
+        label("Charge limits · 1% steps", 500, 222);
+        text("AC", 500, 276, 22, DIM, regular, Paint.Align.LEFT);
+        stepper(660, 268, e.acLimit + "%", 80, new Runnable() { public void run() { e.acLimit = clamp(e.acLimit - 1, 50, 100); } },
+            new Runnable() { public void run() { e.acLimit = clamp(e.acLimit + 1, 50, 100); } });
+        text("DC", 820, 276, 22, DIM, regular, Paint.Align.LEFT);
+        stepper(980, 268, e.dcLimit + "%", 80, new Runnable() { public void run() { e.dcLimit = clamp(e.dcLimit - 1, 50, 100); } },
+            new Runnable() { public void run() { e.dcLimit = clamp(e.dcLimit + 1, 50, 100); } });
+
+        label("AC charging current", 500, 352);
+        for (int k = 0; k < 3; k++) {
+            final int v = k;
+            chip(ChargePlan.CURRENT[k], 500 + k * 208, 372, 500 + k * 208 + 196, 424, e.current == v, new Runnable() { public void run() { e.current = v; } });
+        }
+        text("A preset only sets these; off-peak hours and departures stay as the car has them.", 500, 480, 17, GREY, regular, Paint.Align.LEFT);
+
+        ChargePlan d = Plans.defaultPreset(i);
+        final boolean asCame = d.name.equals(e.name) && d.acLimit == e.acLimit && d.dcLimit == e.dcLimit && d.current == e.current;
+        button("Reset", 500, 550, 660, 602, false, !asCame, new Runnable() { public void run() {
+            ChargePlan d2 = Plans.defaultPreset(i);
+            e.name = d2.name; e.acLimit = d2.acLimit; e.dcLimit = d2.dcLimit; e.current = d2.current;
+        } });
+        button("Cancel", 1076, 550, 1236, 602, false, true, new Runnable() { public void run() { presetIdx = -1; } });
+        button("Save", 1256, 550, 1420, 602, true, true, new Runnable() { public void run() {
+            if (asCame) Plans.resetPreset(ctx, i); else Plans.savePreset(ctx, i, e);
+            presetIdx = -1;
+        } });
+    }
+
+    /**
+     * Tonight's Smart charging plan: the battery level through the night as two charts on one
+     * clock, what the car would do on its own (charge from plug-in or its own off-peak start, then
+     * sit at your limit) above what Smart charging set (wait, charge to tomorrow's limit, ready
+     * shortly before you leave, warm up), with the night shaded and the differences as figures.
+     */
+    private void tonightSheet(Snapshot snap) {
+        final com.nemesis.kilowatch.core.Tonight t = SmartCharge.tonight(getContext());
+        p.setColor(0xC8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, null);
+        r.set(300, 40, 1620, 680);
+        glowRect(r, 18, 18, 0x40000000);
+        p.clearShadowLayer();
+        p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(300, 40, 1620, 680);
+        button("Done", 1420, 606, 1580, 656, true, true, new Runnable() { public void run() { tonightOpen = false; } });
+        if (t == null) {
+            text("Tonight", 340, 100, 32, TEXT, light, Paint.Align.LEFT);
+            wrap("Nothing planned: the car charges as usual. " + SmartCharge.status, 340, 160, 1200, 19, DIM);
+            return;
+        }
+        final boolean f = snap != null && snap.fahrenheit;
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        long[] full = t.waitingFull();
+
+        // heading, then the differences as figures on the right
+        smartMark(370, 108, 64, true);
+        text("Tonight" + (t.where.isEmpty() ? "" : " at " + t.where), 418, 100, 32, TEXT, light, Paint.Align.LEFT);
+        text((t.departure > 0 ? "You usually leave at " + Format.clock(t.departure) + "  \u00b7  " : "")
+            + (t.kwGuess ? "charging speed not learned yet" : String.format(java.util.Locale.US, "charges at about %.1f kW", t.kw)),
+            418, 132, 17, DIM, regular, Paint.Align.LEFT);
+        float tr = 1580;
+        if (t.warm && t.departure > 0)
+            tr = tile(tr, ChargePlan.tempOk(t.warmTemp) ? ChargePlan.temp(t.warmTemp, f) : "On", t.defrost ? "warm-up, defrost" : "warm-up", AMBER);
+        tr = tile(tr, t.start < 0 ? "None" : t.target + "%", t.start < 0 ? "charge tonight" : t.target < t.limit ? "tonight's limit (" + t.limit + "%)" : "your limit", GREEN);
+        if (t.departure > 0 && full[0] - full[1] >= 10 * 60000L)
+            tile(tr, com.nemesis.kilowatch.core.Tonight.span(full[0] - full[1]), "less waiting charged", CYAN);
+
+        // the clock: from plug-in (or the car's own start) to an hour after leaving
+        long t0 = Math.min(t.at, t.usualStart > 0 ? t.usualStart : t.at);
+        long last = Math.max(t.departure > 0 ? t.departure : 0, Math.max(t.usualEnd, t.end));
+        long t1 = Math.max(t0 + 2 * 3600000L, last + 3600000L);
+        final float L = 560, R = 1580, top1 = 186, top2 = 330, LH = 118;
+        // lanes, the night shaded across both, the hours
+        for (float tp : new float[] { top1, top2 }) {
+            r.set(L, tp, R, tp + LH); p.setColor(0xFF131C25); c.drawRoundRect(r, 12, 12, p);
+        }
+        int save = c.save();
+        c.clipRect(L, top1, R, top2 + LH);
+        java.util.Calendar k = java.util.Calendar.getInstance(tz);
+        k.setTimeInMillis(t0); k.set(java.util.Calendar.HOUR_OF_DAY, 21); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0);
+        k.add(java.util.Calendar.DAY_OF_MONTH, -1);
+        float[] nights = { -1, -1, -1 };
+        for (int n = 0; n < 3; n++, k.add(java.util.Calendar.DAY_OF_MONTH, 1)) {
+            long ns = k.getTimeInMillis(), ne = ns + 9 * 3600000L;   // 9 PM to 6 AM
+            if (ne <= t0 || ns >= t1) continue;
+            float a = tx(ns, t0, t1, L, R), b2 = tx(ne, t0, t1, L, R);
+            p.setColor(0x5A050A10); c.drawRect(a, top1, b2, top2 + LH, p);
+            nights[n] = b2 - a > 60 ? (a + b2) / 2 : -1;
+        }
+        c.restoreToCount(save);
+        for (float mx : nights) if (mx > 0) { moon(mx, top1 - 16); text("night", mx + 14, top1 - 11, 13, GREY, regular, Paint.Align.LEFT); }
+        int step = t1 - t0 > 12 * 3600000L ? 3 : t1 - t0 > 6 * 3600000L ? 2 : 1;
+        float leaveX = t.departure > 0 ? tx(t.departure, t0, t1, L, R) : -999;
+        for (long h = com.nemesis.kilowatch.core.Tonight.firstHour(t0, tz); h <= t1; h += 3600000L) {
+            k.setTimeInMillis(h);
+            int hr = k.get(java.util.Calendar.HOUR_OF_DAY);
+            if (hr % step != 0) continue;
+            float x = tx(h, t0, t1, L, R);
+            p.setColor(0x14FFFFFF);
+            c.drawRect(x, top1 + 4, x + 1, top1 + LH - 4, p);
+            c.drawRect(x, top2 + 4, x + 1, top2 + LH - 4, p);
+            if (Math.abs(x - leaveX) > 70) text((hr % 12 == 0 ? 12 : hr % 12) + (hr < 12 ? " AM" : " PM"), x, top2 + LH + 28, 15, GREY, regular, Paint.Align.CENTER);
+        }
+
+        // the two charts
+        float lo = Math.max(0, (float) Math.floor((t.soc - 15) / 10f) * 10);
+        text("On its own", 340, top1 + 50, 21, TEXT, regular, Paint.Align.LEFT);
+        text(t.usualStart > t.at + 60000 ? "waits for off-peak" : "charges at plug-in", 340, top1 + 76, 15, GREY, regular, Paint.Align.LEFT);
+        levelChart(t0, t1, L, R, top1, LH, lo, t.at, t.usualStart, t.usualEnd, t.departure, t.soc, t.limit, AMBER,
+            "sits at " + t.limit + "%" + (full[0] > 0 ? " \u00b7 " + com.nemesis.kilowatch.core.Tonight.span(full[0]) : ""));
+        text("Smart charging", 340, top2 + 50, 21, CYAN, regular, Paint.Align.LEFT);
+        text(t.start < 0 ? "no charge tonight" : t.jit ? "charges just in time" : "charges for tomorrow",
+            340, top2 + 76, 15, GREY, regular, Paint.Align.LEFT);
+        if (t.start < 0) {
+            levelChart(t0, t1, L, R, top2, LH, lo, t.at, -1, -1, t.departure, t.soc, Math.round(t.soc), BLUE,
+                "no charge needed \u00b7 " + Math.round(t.soc) + "% covers tomorrow");
+        } else {
+            levelChart(t0, t1, L, R, top2, LH, lo, t.at, t.start, t.end, t.departure, t.soc, t.target, GREEN,
+                "ready at " + t.target + "%" + (full[1] > 0 ? " \u00b7 " + com.nemesis.kilowatch.core.Tonight.span(full[1]) : ""));
+        }
+        // warming before leaving: a warm glow over the last half hour, with its temperature
+        if (t.warm && t.departure > 0) {
+            float a = tx(t.departure - 30 * 60000L, t0, t1, L, R), b2 = tx(t.departure, t0, t1, L, R);
+            p.setShader(cachedV(top2, top2 + LH, tint(AMBER, 0x70), tint(AMBER, 0x08)));
+            r.set(a, top2, b2, top2 + LH); c.drawRect(r, p);
+            p.setShader(null);
+            heatIcon(a - 34, top2 + 24, 22, AMBER);
+            if (ChargePlan.tempOk(t.warmTemp)) text(ChargePlan.temp(t.warmTemp, f), a - 40, top2 + 30, 15, AMBER, medium, Paint.Align.RIGHT);
+        }
+        // leaving, and now
+        if (t.departure > 0) {
+            p.setColor(0xCCE8EEF2); c.drawRect(leaveX - 1, top1 - 6, leaveX + 1, top2 + LH + 6, p);
+            pill("Leave " + Format.clock(t.departure), leaveX, top2 + LH + 28, 0xFFE8EEF2, 0xFF0B1218);
+        }
+        long now = System.currentTimeMillis();
+        if (now > t0 && now < t1) {
+            float x = tx(now, t0, t1, L, R);
+            p.setColor(tint(CYAN, 0xAA));
+            for (float y = top1; y < top2 + LH; y += 10) c.drawRect(x - 1, y, x + 1, y + 5, p);
+            p.setColor(CYAN); c.drawCircle(x, top1 - 6, 4, p);
+            text("now", x, top1 - 16, 14, CYAN, medium, Paint.Align.CENTER);
+        }
+
+        // in words
+        float y = 552;
+        if (t.departure > 0) {
+            text("On its own the battery waits " + com.nemesis.kilowatch.core.Tonight.span(full[0]) + " at " + t.limit + "% before you leave; "
+                + (t.start < 0 ? "tonight it doesn't charge at all." : "with Smart charging, " + com.nemesis.kilowatch.core.Tonight.span(full[1]) + " at " + t.target + "%."),
+                340, y, 18, TEXT, regular, Paint.Align.LEFT);
+            y += 30;
+        }
+        StringBuilder b = new StringBuilder();
+        if (t.jit && t.start > 0) b.append("Charging about ").append(Format.clock(t.start)).append("\u2013").append(Format.clock(t.end)).append(". ");
+        b.append("Your own settings go back when you unplug.");
+        if (t.kwGuess) b.append(String.format(java.util.Locale.US, " Times assume %.1f kW until %s's speed is learned.", t.kw, t.where));
+        text(b.toString(), 340, y, 16, DIM, regular, Paint.Align.LEFT);
+    }
+
+    private final java.util.HashMap<String, Shader> sheetShaders = new java.util.HashMap<String, Shader>();
+
+    /**
+     * Smart charging's mark (docs/assets/smart-charging-icon.svg): a crescent moon holding the
+     * bolt, a small sparkle for what it learns; on the app icon's dark tile when tile is set.
+     * Drawn from the SVG's own geometry (512 units, centred at cx, cy, size wide).
+     */
+    void smartMark(float cx, float cy, float size, boolean tile) {
+        float k = size / 512f, ox = cx - 256 * k, oy = cy - 256 * k;
+        if (tile) {
+            r.set(ox, oy, ox + 512 * k, oy + 512 * k);
+            p.setShader(cachedDiag("tile" + (int) ox + "," + (int) oy + "," + (int) size, r.left, r.top, r.right, r.bottom, 0xFF1F2E3B, 0xFF0A1118));
+            c.drawRoundRect(r, 112 * k, 112 * k, p);
+            p.setShader(null);
+            p.setColor(0x1A3DC4E6); c.drawCircle(cx, cy, 170 * k, p);
+        }
+        // the crescent: the long way round the moon's circle, back along the circle cut out of it
+        path.reset();
+        RectF o = new RectF(ox + (256 - 160) * k, oy + (270 - 160) * k, ox + (256 + 160) * k, oy + (270 + 160) * k);
+        RectF in = new RectF(ox + (346 - 146) * k, oy + (190 - 146) * k, ox + (346 + 146) * k, oy + (190 + 146) * k);
+        path.arcTo(o, -102.46f, -238.35f, true);
+        path.arcTo(in, 65.26f, 146.22f, false);
+        path.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(cachedDiag("moon" + (int) ox + "," + (int) oy + "," + (int) size, o.left, o.top, o.left + o.width() * 0.4f, o.bottom, 0xFF5FD6F2, 0xFF2A9FC4));
+        c.drawPath(path, p);
+        p.setShader(null);
+        // the bolt
+        float[] b = { 350, 122, 280, 216, 330, 216, 320, 286, 398, 191, 348, 191 };
+        path.reset();
+        for (int i = 0; i < b.length; i += 2) {
+            float x = ox + b[i] * k, y = oy + b[i + 1] * k;
+            if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        path.close();
+        p.setColor(0xFFF2FBFE); c.drawPath(path, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(10 * k); p.setStrokeJoin(Paint.Join.ROUND); c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+        // the sparkle
+        float[] st = { 140, 112, 148, 132, 168, 140, 148, 148, 140, 168, 132, 148, 112, 140, 132, 132 };
+        path.reset();
+        for (int i = 0; i < st.length; i += 2) {
+            float x = ox + st[i] * k, y = oy + st[i + 1] * k;
+            if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        path.close();
+        p.setColor(GREEN); c.drawPath(path, p);
+    }
+
+    /** a kept diagonal gradient, by name */
+    private Shader cachedDiag(String key, float x0, float y0, float x1, float y1, int c0, int c1) {
+        Shader g = sheetShaders.get(key);
+        if (g == null) {
+            if (sheetShaders.size() > 60) sheetShaders.clear();
+            sheetShaders.put(key, g = new LinearGradient(x0, y0, x1, y1, c0, c1, Shader.TileMode.CLAMP));
+        }
+        return g;
+    }
+
+    /** a kept vertical gradient (Android 4.4's GPU renderer makes a texture per shader object) */
+    private Shader cachedV(float y0, float y1, int c0, int c1) {
+        String key = (int) y0 + "," + (int) y1 + "," + c0 + "," + c1;
+        Shader g = sheetShaders.get(key);
+        if (g == null) {
+            if (sheetShaders.size() > 60) sheetShaders.clear();
+            sheetShaders.put(key, g = new LinearGradient(0, y0, 0, y1, c0, c1, Shader.TileMode.CLAMP));
+        }
+        return g;
+    }
+
+    /** a figure tile right-aligned at rr: the value large, what it is small; returns where the next one ends */
+    private float tile(float rr, String value, String what, int color) {
+        p.setTextSize(15); p.setTypeface(regular);
+        float w = Math.max(150, p.measureText(what) + 36);
+        p.setTextSize(26); p.setTypeface(medium);
+        w = Math.max(w, p.measureText(value) + 36);
+        float l = rr - w;
+        r.set(l, 60, rr, 144);
+        p.setColor(tint(color, 0x14)); c.drawRoundRect(r, 14, 14, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(color, 0x55)); c.drawRoundRect(r, 14, 14, p);
+        p.setStyle(Paint.Style.FILL);
+        text(value, l + 18, 102, 26, color, medium, Paint.Align.LEFT);
+        text(what, l + 18, 128, 15, GREY, regular, Paint.Align.LEFT);
+        return l - 12;
+    }
+
+    /** a card that opens to edit (Plan page edit mode): a cyan outline */
+    private void editable(float l, float t, float rr, float b) {
+        r.set(l, t, rr, b);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(tint(CYAN, 0xAA));
+        c.drawRoundRect(r, 16, 16, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(tint(CYAN, 0x10)); c.drawRoundRect(r, 16, 16, p);
+    }
+
+    /** a pencil in a ring, centred at x, y */
+    private void pencil(float x, float y, int color) {
+        p.setColor(0xFF0F171F); c.drawCircle(x, y, 17, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(color, 0x99)); c.drawCircle(x, y, 17, p);
+        p.setStyle(Paint.Style.FILL);
+        // the pencil, tip down-left at 45°
+        path.reset();
+        path.moveTo(x - 7, y + 7);
+        path.lineTo(x - 5, y + 1);
+        path.lineTo(x + 3, y - 7);
+        path.lineTo(x + 7, y - 3);
+        path.lineTo(x - 1, y + 5);
+        path.close();
+        p.setColor(color); c.drawPath(path, p);
+    }
+
+    /** a small pill with centred text */
+    private void pill(String s, float cx, float cy, int bg, int fg) {
+        p.setTextSize(14); p.setTypeface(medium);
+        float w = p.measureText(s) + 22;
+        r.set(cx - w / 2, cy - 14, cx + w / 2, cy + 10);
+        p.setColor(bg); c.drawRoundRect(r, 12, 12, p);
+        text(s, cx, cy + 2, 14, fg, medium, Paint.Align.CENTER);
+    }
+
+    /** a crescent moon over the night's band */
+    private void moon(float x, float y) {
+        p.setColor(0xFF8FA3B5); c.drawCircle(x, y, 7, p);
+        p.setColor(0xFF0F171F); c.drawCircle(x + 4, y - 3, 6, p);
+    }
+
+    /**
+     * One night as the battery level: flat at the plug-in level while waiting, rising while
+     * charging (easing off near the end, as a charge does), then flat at the end level until
+     * leaving; each part filled in its colour, the line on top lit, the levels marked.
+     */
+    private void levelChart(long t0, long t1, float l, float rr, float top, float h, float lo,
+                            long at, long start, long end, long dep, float soc, int to, int endColor, String endText) {
+        float yb = top + h - 6, yt = top + 30;
+        float ys = yb - (soc - lo) / (100 - lo) * (yb - yt), ye = yb - (to - lo) / (100 - lo) * (yb - yt);
+        float xa = tx(at, t0, t1, l, rr), xd = tx(dep > 0 ? Math.max(dep, Math.max(end, at)) : t1, t0, t1, l, rr);
+        boolean charge = start >= 0;
+        float xs = charge ? tx(start, t0, t1, l, rr) : xd, xe = charge ? Math.max(tx(end, t0, t1, l, rr), xs + 3) : xd;
+        int save = c.save();
+        r.set(l, top, rr, top + h);
+        c.clipRect(l, top, rr, top + h);
+        // waiting
+        if (xs - xa > 1) area(xa, xs, ys, ys, yb, 0xFF6F8496, false);
+        // charging: an eased rise
+        if (charge) area(xs, xe, ys, ye, yb, CYAN, true);
+        // at the end level until leaving
+        if (xd - xe > 1) area(xe, xd, charge ? ye : ys, charge ? ye : ys, yb, endColor, false);
+        c.restoreToCount(save);
+        // marks: the plug-in level, the end level, a bolt where charging starts
+        if (charge && xs - xa < 30) text(Math.round(soc) + "%", xa - 16, ys + 5, 14, DIM, regular, Paint.Align.RIGHT);   // charging from plug-in
+        else text(Math.round(soc) + "%", xa + 8, ys - 12, 14, DIM, regular, Paint.Align.LEFT);
+        if (charge) {
+            p.setColor(0xFF0F171F); c.drawCircle(xs, ys, 11, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(CYAN); c.drawCircle(xs, ys, 11, p); p.setStyle(Paint.Style.FILL);
+            bolt(xs, ys, 0.75f, CYAN);
+            pill(to + "%", Math.min(xe + 26, rr - 30), ye - 14, endColor, 0xFF0B1218);
+        }
+        // captions in each part, above its line where the line runs near the bottom
+        float yw = ys > yb - 34 ? ys - 10 : yb - 12, yend = (charge ? ye : ys) > yb - 34 ? (charge ? ye : ys) - 10 : yb - 12;
+        float mid = (Math.max(xe, xa) + xd) / 2;
+        p.setTextSize(15);
+        if (xd - xe > p.measureText(endText) + 20) text(endText, mid, yend, 15, tint(endColor, 0xFF), medium, Paint.Align.CENTER);
+        else if (!charge) text(endText, (xa + xd) / 2, yend, 15, endColor, medium, Paint.Align.CENTER);
+        if (charge && xe - xs > 120) text("charging", (xs + xe) / 2 + 14, yb - 12, 15, TEXT, regular, Paint.Align.CENTER);
+        if (charge && xs - xa > 110) text("waiting", (xa + xs) / 2, yw, 15, GREY, regular, Paint.Align.CENTER);
+    }
+
+    /** a filled stretch under a level line, lit along the top; eased: a charge's curve */
+    private void area(float x0, float x1, float y0, float y1, float yb, int color, boolean eased) {
+        path.reset();
+        path.moveTo(x0, yb);
+        path.lineTo(x0, y0);
+        if (eased) path.cubicTo(x0 + (x1 - x0) * 0.55f, y1 + (y0 - y1) * 0.05f, x1 - (x1 - x0) * 0.2f, y1, x1, y1);
+        else path.lineTo(x1, y1);
+        path.lineTo(x1, yb);
+        path.close();
+        p.setShader(cachedV(Math.min(y0, y1), yb, tint(color, 0x80), tint(color, 0x06)));
+        c.drawPath(path, p);
+        p.setShader(null);
+        // the line on top, with a soft glow under it
+        path.reset();
+        path.moveTo(x0, y0);
+        if (eased) path.cubicTo(x0 + (x1 - x0) * 0.55f, y1 + (y0 - y1) * 0.05f, x1 - (x1 - x0) * 0.2f, y1, x1, y1);
+        else path.lineTo(x1, y1);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(8); p.setColor(tint(color, 0x30)); c.drawPath(path, p);
+        p.setStrokeWidth(2.5f); p.setColor(color); c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** a time on the sheet's clock */
+    private static float tx(long t, long t0, long t1, float l, float rr) {
+        return l + Math.max(0, Math.min(1, (t - t0) / (float) (t1 - t0))) * (rr - l);
+    }
+
     /** the selected place's spot (geofence): saved from the car's position, with a radius */
     private void spot() {
         final ChargePlan e = edit;
@@ -1351,19 +1818,50 @@ final class DashView extends View {
 
     private static ChargePlan.Departure copyDep(ChargePlan.Departure d) {
         ChargePlan.Departure x = new ChargePlan.Departure();
-        x.minutes = d.minutes; x.days = d.days.clone(); x.on = d.on; x.climate = d.climate; x.defrost = d.defrost;
+        x.minutes = d.minutes; x.days = d.days.clone(); x.on = d.on; x.climate = d.climate; x.defrost = d.defrost; x.temp = d.temp;
         return x;
     }
 
     // ---------------------------------------------------------------- history and one session
 
-    /** History's six-month chart: false energy charged, true driving efficiency */
-    private static boolean effChart;
+    /** History's six-month chart: 0 energy charged, 1 driving efficiency, 2 battery care */
+    static int chart;
+    private float[][] careMonths;   // Care.monthly for the chart, refreshed every 30 s
+    private long careAt;
 
     /** the pack size for the efficiency figures: the car's, else the default */
     private static float capKwh() {
         Snapshot s = Monitor.latest;
         return s == null || Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+    }
+
+    /** History's battery care: hours plugged in at 90 % or more per month, the average level under each */
+    private void careChart(List<Sessions.Session> h, String[] names, int lastMonth) {
+        long now = System.currentTimeMillis();
+        if (careMonths == null || now - careAt > 30000) {
+            careMonths = com.nemesis.kilowatch.core.Care.monthly(SmartCharge.events(getContext()), h, lastMonth - 5, 6, java.util.TimeZone.getDefault());
+            careAt = now;
+        }
+        float[][] m = careMonths;
+        float max = 1;
+        boolean any = false;
+        for (float[] x : m) { max = Math.max(max, x[0]); any |= x[1] > 0; }
+        for (int i = 0; i < 6; i++) {
+            float x = 170 + i * 74, top = 556 - 110 * m[i][0] / max;
+            if (m[i][1] > 0) {
+                if (m[i][0] >= 0.5f) { r.set(x, top, x + 46, 556); p.setColor(i == 5 ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p); }
+                text(Math.round(m[i][0]) + " h", x + 23, Math.min(top, 552) - 8, 15, TEXT, regular, Paint.Align.CENTER);
+                text(Math.round(com.nemesis.kilowatch.core.Care.average(m[i])) + "%", x + 23, 606, 15, DIM, regular, Paint.Align.CENTER);
+            }
+            text(names[i], x + 23, 584, 16, DIM, regular, Paint.Align.CENTER);
+        }
+        if (!any) {
+            wrap("Fills in from now on: Kilowatch notes each plug-in and unplug, and counts the hours the battery sits at 90% or more.", 160, 470, 448, 16, GREY);
+            return;
+        }
+        float[] t = m[5];
+        text("This month: " + Math.round(t[0]) + " h at 90%+ while plugged in", 160, 640, 19, TEXT, regular, Paint.Align.LEFT);
+        text("of " + Math.round(t[1]) + " h plugged in, " + Math.round(com.nemesis.kilowatch.core.Care.average(t)) + "% on average. Lower is gentler.", 160, 674, 16, GREY, regular, Paint.Align.LEFT);
     }
 
     private void history() {
@@ -1394,7 +1892,7 @@ final class DashView extends View {
         // last six months: energy charged, or driving efficiency with the outside temperature
         if (h != null && !h.isEmpty()) {
             Snapshot ls = Monitor.latest;
-            boolean eff = effChart && ls != null;
+            boolean eff = chart == 1 && ls != null, care = chart == 2;
             String[] names = new String[6];
             Calendar k = Calendar.getInstance();
             int lastMonth = k.get(Calendar.YEAR) * 12 + k.get(Calendar.MONTH);
@@ -1407,10 +1905,11 @@ final class DashView extends View {
             }
             float[][] e = eff ? Sessions.monthly(h, capKwh(), lastMonth - 5, 6, java.util.TimeZone.getDefault()) : null;
             label("Last six months", 160, 410);
-            if (ls != null) {
-                chip("kWh", 420, 388, 500, 420, !eff, new Runnable() { public void run() { effChart = false; } });
-                chip(ls.miles ? "mi/kWh" : "kWh/100", 510, 388, 608, 420, eff, new Runnable() { public void run() { effChart = true; } });
-            }
+            chip("kWh", 336, 388, 404, 420, !eff && !care, new Runnable() { public void run() { chart = 0; } });
+            if (ls != null) chip(ls.miles ? "mi/kWh" : "kWh/100", 412, 388, 512, 420, eff, new Runnable() { public void run() { chart = 1; } });
+            chip("Care", 520, 388, 608, 420, care, new Runnable() { public void run() { chart = 2; } });
+            if (care) careChart(h, names, lastMonth);
+            else {
             float[] v = new float[6];
             float max = 0;
             for (int i = 0; i < 6; i++) {
@@ -1440,8 +1939,9 @@ final class DashView extends View {
             if (d != null && ls != null)
                 text("Driving: " + Format.efficiency(ls, d[0], d[1]) + " over the last " + Format.dist(ls, d[0]) + " " + Format.unit(ls),
                     160, 640, 19, TEXT, regular, Paint.Align.LEFT);
+            }
         }
-        text("Energy is the battery level change × pack size.", 160, 674, 16, GREY, regular, Paint.Align.LEFT);
+        if (chart != 2 || h == null || h.isEmpty()) text("Energy is the battery level change × pack size.", 160, 674, 16, GREY, regular, Paint.Align.LEFT);
 
         card(664, 24, 1896 + E, 696);
         text("Charging sessions", 700, 84, 30, TEXT, regular, Paint.Align.LEFT);
@@ -1494,7 +1994,11 @@ final class DashView extends View {
         Snapshot ls = Monitor.latest;
         row("Driven before", d == null || ls == null ? Format.DASH : Format.dist(ls, d[0]) + " " + Format.unit(ls) + "  ·  " + Format.efficiency(ls, d[0], d[1]),
             160, 608, y, TEXT, null);
-        button("Back", 160, 630, 320, 682, false, true, new Runnable() { public void run() { session = null; } });
+        // back to where it was opened from: the Charging page's last session card, or History
+        button("Back", 160, 630, 320, 682, false, true, new Runnable() { public void run() {
+            session = null;
+            if (sessionFromCharging) { page = 0; sessionFromCharging = false; }
+        } });
 
         card(664, 24, 1896 + E, 696);
         text("Power and battery", 700, 84, 30, TEXT, regular, Paint.Align.LEFT);
@@ -1546,8 +2050,8 @@ final class DashView extends View {
     // ---------------------------------------------------------------- settings
 
     /** the settings sections, in the list on the left */
-    private static final String[] SECTIONS = { "Changing settings", "Star keys", "Pop-ups", "Rates", "Remote viewing",
-        "Home Assistant", "Your server", "Diagnostics", "About" };
+    private static final String[] SECTIONS = { "Changing settings", "Star keys", "Pop-ups", "Smart charging", "Rates",
+        "Remote viewing", "Home Assistant", "Your server", "Diagnostics", "About" };
     int section;   // package-visible for the preview
 
     private void settings(Snapshot s) {
@@ -1563,6 +2067,7 @@ final class DashView extends View {
             "Head unit: " + StarKey.NAMES[StarKey.headUnit()] + " · wheel: " + StarKey.NAMES[StarKey.wheel()],
             "Charge ended: " + (sp.getBoolean("chargeEndPopup", true) ? "on" : "off") + " · plug-in reminder: "
                 + (sp.getBoolean("plugReminder", false) ? "below " + sp.getInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.DEFAULT_BELOW) + "%" : "off"),
+            smartSub(ctx),
             String.format(java.util.Locale.US, "AC $%.2f · DC $%.2f per kWh", sp.getFloat("homeRate", 0.17f), sp.getFloat("publicRate", 0.48f)),
             sp.getBoolean("remote", false) ? "On" + (sp.getBoolean("remoteStop", false) ? ", can stop a charge" : "") : "Off",
             sp.getBoolean("mqtt", false) ? ("off".equals(HomeAssistant.state) ? "On" : "On: " + HomeAssistant.state) : "Off",
@@ -1572,32 +2077,34 @@ final class DashView extends View {
         };
         for (int i = 0; i < SECTIONS.length; i++) {
             final int k = i;
-            float y = 112 + i * 63;
+            float y = 108 + i * 58;
             boolean on = i == section;
             if (on) {
-                r.set(144, y, 584, y + 56);
+                r.set(144, y, 584, y + 54);
                 p.setColor(0xFF15303B); c.drawRoundRect(r, 12, 12, p);
             }
-            text(SECTIONS[i], 164, y + 25, 22, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
+            text(SECTIONS[i], 164, y + 24, 22, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
             String line = sub[i];
             p.setTextSize(16); p.setTypeface(regular);
             while (line.length() > 4 && p.measureText(line) > 400) line = line.substring(0, line.length() - 2).trim() + "\u2026";
-            text(line, 164, y + 48, 16, DIM, regular, Paint.Align.LEFT);
-            hit(144, y, 584, y + 56, new Runnable() { public void run() { section = k; } });
+            text(line, 164, y + 46, 16, DIM, regular, Paint.Align.LEFT);
+            hit(144, y, 584, y + 54, new Runnable() { public void run() { section = k; } });
         }
 
         // the section itself
         card(624, 24, 1896 + E, 696);
-        text(SECTIONS[section], 664, 84, 30, TEXT, regular, Paint.Align.LEFT);
+        if (section == 3) { smartMark(686, 74, 46, false); text(SECTIONS[section], 720, 84, 30, TEXT, regular, Paint.Align.LEFT); }
+        else text(SECTIONS[section], 664, 84, 30, TEXT, regular, Paint.Align.LEFT);
         switch (section) {
             case 0: secChanges(sp, ctx, allow); break;
             case 1: secStarKeys(ctx); break;
             case 2: secPopups(sp); break;
-            case 3: secRates(sp); break;
-            case 4: secRemote(sp, ctx, allow); break;
-            case 5: secHomeAssistant(sp, ctx); break;
-            case 6: secServer(ctx); break;
-            case 7: secDiagnostics(ctx, s); break;
+            case 3: secSmart(sp, ctx, s); break;
+            case 4: secRates(sp); break;
+            case 5: secRemote(sp, ctx, allow); break;
+            case 6: secHomeAssistant(sp, ctx); break;
+            case 7: secServer(ctx); break;
+            case 8: secDiagnostics(ctx, s); break;
             default: secAbout(ctx); break;
         }
     }
@@ -1624,34 +2131,170 @@ final class DashView extends View {
 
     private void secStarKeys(final Context ctx) {
         final int head = StarKey.headUnit(), wheel = StarKey.wheel();
-        keyRow("Head unit star key", head, 170, new Choice() { public void pick(final int k) {
-            new Thread(new Runnable() { public void run() { StarKey.setHeadUnit(ctx, k); postInvalidate(); } }, "kilowatch-star").start();
-        } });
-        keyRow("Steering wheel star key", wheel, 290, new Choice() { public void pick(final int k) {
-            new Thread(new Runnable() { public void run() { StarKey.setWheel(ctx, k); postInvalidate(); } }, "kilowatch-star-wheel").start();
-        } });
+        final boolean hmg = StarKey.hmgApi();
+        keyRow("Head unit star key", head, StarKey.headPending, StarKey.STUCK_MS, StarKey.headSaid, StarKey.headSaidAt, null, 170,
+            new Choice() { public void pick(int k) { StarKey.change(ctx, false, k); } });
+        // with HMG-API the wheel's key can't be set from here (no root service): the car's button settings offer Kilowatch
+        keyRow("Steering wheel star key", wheel, StarKey.wheelPending, StarKey.WHEEL_STUCK_MS, StarKey.wheelSaid, StarKey.wheelSaidAt,
+            hmg ? "With HMG-API, set this one in the car's button settings (“Kilowatch: …”)." : null, 300,
+            hmg ? null : new Choice() { public void pick(int k) { StarKey.change(ctx, true, k); } });
         wrap("Precondition works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
-            + "conditioning on and the battery cold enough. Open charge port works like the button under the car: only in Park. "
-            + "The car's own pop-up says what happened. With HMG-API, choose “Kilowatch: Precondition” or “Kilowatch: Open charge "
-            + "port” in the car's button settings instead.", 664, 410, 1100 + E, 20, DIM);
+            + "conditioning on and the battery cold enough. Charge port works like the button under the car: it opens the port, or closes it while it's open and unplugged, only in Park. "
+            + "The car's own pop-up says what happened.", 664, 430, 1100 + E, 20, DIM);
     }
 
     interface Choice { void pick(int k); }
 
-    /** a star key: its name, what it does now, and Off / Precondition / Open charge port on the right */
-    private void keyRow(String name, int now, float y, final Choice ch) {
+    /**
+     * A star key: its name, what it does now (or the change on its way, or how the last one ended),
+     * and Off / Precondition / Charge port on the right; ch null: shown but not changeable here.
+     */
+    private void keyRow(String name, int now, StarKey.Pending pending, long stuckMs, String said, long saidAt, String fixed,
+                        float y, final Choice ch) {
         text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
         String line = now == StarKey.PRECONDITION ? "Starts or cancels preconditioning."
-            : now == StarKey.PORT ? "Opens the charge port door (in Park)." : "Does what the car's own button settings say.";
-        text(line, 664, y + 34, 19, now != StarKey.OFF ? CYAN : GREY, regular, Paint.Align.LEFT);
+            : now == StarKey.PORT ? "Opens the charge port, or closes it while it's open (in Park)." : "Does what the car's own button settings say.";
+        int lineColor = now != StarKey.OFF ? CYAN : GREY;
+        long t = System.currentTimeMillis();
+        if (pending != null) {   // the choice on its way shows at once; the line says how it's going
+            now = pending.what;
+            boolean stuck = t - pending.since > stuckMs;
+            line = stuck ? "This change isn't going through. If it stays like this, restart the head unit."
+                : "Changing to " + StarKey.NAMES[pending.what] + "\u2026";
+            lineColor = stuck ? AMBER : DIM;
+            postInvalidateDelayed(500);
+        } else if (said != null && t - saidAt < 15000) {
+            line = said;
+            lineColor = AMBER;
+            postInvalidateDelayed(1000);
+        } else if (fixed != null) {
+            line = fixed;
+            lineColor = GREY;
+        }
         float[] w = { 110, 190, 230 };
         float x = 1856 + E;
+        float right = x - w[0] - w[1] - w[2] - 24;   // the line wraps before the buttons
+        wrap(line, 664, y + 34, right - 664, 19, lineColor);
         for (int i = w.length - 1; i >= 0; i--) {
             final int k = i;
             x -= w[i];
-            button(StarKey.NAMES[i], x, y - 34, x + w[i] - 10, y + 14, i == now, true, new Runnable() { public void run() { ch.pick(k); } });
+            button(StarKey.NAMES[i], x, y - 34, x + w[i] - 10, y + 14, i == now, ch != null,
+                ch == null ? null : new Runnable() { public void run() { ch.pick(k); } });
         }
-        p.setColor(0xFF1E2731); c.drawRect(664, y + 66, 1856 + E, y + 67, p);
+        p.setColor(0xFF1E2731); c.drawRect(664, y + 76, 1856 + E, y + 77, p);
+    }
+
+    /** what Smart charging has learned, worked out at most every 30 s (it reads trips.csv and the sessions) */
+    String[] learned;   // package-visible: the preview clears it
+    private long learnedAt;
+
+    private void secSmart(final SharedPreferences sp, final Context ctx, Snapshot s) {
+        boolean on = SmartCharge.on(ctx), enough = SmartCharge.enough(ctx), warm = SmartCharge.warm(ctx);
+        final int buf = SmartCharge.buffer(ctx), extra = SmartCharge.extra(ctx), below = SmartCharge.warmBelow(ctx);
+        boolean f = s != null && s.fahrenheit;
+        // three parts, each with its switch, a line on what it does and its one choice
+        smartRow("Ready just in time", on ? "Charging ends " + buf + " min before you usually leave, instead of the battery waiting full all night."
+                : "Off: the car charges as soon as it's plugged in, or as its own off-peak schedule says.",
+            on, 150, "smartOn");
+        for (int i = 0; i < SmartCharge.BUFFERS.length; i++) {
+            final int b = SmartCharge.BUFFERS[i];
+            float x = 1414 + E + i * 124;
+            button(b + " min", x, 120, x + 112, 160, b == buf, true, new Runnable() { public void run() { sp.edit().putInt("smartBuffer", b).apply(); } });
+        }
+        smartRow("Just enough for tomorrow", enough ? "The AC limit goes down to what that day usually uses, plus " + extra + "%, or no charge at all when the battery covers it."
+                : "Off: the car charges to your limit.",
+            enough, 268, "smartEnough");
+        for (int i = 0; i < SmartCharge.EXTRAS.length; i++) {
+            final int x2 = SmartCharge.EXTRAS[i];
+            float x = 1414 + E + i * 124;
+            button("+" + x2 + "%", x, 238, x + 112, 278, x2 == extra, true, new Runnable() { public void run() { sp.edit().putInt("smartExtra", x2).apply(); } });
+        }
+        smartRow("Warm the car before I leave", warm ? "On cold nights, a departure with climate at your usual time (defrost below freezing), warmed from the wall"
+                + (ChargePlan.tempOk(SmartCharge.warmTemp(ctx)) ? " to " + ChargePlan.temp(SmartCharge.warmTemp(ctx), f) : "") + "."
+                : "Off: departures stay as you set them in the car.",
+            warm, 386, "smartWarm");
+        int[] belows = { 10, 0, SmartCharge.WARM_ALWAYS };
+        for (int i = 0; i < belows.length; i++) {
+            final int b = belows[i];
+            float x = 1414 + E + i * 124;
+            String t = b == SmartCharge.WARM_ALWAYS ? "Always" : "< " + SmartCharge.temp(b, f);
+            button(t, x, 356, x + 112, 396, b == below, true, new Runnable() { public void run() { sp.edit().putInt("smartWarmBelow", b).apply(); } });
+        }
+        // the temperature it warms to: the car's own for that departure, or the owner's
+        final int wt = SmartCharge.warmTemp(ctx);
+        text("Warm to", 1414 + E, 444, 18, DIM, regular, Paint.Align.LEFT);
+        stepper(1712 + E, 436, ChargePlan.tempOk(wt) ? ChargePlan.temp(wt, f) : "car's", 64, new Runnable() { public void run() {
+                sp.edit().putInt("smartWarmTemp", ChargePlan.tempOk(wt) && wt == ChargePlan.TEMP_MIN ? -1 : stepTemp(wt, -1)).apply();
+            } }, new Runnable() { public void run() { sp.edit().putInt("smartWarmTemp", stepTemp(wt, 1)).apply(); } });
+        p.setColor(0xFF1E2731); c.drawRect(664, 476, 1856 + E, 477, p);
+
+        long now = System.currentTimeMillis();
+        if (learned == null || now - learnedAt > 30000) { learned = learn(ctx, s, now); learnedAt = now; }
+        text("What Kilowatch has learned", 664, 514, 20, TEXT, regular, Paint.Align.LEFT);
+        float y = 546;
+        for (String l : learned) { if (y > 650) break; y = wrap(l, 664, y, 1180 + E, 17, DIM) + 2; }
+        String st = SmartCharge.active != null
+            ? "Now: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) + ", ready by " + Format.clock(SmartCharge.active.ready)
+                + " (you usually leave at " + Format.clock(SmartCharge.active.departure) + ")"
+            : SmartCharge.status;
+        boolean pic = SmartCharge.tonight(ctx) != null;
+        if (st != null && !st.isEmpty()) wrap(st, 664, Math.min(y + 6, 672), (pic ? 960 : 1180) + E, 17, on || enough || warm ? CYAN : GREY);
+        if (pic) button("Tonight's plan", 1660 + E, Math.min(y - 18, 646), 1856 + E, Math.min(y + 26, 690), false, true,
+            new Runnable() { public void run() { tonightOpen = true; } });
+    }
+
+    /** Settings list line: the plan now, else which parts are on */
+    private static String smartSub(Context ctx) {
+        if (SmartCharge.active != null) return "On: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin);
+        StringBuilder b = new StringBuilder();
+        if (SmartCharge.on(ctx)) b.append("just in time");
+        if (SmartCharge.enough(ctx)) b.append(b.length() > 0 ? " · " : "").append("just enough");
+        if (SmartCharge.warm(ctx)) b.append(b.length() > 0 ? " · " : "").append("warm");
+        return b.length() == 0 ? "Off" : "On: " + b;
+    }
+
+    /** a Smart charging part: title, its switch on the right, one or two lines under */
+    private void smartRow(String title, String sub, boolean on, float y, final String key) {
+        final SharedPreferences sp = prefs();
+        text(title, 664, y, 22, TEXT, regular, Paint.Align.LEFT);
+        wrap(sub, 664, y + 30, 700 + E, 16, on ? CYAN : GREY);
+        toggle(1800 + E, y - 24, on, new Runnable() { public void run() { sp.edit().putBoolean(key, !sp.getBoolean(key, false)).apply(); } });
+    }
+
+    /** per own place: its usual departures and charging speed, or how much is still to learn; then an outing's usual use */
+    private static String[] learn(Context ctx, Snapshot s, long now) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        com.nemesis.kilowatch.core.ChargePlan[] all = Plans.all(ctx);
+        java.util.List<com.nemesis.kilowatch.core.Habits.Event> ev = SmartCharge.events(ctx);
+        for (int i = 0; i < all.length - 1 && out.size() < 3; i++) {
+            String name = all[i].name;
+            com.nemesis.kilowatch.core.Habits.Departures d =
+                com.nemesis.kilowatch.core.Habits.departures(ev, name, now, java.util.TimeZone.getDefault());
+            float kw = SmartCharge.rate(ctx, name);
+            if (d.total == 0 && Float.isNaN(kw)) continue;
+            String speed = Float.isNaN(kw) ? "charging speed still to learn" : String.format(java.util.Locale.US, "charges at about %.1f kW", kw);
+            out.add(name + ": " + (d.any() ? "you usually leave " + com.nemesis.kilowatch.core.Habits.describe(d)
+                : "still learning when you leave (" + d.total + (d.total == 1 ? " departure" : " departures") + " so far, needs 3 on a day)") + " · " + speed + ".");
+        }
+        if (out.isEmpty()) out.add("Nothing yet. Kilowatch notes when you plug in and unplug at your places (Plan page, Edit places), and learns from about a week of overnight charges.");
+        // a usual day out from the first place that has some
+        for (int i = 0; i < all.length - 1; i++) {
+            float[] need = com.nemesis.kilowatch.core.Habits.dayNeed(ev, all[i].name, now, java.util.TimeZone.getDefault());
+            int most = -1;
+            for (int d = 0; d < 7; d++) if (!Float.isNaN(need[d]) && (most < 0 || need[d] > need[most])) most = d;
+            if (most < 0) continue;
+            int least = most;
+            for (int d = 0; d < 7; d++) if (!Float.isNaN(need[d]) && need[d] < need[least]) least = d;
+            out.add("A day out from " + all[i].name + " usually takes up to " + Math.round(need[least]) + "%"
+                + (need[most] > need[least] + 2 ? " (" + com.nemesis.kilowatch.core.ChargePlan.DAYS[most] + "s " + Math.round(need[most]) + "%)" : "") + ".");
+            return out.toArray(new String[0]);
+        }
+        float use = com.nemesis.kilowatch.core.Habits.outingUse(ev, now);
+        if (!Float.isNaN(use) && s != null) {
+            float cap = Float.isNaN(s.capacityKwh) ? com.nemesis.kilowatch.core.Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+            out.add(String.format(java.util.Locale.US, "A usual outing uses about %.0f%% of the battery (%.0f kWh).", use, use / 100f * cap));
+        }
+        return out.toArray(new String[0]);
     }
 
     private void secPopups(final SharedPreferences sp) {

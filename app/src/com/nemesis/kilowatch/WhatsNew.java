@@ -11,14 +11,14 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "2026-12-21";
+    static final String ID = "0.1.0";
     static final String[] LINES = {
-        "Open charge port: a button under the car, in Park.",
-        "Star keys can open the charge port as well as precondition (Settings > Star keys).",
-        "Fast charging shows an estimated kW, and range added with the energy.",
-        "Plug-in reminder: a pop-up when you arrive at a place below a level you choose (Settings > Pop-ups, off until you switch it on).",
-        "The battery card shows about how many kWh are in the battery, and how many to the limit.",
-        "Fixed: the Back button could close Kilowatch with an error.",
+        "Smart charging (Settings > Smart charging): learns when you leave, charges just in time, only as much as tomorrow needs, and can warm the car on cold mornings. \"Tonight's plan\" shows what changes.",
+        "Battery care on the History page: hours each month at 90% or more while plugged in.",
+        "Departures can set the climate temperature.",
+        "Close the charge port too, from the button under the car or a star key (in Park, unplugged).",
+        "Tap Last session on the Charging page for its details; Edit on the Plan page to change presets and places.",
+        "Fixed: a 50% limit read as 100%, an occasional flash over the screen, and the Star keys page freezing.",
     };
 
     /** true once after an update that brought new LINES */

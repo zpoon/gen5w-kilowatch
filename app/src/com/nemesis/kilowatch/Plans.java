@@ -31,6 +31,29 @@ final class Plans {
         return p != null ? p : defPreset(i);
     }
 
+    /** a preset as the owner edited it: name, limits and current only (nothing else is sent) */
+    static void savePreset(Context c, int i, ChargePlan e) {
+        ChargePlan p = new ChargePlan();
+        p.name = e.name == null || e.name.trim().isEmpty() ? defPreset(i).name : e.name.trim();
+        p.acLimit = e.acLimit; p.dcLimit = e.dcLimit; p.current = e.current;
+        prefs(c).edit().putString("preset" + i, p.encode()).apply();
+    }
+
+    /** back to the preset Kilowatch came with */
+    static void resetPreset(Context c, int i) {
+        prefs(c).edit().remove("preset" + i).apply();
+    }
+
+    static ChargePlan defaultPreset(int i) { return defPreset(i); }
+
+    /** the line under a preset's name: what it's for while it's as it came, else its limits */
+    static String presetWhat(int i, ChargePlan p) {
+        ChargePlan d = defPreset(i);
+        if (d.name.equals(p.name) && d.acLimit == p.acLimit && d.dcLimit == p.dcLimit && d.current == p.current)
+            return PRESET_WHAT[i];
+        return "AC " + p.acLimit + "% · DC " + p.dcLimit + "%";
+    }
+
     /** the owner's places, not counting "Anywhere else" */
     static int own(Context c) {
         SharedPreferences s = migrate(prefs(c));

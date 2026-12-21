@@ -8,22 +8,23 @@ import com.nemesis.kilowatch.core.Snapshot;
 
 /**
  * The ★ key (head unit or steering wheel). Through HMG-API, kilowatch/mod.json offers
- * "Kilowatch: Precondition" and "Kilowatch: Open charge port" in the car's button settings;
+ * "Kilowatch: Precondition" and "Kilowatch: Charge port" in the car's button settings;
  * with the NEMESIS package, Settings > Star keys points a key at one of them. A press sends
  * the chosen action here.
  *   Precondition works like the button on the Charging page: starts the car's battery warming,
  *   or cancels it if Kilowatch started it, with the same checks (changes allowed, READY,
  *   conditioning on, cold enough).
- *   Open charge port works like the button under the car: only in Park, changes allowed.
+ *   Charge port works like the button under the car: opens the port, or closes it while the car
+ *   reports it open and nothing is plugged in; only in Park, changes allowed (ChargePort.toggle).
  * What happened shows as the car's own toast, since Kilowatch's screen is usually not open.
  */
 public final class StarKey extends BroadcastReceiver {
     static final String ACTION = "com.nemesis.kilowatch.action.PRECONDITION";
     static final String ACTION_PORT = "com.nemesis.kilowatch.action.CHARGE_PORT";
 
-    /** what a key can do: 0 the car's own setting, 1 Precondition, 2 Open charge port */
+    /** what a key can do: 0 the car's own setting, 1 Precondition, 2 Charge port (open, or close while open) */
     static final int OFF = 0, PRECONDITION = 1, PORT = 2;
-    static final String[] NAMES = { "Off", "Precondition", "Open charge port" };
+    static final String[] NAMES = { "Off", "Precondition", "Charge port" };
     /** the request words the star-wheel service reads (package/svc/star-wheel.sh) */
     static final String[] WORDS = { "off", "on", "port" };
 
@@ -41,9 +42,9 @@ public final class StarKey extends BroadcastReceiver {
             new Thread(new Runnable() {
                 public void run() {
                     try {
-                        toast(app, "Charge port: " + ChargePort.open(app));
+                        toast(app, "Charge port: " + ChargePort.toggle(app));
                     } catch (Throwable t) {
-                        toast(app, "Kilowatch: couldn't open the charge port (" + HevSource.root(t) + ")");
+                        toast(app, "Kilowatch: couldn't reach the charge port (" + HevSource.root(t) + ")");
                     } finally {
                         done.finish();
                     }
@@ -91,12 +92,63 @@ public final class StarKey extends BroadcastReceiver {
     }
 
     /**
+     * A key change on its way: the choice, and when it was asked for. Each change runs on its own
+     * thread with no lock, so a call into the car's mode service that never returns (#36: after
+     * the charge port was opened from the ★ key, the Star keys page took taps and changed nothing
+     * until a restart; both setters used to wait on one class lock behind it) shows as "not
+     * answering" on the page instead, and a second tap on that key waits for the first.
+     */
+    static final class Pending {
+        final int what;
+        final long since;
+        Pending(int what, long since) { this.what = what; this.since = since; }
+    }
+
+    static volatile Pending headPending, wheelPending;
+    /** after this long the page says the change isn't going through: the head unit's key is one
+     *  call into the car's mode service; the wheel's waits up to 15 s for the package's root service */
+    static final long STUCK_MS = 6000, WHEEL_STUCK_MS = 20000;
+    /** what the last change of each key ended with, shown under it on the Star keys page for a while */
+    static volatile String headSaid, wheelSaid;
+    static volatile long headSaidAt, wheelSaidAt;
+
+    /** HMG-API is installed: the wheel's key is set in the car's own button settings there (no root service) */
+    static boolean hmgApi() {
+        return new java.io.File("/system/framework/hmgapi-hook.jar").exists();
+    }
+
+    private static void said(boolean wheelKey, String text) {
+        if (wheelKey) { wheelSaid = text; wheelSaidAt = System.currentTimeMillis(); }
+        else { headSaid = text; headSaidAt = System.currentTimeMillis(); }
+    }
+
+    /** from the Star keys page: change a key on its own thread; false while that key's last change is still on its way */
+    static boolean change(final Context c, final boolean wheelKey, final int what) {
+        if ((wheelKey ? wheelPending : headPending) != null) return false;
+        final Pending p = new Pending(what, System.currentTimeMillis());
+        if (wheelKey) wheelPending = p; else headPending = p;
+        CarWriter.log(c, (wheelKey ? "wheel" : "head unit") + " ★ key: asking for " + NAMES[what]);
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    if (wheelKey) setWheel(c, what); else setHeadUnit(c, what);
+                } finally {
+                    long took = System.currentTimeMillis() - p.since;
+                    if (took > (wheelKey ? WHEEL_STUCK_MS : STUCK_MS)) CarWriter.log(c, (wheelKey ? "wheel" : "head unit") + " ★ key: the change took " + took / 1000 + " s");
+                    if (wheelKey) wheelPending = null; else headPending = null;
+                }
+            }
+        }, wheelKey ? "kilowatch-star-wheel" : "kilowatch-star").start();
+        return true;
+    }
+
+    /**
      * Points the head unit's ★ key at Kilowatch, or back at what it did before. The car's mode
      * service (com.hkmc.micom.mode, IModeManager.setCustomKey) keeps the key's action; it is
      * what the car's own button settings call, with no check on the caller, and it takes effect
      * at once. Nothing goes to the car's network: a press only sends the action as a broadcast.
      */
-    static synchronized void setHeadUnit(Context c, int what) {
+    static void setHeadUnit(Context c, int what) {
         android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         try {
             String now = (String) mode("getCustomKeyAction");
@@ -111,8 +163,12 @@ public final class StarKey extends BroadcastReceiver {
             mode("setCustomKey", to);
             CarWriter.log(c, "head unit ★ key: " + (what != OFF ? NAMES[what] : "back to " + to));
             Monitor.notice(what != OFF ? "Star key: " + NAMES[what] : "Star key: back to the car's setting");
+            said(false, null);
         } catch (Throwable t) {
-            Monitor.notice("Star key: couldn't change it (" + HevSource.root(t) + ")");
+            String m = "Couldn't change it (" + HevSource.root(t) + ")";
+            CarWriter.log(c, "head unit ★ key: " + m);
+            said(false, m);
+            Monitor.notice("Star key: " + m);
         }
     }
 
@@ -126,7 +182,7 @@ public final class StarKey extends BroadcastReceiver {
      * seconds, and waits for it. Without that service (the HMG-API mod) nothing answers: the
      * car's own button settings offer Kilowatch there.
      */
-    static synchronized void setWheel(Context c, int what) {
+    static void setWheel(Context c, int what) {
         try {
             java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(c.getFilesDir(), WHEEL_REQUEST));
             try {
@@ -138,11 +194,18 @@ public final class StarKey extends BroadcastReceiver {
             if (wheel() == what) {
                 CarWriter.log(c, "wheel ★ key: " + (what != OFF ? NAMES[what] : "back to the car's setting"));
                 Monitor.notice(what != OFF ? "Wheel star key: " + NAMES[what] : "Wheel star key: back to the car's setting");
+                said(true, null);
             } else {
-                Monitor.notice("Wheel star key: no answer. It needs Kilowatch's NEMESIS package; with HMG-API, choose Kilowatch in the car's button settings.");
+                String m = "No answer: this needs the Kilowatch NEMESIS package's service (with HMG-API, use the car's button settings).";
+                CarWriter.log(c, "wheel ★ key: no answer from the star-wheel service (asked for " + NAMES[what] + ")");
+                said(true, m);
+                Monitor.notice("Wheel star key: " + m);
             }
         } catch (Throwable t) {
-            Monitor.notice("Wheel star key: couldn't change it (" + HevSource.root(t) + ")");
+            String m = "Couldn't change it (" + HevSource.root(t) + ")";
+            CarWriter.log(c, "wheel ★ key: " + m);
+            said(true, m);
+            Monitor.notice("Wheel star key: " + m);
         }
     }
 

@@ -10,11 +10,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - Only the reviewed setters in `Signals.SETTERS` (`setTargetSOC`, `setOBCCurrent`,
   `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`, and for the
   Precondition button only `setBattCondRouteDis`, `setBattCondRemainTime`, `setBattCondEvStation`,
-  and for the Open charge port button only the body control service's `requestChargeLockDoor(false)`
-  in Park (`ChargePort`, 2026-12-21); reviews in `notes/vehicle-commands.md`),
+  and for the charge port button only the body control service's `requestChargeLockDoor(false)` (open)
+  in Park, and `requestChargeLockDoor(true)` (close) in Park, unplugged, with the door reading open (`ChargePort`, 2026-12-21); reviews in `notes/vehicle-commands.md`),
   only through `CarWriter`, only while "Let Kilowatch change charge settings" is on (default on
   since 2026-12-18, owner's call; an owner can switch it off), each sent on the owner's tap (or
-  the owner's own automations: places on arrival, full charges), logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
+  the owner's own automations: places on arrival, full charges, Smart charging), logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
   `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
   say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
@@ -63,7 +63,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - `Monitor`: service, polls every 5 s (1 s while the screen is open), logs sessions (with
   30 s samples for the graph) and raw signal and group changes (`signals.csv`); starts
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
-  writer. `Plans`: presets and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
+  writer. `Plans`: four quick presets (limits and current only; the Plan page's Edit button turns on edit mode, `planEdit`, where a tap on a preset opens its sheet, `presetSheet`, and on a place the places editor, instead of sending it; "+ Add place" there; per-card Edit buttons were too small to hit on a car; sheet: name, AC/DC limit, current, Reset to the one it came with; saved as `preset<i>`, removed when back as it came) and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
   own, then "Anywhere else" always last; each with an optional cost per kWh, `ChargePlan.rate`,
   used for sessions logged while the car is at its spot: `Session.where`/`rate`; and optional
   time-of-use hours, `core/TimeOfUse`: one window on chosen days with its own rate, e.g. free
@@ -82,6 +82,57 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`seenNews` = `WhatsNew.ID`; not on a fresh install), again from Settings > About; change `ID`
   with `LINES` for each beta. The battery card's energy line (`core/Energy`: level x pack size,
   "≈", hidden while warming).
+- Smart charging (2026-12-21, Settings > Smart charging, off by default): "Ready just in time".
+  `core/Habits` learns from `trips.csv` (every plug-in and unplug: time, place name, level; never
+  the position; exported with the logs): the usual departure per weekday at each own place
+  (unplugging after a stay of 3 h or more; a day's own departures from 3, else its group's,
+  weekdays or weekend, from 4; at least 60 % within 2 h of the median; the early quarter is taken),
+  the place's AC speed (median of its last sessions of an hour or more) and an outing's usual use.
+  `core/JustInTime` plans the night: start = departure - margin (15/30/60 min, `smartBuffer`) -
+  energy needed / speed x 1.15 - 10 min, in 10-minute steps; window to departure + 2 h; only for a
+  departure within the next day, and not for under 30 min of waiting. With the owner's own
+  off-peak schedule on it only starts later inside it (never outside; the owner's end kept with
+  "only"). `SmartCharge` carries it out through the car's own off-peak schedule
+  (`setEconomicChargeTime`, mode 3 "charge only during off-peak", both windows; `ChargePlan.exactMode`
+  lets it set and later put back any mode 0-3, plans and places never do), 30 s after arriving
+  at an own place or on plugging in there, so the car waits by itself while the head unit sleeps.
+  The car's schedule as it was (`smartPrev`: mode and both windows; a window the car never had
+  set stays, unused with the mode back off) goes back on unplugging, leaving the place unplugged,
+  or the switch going off. Logged in commands.log. The Charging page's waiting state reads
+  "Smart charging · Starts ... · ready by ...". Not yet on a car.
+  Two more parts there, each with its own switch (2026-12-21): "Just enough for tomorrow"
+  (`smartEnough`, `smartExtra` +10/20/30 %): `Habits.dayNeed` learns a day out from each own place
+  per weekday (level at unplugging there minus the lowest plug-in level before the car is back,
+  within 36 h; the busier quarter; own day from 3, group from 4, all from 5), and
+  `JustInTime.enough` lowers the AC limit (`setTargetSOC`) to need + extra in 5 % steps, at least
+  50 %, only below the owner's limit; none during a full charge; at or above it the car doesn't
+  charge that night. "Warm the car before I leave" (`smartWarm`, `smartWarmBelow` 10 °C / 0 °C /
+  always): below that outside temperature, a departure (`setDepartTimeNClimateSet`) with climate
+  (defrost below 0 °C) at the usual time rounded down to 10 min, only that weekday, in a free slot
+  (none when both are in use), not when the car's own departure already warms it then; to
+  `smartWarmTemp` (none: the car's own). Departure climate temperature (`Departure.temp`, the car's
+  coding 2-36 = 58-92 °F = 15-32 °C in halves, `ChargePlan.temp`): the places editor has a stepper
+  per departure while climate is on; saved with places (older lines: none, the car's). What each part changed is
+  kept (`smartPrev`, `smartLimitPrev`/`smartLimitSet`, `smartDepPrev`/`smartDepSlot`) and put back
+  on unplugging or leaving (all), or its switch going off (that part); a limit changed since stays,
+  and a departure only while its slot still has ours. An unplug is remembered (`smartBack`) until
+  everything is back. Tonight as a picture (`core/Tonight`, `smartTonight`, cleared with the rest):
+  the car on its own (from plug-in or its own off-peak start to the owner's limit, then waiting
+  there) next to Smart charging (waiting, charging to the limit for tomorrow, ready, warming), at
+  the place's learned speed (7.2 kW assumed until learned); the "Tonight's plan" sheet
+  (`tonightOpen`, `tonightSheet`: each night as the battery level, waiting flat, an eased rise while charging, flat at the end level; the night 9 PM-6 AM shaded; figures: time less waiting charged, tonight's limit, warm-up; gradients kept in `sheetShaders`) from the Charging page's headline chip and Settings > Smart
+  charging. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
+  `tests/smart`; CI).
+- Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
+  plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
+  sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
+  the unplug level). Only from when trips.csv started; time unplugged isn't seen.
+- The Charging page's Last session card (when not charging) opens that session's page (`page` 2,
+  `session`); its Back returns to the Charging page (`sessionFromCharging`). Preview `14b`.
+- Background: the accent glow only on the Charging page (behind the car); other pages the same
+  vignette without it, so it doesn't show through their cards. A new screen fades in under the
+  page's own background drawn at fading alpha (`bg` with `setAlpha`), so the glow isn't dimmed
+  and lit again at every transition (an owner's report, 2026-12-21).
 - Layout (`DashView.onDraw`): drawn at 1920x720 and scaled to the view's height. With the car's
   top bar showing the view is shorter, so wider than 1920 at that scale (`lw`); the extra width
   is `E`. The rail keeps its size and the pages use E: Charging moves its right column to the
@@ -111,11 +162,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
 - `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Two actions:
   `com.nemesis.kilowatch.action.PRECONDITION` (`PrecondControl.toggle` with the latest reading,
-  as the button does) and `...action.CHARGE_PORT` (`ChargePort.open`, its own Park and "allow
-  changes" checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
+  as the button does) and `...action.CHARGE_PORT` (`ChargePort.toggle`: closes while the door reads open and nothing is
+  plugged in, opens otherwise, each with its own checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
   `star_key` offers both in ButtonSettings (HMG-API's launcher receiver sends the broadcast).
   Without HMG-API (NEMESIS package), Settings > Star keys gives each key Off / Precondition /
-  Open charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
+  Charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
   `setCustomKey`, no caller check, takes effect at once; the car's own previous action kept in
   `starPrev`); the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the
   service): `StarKey.setWheel` writes `files/star-wheel` ("on|port|off <time>"), and the
@@ -124,13 +175,15 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   key changed later in the car's settings stays. preun.sh puts a key that points at either
   action back to None and notes the action (`star.head`/`star.wheel` in the state folder; an
   empty note from before the charge port means Precondition), so an update's post.sh points it
-  back. Test: `tests/test_star.sh`. Not yet tried on a car.
-- `ChargePort` (2026-12-21): the Open charge port button under the car on the Charging page,
-  shown only in Park (`MICOM_GEAR_P`, the system service's `getGearPStatus`) and not plugged in.
-  `requestChargeLockDoor(false)` on the body control service (open; never `true`), as
+  back. Test: `tests/test_star.sh`. The Star keys page changes each key on its own thread (`StarKey.change`, no shared lock: #36, where 15-second waits of the wheel's setter for a root service that never answered held a class lock both setters shared, so taps did nothing); the choice shows at once, then how it ended (`headSaid`/`wheelSaid`) or that it isn't going through (6 s head unit, 20 s wheel). With HMG-API (`/system/framework/hmgapi-hook.jar`) the wheel's row is read-only and points at the car's button settings. The head unit's key set from the app and the charge port action are confirmed on a car (#36).
+- `ChargePort` (2026-12-21): the charge port button under the car on the Charging page,
+  shown only in Park (`MICOM_GEAR_P`, the system service's `getGearPStatus`) and not plugged in:
+  Open, or Close while the door reads open (`Snapshot.portDoor`; out of Park an amber "Charge port open" instead).
+  `requestChargeLockDoor(false)` opens, `(true)` closes (the car's telematics app's remote "lock", reviewed in
+  `notes/vehicle-commands.md`; close also needs unplugged and the door reading open), as
   eclipseempire's hkmc-chargeport-button (MIT, `NOTICE.md`; confirmed on a US Ioniq 5 260507);
   the door's status from a body-control listener (`onCDMChanged`) into the raw signals
-  (`BCM_CDM_TYPE`/`STATE`/`WARN`, values TO CHECK). Not yet tried on a car with Kilowatch.
+  (`BCM_CDM_TYPE`/`STATE`/`WARN`). First seen on an owner's car (#36, 2026-12-21: the button and the head unit's ★ both opened the door): `BCM_CDM_STATE` 2 -> 1 about 2 s after the open request, warning 1; a request while it reads 1 changes nothing. So 2 closed, 1 open, as the car's telematics app reads it (`EV_RemoteControlChargeDoorMgr`: 2 LOCK, 1 UNLOCK; a command took when the state reached its target with warning 1).
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
@@ -154,7 +207,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
   README images: `KW_HW=1 KW_ANIM=1 tools/preview/run.sh`, then copy into `docs/mockups/`
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
-  plan <- 2b, places <- 5b, history <- 6b, while-off <- 10; remote-page.png is the phone page).
+  plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8d3, tonight <- 1e,
+  care <- 6c; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
+- Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).
 - Package updates: NEMESIS (1.17.3, `pkg.c`) updates a package by running the old one's
@@ -177,8 +232,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   no DC charger nearby and doesn't use V2L); parked with climate still needed.
 - Setters on the car: `setTargetSOC` works, also while AC charging (2026-12-08: read back
   80/80, then the owner's 80 -> 100 % mid-charge took). Still open: whether 1 % limits stick, the read-back of the current, the
-  10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
-  temperature values mean (kept as read until then).
+  10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) values mean (kept as
+  read until then). The climate temperature is decoded (2-36, see Smart charging), not yet seen on a car.
 - On the car: does the head unit's Android 4.4 reach a self-hosted server (HTTP on the LAN,
   or HTTPS through the bundled roots). The nav GPS does reach `LocationManager.GPS_PROVIDER`
   (2026-12-08: the geofence had a fix on plug-in). That plug-in sent the untouched default
