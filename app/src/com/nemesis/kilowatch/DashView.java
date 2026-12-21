@@ -1342,116 +1342,244 @@ final class DashView extends View {
     }
 
     /**
-     * Tonight's Smart charging plan as two timelines: what the car would do on its own (charge
-     * from plug-in or its own off-peak start to your limit, then wait there) and what Smart
-     * charging set (wait, charge to the limit for tomorrow, ready shortly before you leave, warm up).
+     * Tonight's Smart charging plan: the battery level through the night as two charts on one
+     * clock, what the car would do on its own (charge from plug-in or its own off-peak start, then
+     * sit at your limit) above what Smart charging set (wait, charge to tomorrow's limit, ready
+     * shortly before you leave, warm up), with the night shaded and the differences as figures.
      */
     private void tonightSheet(Snapshot snap) {
         final com.nemesis.kilowatch.core.Tonight t = SmartCharge.tonight(getContext());
-        p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        p.setColor(0xC8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
         hit(-E / 2, 0, lw - E / 2, H, null);
-        r.set(300, 40, 1620, 680); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        r.set(300, 40, 1620, 680);
+        glowRect(r, 18, 18, 0x40000000);
+        p.clearShadowLayer();
+        p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
         card(300, 40, 1620, 680);
         button("Done", 1420, 606, 1580, 656, true, true, new Runnable() { public void run() { tonightOpen = false; } });
         if (t == null) {
-            text("Tonight", 340, 104, 32, TEXT, light, Paint.Align.LEFT);
+            text("Tonight", 340, 100, 32, TEXT, light, Paint.Align.LEFT);
             wrap("Nothing planned: the car charges as usual. " + SmartCharge.status, 340, 160, 1200, 19, DIM);
             return;
         }
         final boolean f = snap != null && snap.fahrenheit;
         java.util.TimeZone tz = java.util.TimeZone.getDefault();
-        text("Tonight" + (t.where.isEmpty() ? "" : " at " + t.where), 340, 104, 32, TEXT, light, Paint.Align.LEFT);
-        if (t.departure > 0) text("You usually leave at " + Format.clock(t.departure), 1580, 104, 19, DIM, regular, Paint.Align.RIGHT);
+        long[] full = t.waitingFull();
 
-        // the time axis: from plug-in (or the car's own start) to an hour after leaving
+        // heading, then the differences as figures on the right
+        text("Tonight" + (t.where.isEmpty() ? "" : " at " + t.where), 340, 100, 32, TEXT, light, Paint.Align.LEFT);
+        text((t.departure > 0 ? "You usually leave at " + Format.clock(t.departure) + "  \u00b7  " : "")
+            + (t.kwGuess ? "charging speed not learned yet" : String.format(java.util.Locale.US, "charges at about %.1f kW", t.kw)),
+            340, 132, 17, DIM, regular, Paint.Align.LEFT);
+        float tr = 1580;
+        if (t.warm && t.departure > 0)
+            tr = tile(tr, ChargePlan.tempOk(t.warmTemp) ? ChargePlan.temp(t.warmTemp, f) : "On", t.defrost ? "warm-up, defrost" : "warm-up", AMBER);
+        tr = tile(tr, t.start < 0 ? "None" : t.target + "%", t.start < 0 ? "charge tonight" : t.target < t.limit ? "tonight's limit (" + t.limit + "%)" : "your limit", GREEN);
+        if (t.departure > 0 && full[0] - full[1] >= 10 * 60000L)
+            tile(tr, com.nemesis.kilowatch.core.Tonight.span(full[0] - full[1]), "less waiting charged", CYAN);
+
+        // the clock: from plug-in (or the car's own start) to an hour after leaving
         long t0 = Math.min(t.at, t.usualStart > 0 ? t.usualStart : t.at);
         long last = Math.max(t.departure > 0 ? t.departure : 0, Math.max(t.usualEnd, t.end));
         long t1 = Math.max(t0 + 2 * 3600000L, last + 3600000L);
-        final float L = 540, R = 1570;
-        long span = t1 - t0;
-        int step = span > 12 * 3600000L ? 3 : span > 6 * 3600000L ? 2 : 1;
+        final float L = 560, R = 1580, top1 = 186, top2 = 330, LH = 118;
+        // lanes, the night shaded across both, the hours
+        for (float tp : new float[] { top1, top2 }) {
+            r.set(L, tp, R, tp + LH); p.setColor(0xFF131C25); c.drawRoundRect(r, 12, 12, p);
+        }
+        int save = c.save();
+        c.clipRect(L, top1, R, top2 + LH);
         java.util.Calendar k = java.util.Calendar.getInstance(tz);
+        k.setTimeInMillis(t0); k.set(java.util.Calendar.HOUR_OF_DAY, 21); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0);
+        k.add(java.util.Calendar.DAY_OF_MONTH, -1);
+        float[] nights = { -1, -1, -1 };
+        for (int n = 0; n < 3; n++, k.add(java.util.Calendar.DAY_OF_MONTH, 1)) {
+            long ns = k.getTimeInMillis(), ne = ns + 9 * 3600000L;   // 9 PM to 6 AM
+            if (ne <= t0 || ns >= t1) continue;
+            float a = tx(ns, t0, t1, L, R), b2 = tx(ne, t0, t1, L, R);
+            p.setColor(0x5A050A10); c.drawRect(a, top1, b2, top2 + LH, p);
+            nights[n] = b2 - a > 60 ? (a + b2) / 2 : -1;
+        }
+        c.restoreToCount(save);
+        for (float mx : nights) if (mx > 0) { moon(mx, top1 - 16); text("night", mx + 14, top1 - 11, 13, GREY, regular, Paint.Align.LEFT); }
+        int step = t1 - t0 > 12 * 3600000L ? 3 : t1 - t0 > 6 * 3600000L ? 2 : 1;
+        float leaveX = t.departure > 0 ? tx(t.departure, t0, t1, L, R) : -999;
         for (long h = com.nemesis.kilowatch.core.Tonight.firstHour(t0, tz); h <= t1; h += 3600000L) {
             k.setTimeInMillis(h);
             int hr = k.get(java.util.Calendar.HOUR_OF_DAY);
             if (hr % step != 0) continue;
             float x = tx(h, t0, t1, L, R);
-            p.setColor(0xFF1E2731); c.drawRect(x, 196, x + 1, 470, p);
-            text((hr % 12 == 0 ? 12 : hr % 12) + (hr < 12 ? " AM" : " PM"), x, 184, 15, GREY, regular, Paint.Align.CENTER);
+            p.setColor(0x14FFFFFF);
+            c.drawRect(x, top1 + 4, x + 1, top1 + LH - 4, p);
+            c.drawRect(x, top2 + 4, x + 1, top2 + LH - 4, p);
+            if (Math.abs(x - leaveX) > 70) text((hr % 12 == 0 ? 12 : hr % 12) + (hr < 12 ? " AM" : " PM"), x, top2 + LH + 28, 15, GREY, regular, Paint.Align.CENTER);
         }
 
-        // on its own
-        text("On its own", 340, 278, 20, DIM, regular, Paint.Align.LEFT);
-        lane(t0, t1, L, R, 250, t.at, t.usualStart, t.usualEnd, t.departure, t.soc, t.limit, AMBER, "sits at " + t.limit + "%");
-        // with Smart charging
-        text("Smart charging", 340, 388, 20, CYAN, regular, Paint.Align.LEFT);
+        // the two charts
+        float lo = Math.max(0, (float) Math.floor((t.soc - 15) / 10f) * 10);
+        text("On its own", 340, top1 + 50, 21, TEXT, regular, Paint.Align.LEFT);
+        text(t.usualStart > t.at + 60000 ? "waits for off-peak" : "charges at plug-in", 340, top1 + 76, 15, GREY, regular, Paint.Align.LEFT);
+        levelChart(t0, t1, L, R, top1, LH, lo, t.at, t.usualStart, t.usualEnd, t.departure, t.soc, t.limit, AMBER,
+            "sits at " + t.limit + "%" + (full[0] > 0 ? " \u00b7 " + com.nemesis.kilowatch.core.Tonight.span(full[0]) : ""));
+        text("Smart charging", 340, top2 + 50, 21, CYAN, regular, Paint.Align.LEFT);
+        text(t.start < 0 ? "no charge tonight" : t.jit ? "charges just in time" : "charges for tomorrow",
+            340, top2 + 76, 15, GREY, regular, Paint.Align.LEFT);
         if (t.start < 0) {
-            r.set(L, 360, R, 400); p.setColor(0xFF141C24); c.drawRoundRect(r, 10, 10, p);
-            seg(tx(t.at, t0, t1, L, R), tx(t.departure > 0 ? t.departure : t1, t0, t1, L, R), 360, 0xFF26323D,
-                "no charge needed: " + Math.round(t.soc) + "% covers tomorrow", DIM);
+            levelChart(t0, t1, L, R, top2, LH, lo, t.at, -1, -1, t.departure, t.soc, Math.round(t.soc), BLUE,
+                "no charge needed \u00b7 " + Math.round(t.soc) + "% covers tomorrow");
         } else {
-            lane(t0, t1, L, R, 360, t.at, t.start, t.end, t.departure, t.soc, t.target, GREEN, "ready · " + t.target + "%");
+            levelChart(t0, t1, L, R, top2, LH, lo, t.at, t.start, t.end, t.departure, t.soc, t.target, GREEN,
+                "ready at " + t.target + "%" + (full[1] > 0 ? " \u00b7 " + com.nemesis.kilowatch.core.Tonight.span(full[1]) : ""));
         }
-        // warming before leaving
+        // warming before leaving: a warm glow over the last half hour, with its temperature
         if (t.warm && t.departure > 0) {
-            float a = tx(t.departure - 30 * 60000L, t0, t1, L, R), b = tx(t.departure, t0, t1, L, R);
-            r.set(a, 408, b, 418); p.setColor(AMBER); c.drawRoundRect(r, 5, 5, p);
-            text("warms" + (ChargePlan.tempOk(t.warmTemp) ? " to " + ChargePlan.temp(t.warmTemp, f) : "") + (t.defrost ? " · defrost" : ""),
-                a - 10, 440, 15, AMBER, regular, Paint.Align.RIGHT);
+            float a = tx(t.departure - 30 * 60000L, t0, t1, L, R), b2 = tx(t.departure, t0, t1, L, R);
+            p.setShader(cachedV(top2, top2 + LH, tint(AMBER, 0x70), tint(AMBER, 0x08)));
+            r.set(a, top2, b2, top2 + LH); c.drawRect(r, p);
+            p.setShader(null);
+            heatIcon(a - 34, top2 + 24, 22, AMBER);
+            if (ChargePlan.tempOk(t.warmTemp)) text(ChargePlan.temp(t.warmTemp, f), a - 40, top2 + 30, 15, AMBER, medium, Paint.Align.RIGHT);
         }
         // leaving, and now
         if (t.departure > 0) {
-            float x = tx(t.departure, t0, t1, L, R);
-            p.setColor(TEXT); c.drawRect(x - 1, 200, x + 1, 470, p);
-            text("Leave " + Format.clock(t.departure), x, 494, 16, TEXT, medium, Paint.Align.CENTER);
+            p.setColor(0xCCE8EEF2); c.drawRect(leaveX - 1, top1 - 6, leaveX + 1, top2 + LH + 6, p);
+            pill("Leave " + Format.clock(t.departure), leaveX, top2 + LH + 28, 0xFFE8EEF2, 0xFF0B1218);
         }
         long now = System.currentTimeMillis();
         if (now > t0 && now < t1) {
             float x = tx(now, t0, t1, L, R);
-            p.setColor(CYAN); c.drawRect(x - 1, 200, x + 1, 470, p);
-            c.drawCircle(x, 200, 5, p);
-            text("now", x, 226, 14, CYAN, medium, Paint.Align.CENTER);
+            p.setColor(tint(CYAN, 0xAA));
+            for (float y = top1; y < top2 + LH; y += 10) c.drawRect(x - 1, y, x + 1, y + 5, p);
+            p.setColor(CYAN); c.drawCircle(x, top1 - 6, 4, p);
+            text("now", x, top1 - 16, 14, CYAN, medium, Paint.Align.CENTER);
         }
 
-        // what changes, in words
-        long[] full = t.waitingFull();
-        float y = 548;
+        // in words
+        float y = 552;
         if (t.departure > 0) {
-            text("Before you leave, the battery waits " + com.nemesis.kilowatch.core.Tonight.span(full[0]) + " at " + t.limit + "% on its own; "
-                + (t.start < 0 ? "no charge tonight" : com.nemesis.kilowatch.core.Tonight.span(full[1]) + " at " + t.target + "%") + " with Smart charging.",
+            text("On its own the battery waits " + com.nemesis.kilowatch.core.Tonight.span(full[0]) + " at " + t.limit + "% before you leave; "
+                + (t.start < 0 ? "tonight it doesn't charge at all." : "with Smart charging, " + com.nemesis.kilowatch.core.Tonight.span(full[1]) + " at " + t.target + "%."),
                 340, y, 18, TEXT, regular, Paint.Align.LEFT);
             y += 30;
         }
         StringBuilder b = new StringBuilder();
-        if (t.target < t.limit) b.append("Limit ").append(t.limit).append("% \u2192 ").append(t.target).append("% for tomorrow. ");
         if (t.jit && t.start > 0) b.append("Charging about ").append(Format.clock(t.start)).append("\u2013").append(Format.clock(t.end)).append(". ");
-        b.append("Your settings go back when you unplug.");
-        text(b.toString(), 340, y, 17, DIM, regular, Paint.Align.LEFT);
-        if (t.kwGuess) text(String.format(java.util.Locale.US, "\u2248 charging speed at %s not learned yet: %.1f kW assumed.", t.where, t.kw),
-            340, y + 28, 15, GREY, regular, Paint.Align.LEFT);
+        b.append("Your own settings go back when you unplug.");
+        if (t.kwGuess) b.append(String.format(java.util.Locale.US, " Times assume %.1f kW until %s's speed is learned.", t.kw, t.where));
+        text(b.toString(), 340, y, 16, DIM, regular, Paint.Align.LEFT);
     }
 
-    /** a time on the sheet's axis */
+    private final java.util.HashMap<String, Shader> sheetShaders = new java.util.HashMap<String, Shader>();
+
+    /** a kept vertical gradient (Android 4.4's GPU renderer makes a texture per shader object) */
+    private Shader cachedV(float y0, float y1, int c0, int c1) {
+        String key = (int) y0 + "," + (int) y1 + "," + c0 + "," + c1;
+        Shader g = sheetShaders.get(key);
+        if (g == null) {
+            if (sheetShaders.size() > 60) sheetShaders.clear();
+            sheetShaders.put(key, g = new LinearGradient(0, y0, 0, y1, c0, c1, Shader.TileMode.CLAMP));
+        }
+        return g;
+    }
+
+    /** a figure tile right-aligned at rr: the value large, what it is small; returns where the next one ends */
+    private float tile(float rr, String value, String what, int color) {
+        p.setTextSize(15); p.setTypeface(regular);
+        float w = Math.max(150, p.measureText(what) + 36);
+        p.setTextSize(26); p.setTypeface(medium);
+        w = Math.max(w, p.measureText(value) + 36);
+        float l = rr - w;
+        r.set(l, 60, rr, 144);
+        p.setColor(tint(color, 0x14)); c.drawRoundRect(r, 14, 14, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(color, 0x55)); c.drawRoundRect(r, 14, 14, p);
+        p.setStyle(Paint.Style.FILL);
+        text(value, l + 18, 102, 26, color, medium, Paint.Align.LEFT);
+        text(what, l + 18, 128, 15, GREY, regular, Paint.Align.LEFT);
+        return l - 12;
+    }
+
+    /** a small pill with centred text */
+    private void pill(String s, float cx, float cy, int bg, int fg) {
+        p.setTextSize(14); p.setTypeface(medium);
+        float w = p.measureText(s) + 22;
+        r.set(cx - w / 2, cy - 14, cx + w / 2, cy + 10);
+        p.setColor(bg); c.drawRoundRect(r, 12, 12, p);
+        text(s, cx, cy + 2, 14, fg, medium, Paint.Align.CENTER);
+    }
+
+    /** a crescent moon over the night's band */
+    private void moon(float x, float y) {
+        p.setColor(0xFF8FA3B5); c.drawCircle(x, y, 7, p);
+        p.setColor(0xFF0F171F); c.drawCircle(x + 4, y - 3, 6, p);
+    }
+
+    /**
+     * One night as the battery level: flat at the plug-in level while waiting, rising while
+     * charging (easing off near the end, as a charge does), then flat at the end level until
+     * leaving; each part filled in its colour, the line on top lit, the levels marked.
+     */
+    private void levelChart(long t0, long t1, float l, float rr, float top, float h, float lo,
+                            long at, long start, long end, long dep, float soc, int to, int endColor, String endText) {
+        float yb = top + h - 6, yt = top + 30;
+        float ys = yb - (soc - lo) / (100 - lo) * (yb - yt), ye = yb - (to - lo) / (100 - lo) * (yb - yt);
+        float xa = tx(at, t0, t1, l, rr), xd = tx(dep > 0 ? Math.max(dep, Math.max(end, at)) : t1, t0, t1, l, rr);
+        boolean charge = start >= 0;
+        float xs = charge ? tx(start, t0, t1, l, rr) : xd, xe = charge ? Math.max(tx(end, t0, t1, l, rr), xs + 3) : xd;
+        int save = c.save();
+        r.set(l, top, rr, top + h);
+        c.clipRect(l, top, rr, top + h);
+        // waiting
+        if (xs - xa > 1) area(xa, xs, ys, ys, yb, 0xFF6F8496, false);
+        // charging: an eased rise
+        if (charge) area(xs, xe, ys, ye, yb, CYAN, true);
+        // at the end level until leaving
+        if (xd - xe > 1) area(xe, xd, charge ? ye : ys, charge ? ye : ys, yb, endColor, false);
+        c.restoreToCount(save);
+        // marks: the plug-in level, the end level, a bolt where charging starts
+        if (charge && xs - xa < 30) text(Math.round(soc) + "%", xa - 16, ys + 5, 14, DIM, regular, Paint.Align.RIGHT);   // charging from plug-in
+        else text(Math.round(soc) + "%", xa + 8, ys - 12, 14, DIM, regular, Paint.Align.LEFT);
+        if (charge) {
+            p.setColor(0xFF0F171F); c.drawCircle(xs, ys, 11, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(CYAN); c.drawCircle(xs, ys, 11, p); p.setStyle(Paint.Style.FILL);
+            bolt(xs, ys, 0.75f, CYAN);
+            pill(to + "%", Math.min(xe + 26, rr - 30), ye - 14, endColor, 0xFF0B1218);
+        }
+        // captions in each part, above its line where the line runs near the bottom
+        float yw = ys > yb - 34 ? ys - 10 : yb - 12, yend = (charge ? ye : ys) > yb - 34 ? (charge ? ye : ys) - 10 : yb - 12;
+        float mid = (Math.max(xe, xa) + xd) / 2;
+        p.setTextSize(15);
+        if (xd - xe > p.measureText(endText) + 20) text(endText, mid, yend, 15, tint(endColor, 0xFF), medium, Paint.Align.CENTER);
+        else if (!charge) text(endText, (xa + xd) / 2, yend, 15, endColor, medium, Paint.Align.CENTER);
+        if (charge && xe - xs > 120) text("charging", (xs + xe) / 2 + 14, yb - 12, 15, TEXT, regular, Paint.Align.CENTER);
+        if (charge && xs - xa > 110) text("waiting", (xa + xs) / 2, yw, 15, GREY, regular, Paint.Align.CENTER);
+    }
+
+    /** a filled stretch under a level line, lit along the top; eased: a charge's curve */
+    private void area(float x0, float x1, float y0, float y1, float yb, int color, boolean eased) {
+        path.reset();
+        path.moveTo(x0, yb);
+        path.lineTo(x0, y0);
+        if (eased) path.cubicTo(x0 + (x1 - x0) * 0.55f, y1 + (y0 - y1) * 0.05f, x1 - (x1 - x0) * 0.2f, y1, x1, y1);
+        else path.lineTo(x1, y1);
+        path.lineTo(x1, yb);
+        path.close();
+        p.setShader(cachedV(Math.min(y0, y1), yb, tint(color, 0x80), tint(color, 0x06)));
+        c.drawPath(path, p);
+        p.setShader(null);
+        // the line on top, with a soft glow under it
+        path.reset();
+        path.moveTo(x0, y0);
+        if (eased) path.cubicTo(x0 + (x1 - x0) * 0.55f, y1 + (y0 - y1) * 0.05f, x1 - (x1 - x0) * 0.2f, y1, x1, y1);
+        else path.lineTo(x1, y1);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(8); p.setColor(tint(color, 0x30)); c.drawPath(path, p);
+        p.setStrokeWidth(2.5f); p.setColor(color); c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** a time on the sheet's clock */
     private static float tx(long t, long t0, long t1, float l, float rr) {
         return l + Math.max(0, Math.min(1, (t - t0) / (float) (t1 - t0))) * (rr - l);
-    }
-
-    /** one timeline: waiting from plug-in, charging (levels at both ends), then at the end level until leaving */
-    private void lane(long t0, long t1, float l, float rr, float y, long at, long start, long end, long dep, float soc, int to, int endColor, String endText) {
-        float xa = tx(at, t0, t1, l, rr), xs = tx(start, t0, t1, l, rr), xe = tx(end, t0, t1, l, rr);
-        float xd = tx(dep > 0 ? Math.max(dep, end) : t1, t0, t1, l, rr);
-        r.set(l, y, rr, y + 40); p.setColor(0xFF141C24); c.drawRoundRect(r, 10, 10, p);
-        if (xs - xa > 2) seg(xa, xs, y, 0xFF26323D, xs - xa > 90 ? "waiting" : "", GREY);
-        seg(xs, Math.max(xe, xs + 4), y, 0xFF1F6A80, xe - xs > 90 ? "charging" : "", TEXT);
-        if (dep > 0 && dep > end) seg(xe, xd, y, tint(endColor, 0x66), xd - xe > 150 ? endText : "", TEXT);
-        text(Math.round(soc) + "%", xs, y - 8, 15, DIM, regular, Paint.Align.CENTER);
-        text(to + "%", xe, y - 8, 15, TEXT, medium, Paint.Align.CENTER);
-    }
-
-    private void seg(float a, float b, float y, int color, String label, int textColor) {
-        if (b - a < 1) return;
-        r.set(a, y, b, y + 40); p.setColor(color); c.drawRoundRect(r, 10, 10, p);
-        if (!label.isEmpty()) text(label, (a + b) / 2, y + 26, 16, textColor, regular, Paint.Align.CENTER);
     }
 
     /** the selected place's spot (geofence): saved from the car's position, with a radius */

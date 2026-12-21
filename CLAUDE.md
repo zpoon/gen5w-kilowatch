@@ -120,7 +120,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   the car on its own (from plug-in or its own off-peak start to the owner's limit, then waiting
   there) next to Smart charging (waiting, charging to the limit for tomorrow, ready, warming), at
   the place's learned speed (7.2 kW assumed until learned); the "Tonight's plan" sheet
-  (`tonightOpen`, `tonightSheet`) from the Charging page's headline chip and Settings > Smart
+  (`tonightOpen`, `tonightSheet`: each night as the battery level, waiting flat, an eased rise while charging, flat at the end level; the night 9 PM-6 AM shaded; figures: time less waiting charged, tonight's limit, warm-up; gradients kept in `sheetShaders`) from the Charging page's headline chip and Settings > Smart
   charging. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
   `tests/smart`; CI).
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
