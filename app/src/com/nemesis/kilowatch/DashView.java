@@ -522,7 +522,8 @@ final class DashView extends View {
 
         // centre: title, line, status, car
         String[] t = titles(s);
-        text(t[0], 552, 84, 48, TEXT, light, Paint.Align.LEFT);
+        float t0w = text(t[0], 552, 84, 48, TEXT, light, Paint.Align.LEFT);
+        if (SmartCharge.active != null && "Smart charging".equals(t[0])) smartMark(552 + t0w + 32, 68, 44, false);
         float t1w = text(t[1], 552, 124, 21, DIM, regular, Paint.Align.LEFT);
         // tonight's Smart charging plan as a picture
         if (SmartCharge.tonight(getContext()) != null && s.plugged) {
@@ -1367,10 +1368,11 @@ final class DashView extends View {
         long[] full = t.waitingFull();
 
         // heading, then the differences as figures on the right
-        text("Tonight" + (t.where.isEmpty() ? "" : " at " + t.where), 340, 100, 32, TEXT, light, Paint.Align.LEFT);
+        smartMark(370, 108, 64, true);
+        text("Tonight" + (t.where.isEmpty() ? "" : " at " + t.where), 418, 100, 32, TEXT, light, Paint.Align.LEFT);
         text((t.departure > 0 ? "You usually leave at " + Format.clock(t.departure) + "  \u00b7  " : "")
             + (t.kwGuess ? "charging speed not learned yet" : String.format(java.util.Locale.US, "charges at about %.1f kW", t.kw)),
-            340, 132, 17, DIM, regular, Paint.Align.LEFT);
+            418, 132, 17, DIM, regular, Paint.Align.LEFT);
         float tr = 1580;
         if (t.warm && t.departure > 0)
             tr = tile(tr, ChargePlan.tempOk(t.warmTemp) ? ChargePlan.temp(t.warmTemp, f) : "On", t.defrost ? "warm-up, defrost" : "warm-up", AMBER);
@@ -1470,6 +1472,63 @@ final class DashView extends View {
     }
 
     private final java.util.HashMap<String, Shader> sheetShaders = new java.util.HashMap<String, Shader>();
+
+    /**
+     * Smart charging's mark (docs/assets/smart-charging-icon.svg): a crescent moon holding the
+     * bolt, a small sparkle for what it learns; on the app icon's dark tile when tile is set.
+     * Drawn from the SVG's own geometry (512 units, centred at cx, cy, size wide).
+     */
+    void smartMark(float cx, float cy, float size, boolean tile) {
+        float k = size / 512f, ox = cx - 256 * k, oy = cy - 256 * k;
+        if (tile) {
+            r.set(ox, oy, ox + 512 * k, oy + 512 * k);
+            p.setShader(cachedDiag("tile" + (int) ox + "," + (int) oy + "," + (int) size, r.left, r.top, r.right, r.bottom, 0xFF1F2E3B, 0xFF0A1118));
+            c.drawRoundRect(r, 112 * k, 112 * k, p);
+            p.setShader(null);
+            p.setColor(0x1A3DC4E6); c.drawCircle(cx, cy, 170 * k, p);
+        }
+        // the crescent: the long way round the moon's circle, back along the circle cut out of it
+        path.reset();
+        RectF o = new RectF(ox + (256 - 160) * k, oy + (270 - 160) * k, ox + (256 + 160) * k, oy + (270 + 160) * k);
+        RectF in = new RectF(ox + (346 - 146) * k, oy + (190 - 146) * k, ox + (346 + 146) * k, oy + (190 + 146) * k);
+        path.arcTo(o, -102.46f, -238.35f, true);
+        path.arcTo(in, 65.26f, 146.22f, false);
+        path.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(cachedDiag("moon" + (int) ox + "," + (int) oy + "," + (int) size, o.left, o.top, o.left + o.width() * 0.4f, o.bottom, 0xFF5FD6F2, 0xFF2A9FC4));
+        c.drawPath(path, p);
+        p.setShader(null);
+        // the bolt
+        float[] b = { 350, 122, 280, 216, 330, 216, 320, 286, 398, 191, 348, 191 };
+        path.reset();
+        for (int i = 0; i < b.length; i += 2) {
+            float x = ox + b[i] * k, y = oy + b[i + 1] * k;
+            if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        path.close();
+        p.setColor(0xFFF2FBFE); c.drawPath(path, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(10 * k); p.setStrokeJoin(Paint.Join.ROUND); c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+        // the sparkle
+        float[] st = { 140, 112, 148, 132, 168, 140, 148, 148, 140, 168, 132, 148, 112, 140, 132, 132 };
+        path.reset();
+        for (int i = 0; i < st.length; i += 2) {
+            float x = ox + st[i] * k, y = oy + st[i + 1] * k;
+            if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        path.close();
+        p.setColor(GREEN); c.drawPath(path, p);
+    }
+
+    /** a kept diagonal gradient, by name */
+    private Shader cachedDiag(String key, float x0, float y0, float x1, float y1, int c0, int c1) {
+        Shader g = sheetShaders.get(key);
+        if (g == null) {
+            if (sheetShaders.size() > 60) sheetShaders.clear();
+            sheetShaders.put(key, g = new LinearGradient(x0, y0, x1, y1, c0, c1, Shader.TileMode.CLAMP));
+        }
+        return g;
+    }
 
     /** a kept vertical gradient (Android 4.4's GPU renderer makes a texture per shader object) */
     private Shader cachedV(float y0, float y1, int c0, int c1) {
@@ -1885,7 +1944,8 @@ final class DashView extends View {
 
         // the section itself
         card(624, 24, 1896 + E, 696);
-        text(SECTIONS[section], 664, 84, 30, TEXT, regular, Paint.Align.LEFT);
+        if (section == 3) { smartMark(686, 74, 46, false); text(SECTIONS[section], 720, 84, 30, TEXT, regular, Paint.Align.LEFT); }
+        else text(SECTIONS[section], 664, 84, 30, TEXT, regular, Paint.Align.LEFT);
         switch (section) {
             case 0: secChanges(sp, ctx, allow); break;
             case 1: secStarKeys(ctx); break;
