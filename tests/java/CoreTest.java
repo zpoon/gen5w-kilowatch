@@ -37,6 +37,9 @@ public class CoreTest {
         .set("STD_CHA", 1).set("CHG_STS", 1).set("VCMS_CHGALARM_STA", 8).set("OBC_ACPWRDIS", 66)
         .set("CHARGING_INTEGRATED_REM_TIME", 45); }
     /** plugged in at a 52 % battery, 80 % AC limit, charging */
+    /** fast charging (DC), as the preview's fast-charging screen */
+    static Fake dc() { return ac().set("FAST_CHARGING", 1).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0).set("CHG_STS", 1); }
+
     static Fake ac() { return realAc().set("DISPLAY_SOC", 104).set("TARGET_SOC_SLOW", 160).set("TARGET_SOC_QUICK", 180)
         .set("ELECTRIC_DTE", 158); }
     static Fake notCharging(Fake f) { return f.set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0); }
@@ -458,6 +461,25 @@ public class CoreTest {
         check(e != null && "ac".equals(e.kind) && t.current() != null && "dc".equals(t.current().kind), "pause: AC then DC, two sessions");
     }
 
+    static void dcRate() {
+        DcRate r = new DcRate();
+        // 77.4 kWh pack, 1 % every 30 s: 2 %/min = 120 %/h = 92.9 kW; the level in 0.5 % steps
+        Snapshot first = null;
+        float kw = Float.NaN;
+        for (int i = 0; i <= 36; i++) {   // every 5 s for 3 min
+            long t = 1000000 + i * 5000L;
+            float soc = 40 + (float) Math.floor((i * 5000L / 30000.0) * 2) / 2f;
+            Snapshot s = Decoder.decode(dc(), t);
+            s.soc = soc; s.time = t;
+            if (first == null) { first = s; check(Float.isNaN(r.kw(s, 77.4f)), "dc rate: nothing from one reading"); continue; }
+            kw = r.kw(s, 77.4f);
+            if (i == 6) check(Float.isNaN(kw), "dc rate: nothing under a minute");
+        }
+        check(kw > 85 && kw < 100, "dc rate: about 93 kW from 1 % per 30 s: " + kw);
+        Snapshot a = Decoder.decode(ac(), 2000000);
+        check(Float.isNaN(r.kw(a, 77.4f)), "dc rate: nothing while AC charging (and it forgets)");
+    }
+
     static void chargeEnd() {
         ChargeEnd e = new ChargeEnd();
         Snapshot on = Decoder.decode(ac(), 0);                                    // charging at 52 %, AC limit 80
@@ -616,7 +638,7 @@ public class CoreTest {
         check(s.soc == 52f && s.targetAc == 80 && s.targetDc == 90, "limits in half steps");
         Fake dc = ac().set("FAST_CHARGING", 1).set("VCRM_QCKCHRGPWR_CUSTOM", 1980).set("OBC_ACPWRDIS", 0).set("STD_CHA", 0);
         s = Decoder.decode(dc, 0);
-        check(s.state == Snapshot.State.DC && Math.abs(s.powerKw - 198f) < 0.01, "DC, power 1980 -> 198 kW (0.1 kW guess)");
+        check(s.state == Snapshot.State.DC && Float.isNaN(s.powerKw), "DC: no power read (VCRM_QCKCHRGPWR_CUSTOM isn't live power; DcRate estimates it)");
         s = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 160), 0);
         check(s.state == Snapshot.State.DONE, "plugged, not charging, at the limit -> DONE");
         s = Decoder.decode(notCharging(ac()), 0);
@@ -669,6 +691,7 @@ public class CoreTest {
         odometer();
         odometerFix();
         chargeEnd();
+        dcRate();
         offPeakMode();
         tempUnit();
         geofence();

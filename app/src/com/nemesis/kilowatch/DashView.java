@@ -791,9 +791,12 @@ final class DashView extends View {
     private String[] status(Snapshot s) {
         Sessions.Session cur = Monitor.sessions == null ? null : Monitor.sessions.current();
         String added = cur == null ? Format.DASH : Format.num(cur.kwh, 1) + " kWh";
+        if (cur != null && !Float.isNaN(cur.range0) && !Float.isNaN(cur.range1) && cur.range1 > cur.range0)
+            added += " · +" + Format.dist(s, cur.range1 - cur.range0) + " " + Format.unit(s);   // range added
         switch (s.state) {
             case AC: case DC:
-                return new String[] { "Charging status", Format.num(s.powerKw, s.powerKw >= 100 ? 0 : 1), "kW",
+                return new String[] { s.powerEstimated ? "Charging · estimated" : "Charging status",
+                    Format.num(s.powerKw, s.powerKw >= 100 ? 0 : 1), "kW",
                     s.targetForState() > 0 ? "Charging to " + (int) s.targetForState() + "%" : "Charging", "Ready by " + Format.doneAt(s),
                     "Time remaining", Format.duration(s.minutesLeft), "Energy added", added };
             case V2L:

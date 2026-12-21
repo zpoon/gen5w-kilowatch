@@ -119,6 +119,13 @@ public final class Monitor extends Service {
             if (a != null) awaySession = a;
         }
         if (!odoChecked) fixOdometer(s);   // before anything new is logged
+        if (Float.isNaN(s.powerKw)) {   // DC: estimated from how fast the level rises
+            float cap = Float.isNaN(s.capacityKwh) ? com.nemesis.kilowatch.core.Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+            s.powerKw = dcRate.kw(s, cap);
+            s.powerEstimated = !Float.isNaN(s.powerKw);
+        } else {
+            dcRate.kw(s, 0);   // forgets
+        }
         sessions.update(s);
         latest = s;
         Awake.tick(this, s);
@@ -376,4 +383,5 @@ public final class Monitor extends Service {
         }
         p.edit().putBoolean("odoKm", true).apply();
     }
+    private final com.nemesis.kilowatch.core.DcRate dcRate = new com.nemesis.kilowatch.core.DcRate();
 }

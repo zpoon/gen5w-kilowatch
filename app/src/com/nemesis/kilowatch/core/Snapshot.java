@@ -17,6 +17,7 @@ public final class Snapshot {
     public int targetAc = -1, targetDc = -1; // %
     public boolean plugged, charging, fast, carOn;
     public float powerKw = Float.NaN;      // charging (or V2L output) power
+    public boolean powerEstimated;         // DC: estimated from the level's rise (DcRate), not read
     public int minutesLeft = -1;           // to the target
     public float rangeKm = Float.NaN;      // now
     public float outsideC = Float.NaN;     // outside temperature (climate service)
