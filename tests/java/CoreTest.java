@@ -499,6 +499,12 @@ public class CoreTest {
         check(s.powerKw == 150f && s.derated, "dc power: decoded from the service, derating shown");
     }
 
+    static void limitUnits() {
+        check(Decoder.percent(200) == 100 && Decoder.percent(160) == 80 && Decoder.percent(100) == 50,
+            "limits: the car's half steps, 100 is 50 %: " + Decoder.percent(100));
+        check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
+    }
+
     static void energy() {
         check("\u2248 30.0 kWh \u00b7 30.0 kWh to 80%".equals(Energy.line(40, 80, 75)), "energy: now and to the limit: " + Energy.line(40, 80, 75));
         check("\u2248 60.0 kWh".equals(Energy.line(80, 80, 75)), "energy: at the limit, only now");
@@ -719,6 +725,7 @@ public class CoreTest {
         dcRate();
         plugReminder();
         energy();
+        limitUnits();
         dcService();
         offPeakMode();
         tempUnit();
