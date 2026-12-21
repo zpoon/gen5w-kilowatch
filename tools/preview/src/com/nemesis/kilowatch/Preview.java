@@ -83,6 +83,7 @@ public final class Preview {
 
         Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
         Monitor.notice("At Home: sent Home (AC charge limit 80%). Charge limits set: AC 80%, DC 80%");
+        v.newsDue = false;   // the What's new card only in its own shot (15)
         shot(v, out, "1-charging");
         // with the car's top bar showing: the view is shorter (the bar's height here is a guess)
         v.height = 640; shot(v, out, "0-with-top-bar"); v.height = 720;
@@ -118,6 +119,7 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1), now);
         shot(v, out, "14-parked-charge-port");
+        v.newsDue = true; shot(v, out, "15-whats-new"); v.newsDue = false;
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");

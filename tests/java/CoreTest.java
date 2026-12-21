@@ -480,6 +480,22 @@ public class CoreTest {
         check(Float.isNaN(r.kw(a, 77.4f)), "dc rate: nothing while AC charging (and it forgets)");
     }
 
+    static void plugReminder() {
+        check("At Home with 34% (below 50%): plug in?".equals(PlugReminder.message("Home", false, 34.4f, false, 50)), "plug reminder: below the level");
+        check(PlugReminder.message("Home", false, 50f, false, 50) == null, "plug reminder: at the level, nothing");
+        check(PlugReminder.message("Home", false, 20f, true, 50) == null, "plug reminder: plugged in, nothing");
+        check(PlugReminder.message("Anywhere else", true, 20f, false, 50) == null, "plug reminder: never for Anywhere else");
+        check(PlugReminder.message("Home", false, Float.NaN, false, 50) == null, "plug reminder: no level read, nothing");
+        check(PlugReminder.level("35%") == 35 && PlugReminder.level("5") == 10 && PlugReminder.level("x") == PlugReminder.DEFAULT_BELOW,
+            "plug reminder: typed levels kept to 10-100 %");
+    }
+
+    static void energy() {
+        check("\u2248 30.0 kWh \u00b7 30.0 kWh to 80%".equals(Energy.line(40, 80, 75)), "energy: now and to the limit: " + Energy.line(40, 80, 75));
+        check("\u2248 60.0 kWh".equals(Energy.line(80, 80, 75)), "energy: at the limit, only now");
+        check("".equals(Energy.line(Float.NaN, 80, 75)), "energy: no level, nothing");
+    }
+
     static void chargeEnd() {
         ChargeEnd e = new ChargeEnd();
         Snapshot on = Decoder.decode(ac(), 0);                                    // charging at 52 %, AC limit 80
@@ -692,6 +708,8 @@ public class CoreTest {
         odometerFix();
         chargeEnd();
         dcRate();
+        plugReminder();
+        energy();
         offPeakMode();
         tempUnit();
         geofence();

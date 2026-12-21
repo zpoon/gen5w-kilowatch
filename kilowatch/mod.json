@@ -45,6 +45,11 @@
         "id": "precondition",
         "title": "Kilowatch: Precondition",
         "broadcast": "com.nemesis.kilowatch.action.PRECONDITION"
+      },
+      {
+        "id": "charge_port",
+        "title": "Kilowatch: Open charge port",
+        "broadcast": "com.nemesis.kilowatch.action.CHARGE_PORT"
       }
     ]
   }

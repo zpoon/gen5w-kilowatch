@@ -3,11 +3,13 @@
 #
 # The wheel's key is the property persist.sys.key.swrccustom, which only root can set (the
 # car's mode service has a setter for the head unit's key only, which the app calls itself).
-# The app's switch in Remote & settings (StarKey.setWheel) writes files/star-wheel in its own
-# data: "on <time>" or "off <time>". Each new request is applied once, so a key changed later
-# in the car's own button settings is left as it is.
-#   on:  the key's current action is noted, then it sends Kilowatch's Precondition action
-#   off: only if the key still sends Kilowatch's action, back to the noted one (else "None")
+# The app's choice in Settings > Star keys (StarKey.setWheel) writes files/star-wheel in its
+# own data: "on <time>", "port <time>" or "off <time>". Each new request is applied once, so a
+# key changed later in the car's own button settings is left as it is.
+#   on:   the key sends Kilowatch's Precondition action
+#   port: the key sends Kilowatch's Open charge port action
+#         (either way the key's previous action is noted first, unless it was already Kilowatch's)
+#   off:  only if the key still sends one of Kilowatch's actions, back to the noted one (else "None")
 # It reads one small file every few seconds and sends nothing to the car's network: a press
 # only sends the action as a broadcast, as the car's own button settings make it do.
 # Output goes to NEMESIS's service log: nemesis log service kilowatch/star-wheel
@@ -21,6 +23,7 @@ REQ=$DATA/files/star-wheel
 SEEN=$STATE/star-wheel.seen
 PREV=$STATE/star-wheel.prev
 STAR=com.nemesis.kilowatch.action.PRECONDITION
+PORT=com.nemesis.kilowatch.action.CHARGE_PORT
 WHEEL_NONE=com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT
 POLL=${KWT_STAR_POLL:-2}
 PASSES=${KWT_STAR_PASSES:-0}
@@ -28,18 +31,25 @@ mkdir -p "$STATE" 2>/dev/null
 
 log() { echo "$(date 2>/dev/null) $*"; }
 
+ours() { [ "$1" = "$STAR" ] || [ "$1" = "$PORT" ]; }
+
+set_to() {
+    [ "$cur" = "$1" ] && return 0
+    if ! ours "$cur"; then
+        if [ -n "$cur" ]; then echo "$cur" > "$PREV"; else rm -f "$PREV"; fi
+    fi
+    setprop persist.sys.key.swrccustom "$1" && log "wheel star key: $2 (was ${cur:-unset})"
+}
+
 apply() {
     cur=$(getprop persist.sys.key.swrccustom 2>/dev/null)
     case "$1" in
-        on)
-            [ "$cur" = "$STAR" ] && return 0
-            if [ -n "$cur" ]; then echo "$cur" > "$PREV"; else rm -f "$PREV"; fi
-            setprop persist.sys.key.swrccustom "$STAR" && log "wheel star key: Precondition (was ${cur:-unset})"
-            ;;
+        on) set_to "$STAR" Precondition ;;
+        port) set_to "$PORT" "Open charge port" ;;
         off)
-            [ "$cur" = "$STAR" ] || return 0
+            ours "$cur" || return 0
             to=$(cat "$PREV" 2>/dev/null)
-            if [ -z "$to" ] || [ "$to" = "$STAR" ]; then to=$WHEEL_NONE; fi
+            if [ -z "$to" ] || ours "$to"; then to=$WHEEL_NONE; fi
             setprop persist.sys.key.swrccustom "$to" && log "wheel star key: back to $to"
             ;;
     esac

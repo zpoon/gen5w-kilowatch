@@ -13,16 +13,18 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 ### See your charging
 - **Live charging:** power, time left and when it'll be done, the charge limit, and range now and at the limit, for AC and DC charging and V2L.
 - **The battery pack lights up** to the charge level and pulses while energy flows.
+- **Energy in the battery:** about how many kWh it holds now and how many it takes to reach the limit.
 - **Battery temperature** (the coldest cell) and whether the car is conditioning it, with heater power.
-- **Open the charge port** from the screen, in Park, with one tap.
+- **Open the charge port** from the screen, in Park, with one tap, or from a ★ key.
 - **Stop charging,** AC or fast charging, with one button (the car has none of its own). Kilowatch lowers the charge limit to just below the battery level, and puts your limits back when you unplug or tap *Put limits back*. Works above 50%, the car's lowest limit.
 - **A pop-up when a charge ends** while you're in the car: complete, or stopped short of the limit (over any screen; can be switched off).
+- **A plug-in reminder** (off until you switch it on): arriving at one of your places below a level you choose, the car's pop-up reminds you to plug in.
 - **Charged while the car was off?** Kilowatch works out what was added from the battery level before and after, and logs it as a session.
 
 ![Fast charging](docs/mockups/fast-charging.png)
 
 ### Warm the battery before a fast charge
-- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, switch on *Head unit star key* or *Steering wheel star key* in Settings > Star keys.
+- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, choose *Precondition* for the head unit or steering wheel star key in Settings > Star keys. A star key can open the charge port instead (*Kilowatch: Open charge port*).
 - **Watch it warm:** a bar shows the battery temperature climbing to 70°F (21°C, where the car stops heating), with the time left.
 - **Stops on its own** when you tap it again, when the car is switched off, or if the car doesn't start conditioning within 2 minutes (5 on an EV6). The car always decides whether it actually heats.
 

@@ -216,6 +216,7 @@ final class DashView extends View {
         if (costEdit && edit != null && page == 1 && editing) costSheet();
         Sessions.Session a = Monitor.awaySession;
         if (a != null && !awayDismissed) away(a, s);
+        else if (page == 0 && popupTitle == null && newsWanted()) news();
         unshift(E / 2);
         pressed(t);   // tap targets are kept in the view's own coordinates
         canvas.restore();
@@ -463,13 +464,17 @@ final class DashView extends View {
         final boolean heat = heating(s);
         if (heat) halo(cx, cy, rad + 22, now);
 
+        // about how much energy is in the battery, and to the limit (core/Energy: level x pack size);
+        // not while warming, when the halo and the warming bar take that space
+        if (!heat) text(com.nemesis.kilowatch.core.Energy.line(s.soc, v2l ? 0 : target, capKwh()), cx, 512, 16, DIM, regular, Paint.Align.CENTER);
+
         // battery temperature and conditioning (read only; BatteryInfo)
         String[] bc = conditioningLine(s);
         if (heat && s.battTempC != Integer.MIN_VALUE) {
             warmBar(s, PrecondControl.state, bc[0], now);
         } else {
-            if (s.battTempC != Integer.MIN_VALUE) text("Battery " + Format.temp(s, s.battTempC), cx, 530, 20, TEXT, regular, Paint.Align.CENTER);
-            text(bc[0], cx, 560, 16, bc[1] != null ? (heat ? AMBER : A) : GREY, medium, Paint.Align.CENTER);
+            if (s.battTempC != Integer.MIN_VALUE) text("Battery " + Format.temp(s, s.battTempC), cx, 542, 20, TEXT, regular, Paint.Align.CENTER);
+            text(bc[0], cx, 568, 16, bc[1] != null ? (heat ? AMBER : A) : GREY, medium, Paint.Align.CENTER);
         }
 
         // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
@@ -723,9 +728,9 @@ final class DashView extends View {
      * rate seen so far, and a light running along the filled part.
      */
     private void warmBar(Snapshot s, Precondition pc, String what, long now) {
-        float l = 154, rr = 502, y = 541, h = 4;
-        text("Battery " + Format.temp(s, s.battTempC), l, 528, 17, TEXT, regular, Paint.Align.LEFT);
-        text(Format.temp(s, Precondition.WARM_C), rr, 528, 15, GREY, regular, Paint.Align.RIGHT);
+        float l = 154, rr = 502, y = 549, h = 4;
+        text("Battery " + Format.temp(s, s.battTempC), l, 536, 17, TEXT, regular, Paint.Align.LEFT);
+        text(Format.temp(s, Precondition.WARM_C), rr, 536, 15, GREY, regular, Paint.Align.RIGHT);
         r.set(l, y, rr, y + h);
         p.setColor(0xFF1C2833); c.drawRoundRect(r, h / 2, h / 2, p);
         float f = Math.max(0, pc.progress(s));
@@ -733,7 +738,7 @@ final class DashView extends View {
         p.setColor(tint(AMBER, 0xB0)); c.drawRoundRect(r, h / 2, h / 2, p);
         int m = pc.minutesLeft();
         String eta = f >= 1 ? " · warm" : m > 0 ? " · about " + Format.duration(m) : "";
-        text(what + eta, l, 570, 15, tint(AMBER, 0xD0), regular, Paint.Align.LEFT);
+        text(what + eta, l, 575, 15, tint(AMBER, 0xD0), regular, Paint.Align.LEFT);
     }
 
     /** the Precondition button: dark when off, amber when on, a heat icon before the word */
@@ -1548,8 +1553,9 @@ final class DashView extends View {
         text("Settings", 160, 84, 30, TEXT, regular, Paint.Align.LEFT);
         String[] sub = {
             allow ? "On: Kilowatch can change charge settings" : "Off: Kilowatch only reads",
-            "Head unit " + (StarKey.headUnitOn() ? "on" : "off") + " · wheel " + (StarKey.wheelOn() ? "on" : "off"),
-            "Charge ended: " + (sp.getBoolean("chargeEndPopup", true) ? "on" : "off"),
+            "Head unit: " + StarKey.NAMES[StarKey.headUnit()] + " · wheel: " + StarKey.NAMES[StarKey.wheel()],
+            "Charge ended: " + (sp.getBoolean("chargeEndPopup", true) ? "on" : "off") + " · plug-in reminder: "
+                + (sp.getBoolean("plugReminder", false) ? "below " + sp.getInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.DEFAULT_BELOW) + "%" : "off"),
             String.format(java.util.Locale.US, "AC $%.2f · DC $%.2f per kWh", sp.getFloat("homeRate", 0.17f), sp.getFloat("publicRate", 0.48f)),
             sp.getBoolean("remote", false) ? "On" + (sp.getBoolean("remoteStop", false) ? ", can stop a charge" : "") : "Off",
             sp.getBoolean("mqtt", false) ? ("off".equals(HomeAssistant.state) ? "On" : "On: " + HomeAssistant.state) : "Off",
@@ -1610,18 +1616,35 @@ final class DashView extends View {
     }
 
     private void secStarKeys(final Context ctx) {
-        final boolean star = StarKey.headUnitOn(), wheel = StarKey.wheelOn();
-        switchRow("Head unit star key: Precondition", star ? "On: the star key on the head unit starts or cancels preconditioning."
-            : "Off: it does what the car's own button settings say.", star ? CYAN : GREY, star, 160, new Runnable() { public void run() {
-                new Thread(new Runnable() { public void run() { StarKey.setHeadUnit(ctx, !StarKey.headUnitOn()); postInvalidate(); } }, "kilowatch-star").start();
-            } });
-        switchRow("Steering wheel star key: Precondition", wheel ? "On: the star key on the steering wheel starts or cancels preconditioning."
-            : "Off: it does what the car's own button settings say.", wheel ? CYAN : GREY, wheel, 260, new Runnable() { public void run() {
-                new Thread(new Runnable() { public void run() { StarKey.setWheel(ctx, !StarKey.wheelOn()); postInvalidate(); } }, "kilowatch-star-wheel").start();
-            } });
-        wrap("A press works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
-            + "conditioning on and the battery cold enough. The car's own pop-up says what happened. With HMG-API, choose "
-            + "“Kilowatch: Precondition” in the car's button settings instead.", 664, 370, 1100 + E, 20, DIM);
+        final int head = StarKey.headUnit(), wheel = StarKey.wheel();
+        keyRow("Head unit star key", head, 170, new Choice() { public void pick(final int k) {
+            new Thread(new Runnable() { public void run() { StarKey.setHeadUnit(ctx, k); postInvalidate(); } }, "kilowatch-star").start();
+        } });
+        keyRow("Steering wheel star key", wheel, 290, new Choice() { public void pick(final int k) {
+            new Thread(new Runnable() { public void run() { StarKey.setWheel(ctx, k); postInvalidate(); } }, "kilowatch-star-wheel").start();
+        } });
+        wrap("Precondition works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
+            + "conditioning on and the battery cold enough. Open charge port works like the button under the car: only in Park. "
+            + "The car's own pop-up says what happened. With HMG-API, choose “Kilowatch: Precondition” or “Kilowatch: Open charge "
+            + "port” in the car's button settings instead.", 664, 410, 1100 + E, 20, DIM);
+    }
+
+    interface Choice { void pick(int k); }
+
+    /** a star key: its name, what it does now, and Off / Precondition / Open charge port on the right */
+    private void keyRow(String name, int now, float y, final Choice ch) {
+        text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
+        String line = now == StarKey.PRECONDITION ? "Starts or cancels preconditioning."
+            : now == StarKey.PORT ? "Opens the charge port door (in Park)." : "Does what the car's own button settings say.";
+        text(line, 664, y + 34, 19, now != StarKey.OFF ? CYAN : GREY, regular, Paint.Align.LEFT);
+        float[] w = { 110, 190, 230 };
+        float x = 1856 + E;
+        for (int i = w.length - 1; i >= 0; i--) {
+            final int k = i;
+            x -= w[i];
+            button(StarKey.NAMES[i], x, y - 34, x + w[i] - 10, y + 14, i == now, true, new Runnable() { public void run() { ch.pick(k); } });
+        }
+        p.setColor(0xFF1E2731); c.drawRect(664, y + 66, 1856 + E, y + 67, p);
     }
 
     private void secPopups(final SharedPreferences sp) {
@@ -1630,8 +1653,21 @@ final class DashView extends View {
             : "Off: no pop-up.", on ? CYAN : GREY, on, 160, new Runnable() { public void run() {
                 sp.edit().putBoolean("chargeEndPopup", !sp.getBoolean("chargeEndPopup", true)).apply();
             } });
-        wrap("Shown only while the head unit is on (for example in the car at a fast charger). A stop you asked for from "
-            + "Kilowatch has its own message.", 664, 270, 1100 + E, 20, DIM);
+        final int below = sp.getInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.DEFAULT_BELOW);
+        boolean rem = sp.getBoolean("plugReminder", false);
+        switchRow("Plug-in reminder", rem ? "On: arriving at one of your places below " + below + "% and not plugged in, a pop-up says so."
+            : "Off: no reminder.", rem ? CYAN : GREY, rem, 260, new Runnable() { public void run() {
+                sp.edit().putBoolean("plugReminder", !sp.getBoolean("plugReminder", false)).apply();
+            } });
+        row("Remind below", below + "%", 664, 1856 + E, 380, TEXT, new Runnable() { public void run() {
+            ask("Remind below this level (%)", String.valueOf(sp.getInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.DEFAULT_BELOW)),
+                InputType.TYPE_CLASS_NUMBER, new Answer() { public void got(String v) {
+                    sp.edit().putInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.level(v)).apply();
+                } });
+        } });
+        wrap("Pop-ups show only while the head unit is on (for example in the car at a fast charger). A stop you asked for from "
+            + "Kilowatch has its own message. The reminder needs a saved spot for the place (Plan page, Edit places) and only "
+            + "reads the car.", 664, 440, 1100 + E, 20, DIM);
     }
 
     private void secRates(final SharedPreferences sp) {
@@ -1775,6 +1811,7 @@ final class DashView extends View {
         text("Kilowatch " + Cloud.version(ctx), 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
         wrap("EV charging dashboard for Gen5W head units. Open source (AGPL-3.0): github.com/zpoon/gen5w-kilowatch. "
             + "Report problems there, with the logs from Diagnostics.", 664, 210, 1100 + E, 20, DIM);
+        button("What's new", 664, 290, 864, 338, false, true, new Runnable() { public void run() { newsDue = true; page = 0; } });
     }
 
     private void linkCloud() {
@@ -1816,6 +1853,36 @@ final class DashView extends View {
         wrap("Worked out from the battery level change, as the head unit was suspended while it charged.", 600, 456, 720, 17, GREY);
         button("History", 1000, 520, 1160, 572, false, true, new Runnable() { public void run() { awayDismissed = true; page = 2; session = null; } });
         button("OK", 1180, 520, 1320, 572, true, true, new Runnable() { public void run() { awayDismissed = true; } });
+    }
+
+    /** the What's new card: once after an update (WhatsNew), or from Settings > About */
+    Boolean newsDue;   // null: not checked yet (package-visible for the preview)
+
+    private boolean newsWanted() {
+        if (newsDue == null) {
+            try { newsDue = WhatsNew.due(getContext()); } catch (Throwable t) { newsDue = false; }
+        }
+        return newsDue;
+    }
+
+    private void news() {
+        final Runnable done = new Runnable() { public void run() {
+            newsDue = false;
+            try { WhatsNew.seen(getContext()); } catch (Throwable ignored) { }
+        } };
+        p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, done);
+        float top = 110, bottom = 590;
+        r.set(480, top, 1440, bottom); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(480, top, 1440, bottom);
+        text("What's new", 520, top + 64, 34, TEXT, light, Paint.Align.LEFT);
+        text("Kilowatch " + Cloud.version(getContext()), 520, top + 100, 19, DIM, regular, Paint.Align.LEFT);
+        float y = top + 150;
+        for (String line : WhatsNew.LINES) {
+            p.setColor(CYAN); c.drawCircle(530, y - 7, 4, p);
+            y = wrap(line, 548, y, 850, 19, TEXT) + 8;
+        }
+        button("OK", 1260, bottom - 76, 1400, bottom - 24, true, true, done);
     }
 
     // ---------------------------------------------------------------- touch
