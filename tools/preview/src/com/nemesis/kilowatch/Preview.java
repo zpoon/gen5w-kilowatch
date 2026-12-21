@@ -123,6 +123,13 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");
+        // a quick preset edited: its sheet, then the card with the owner's values
+        v.presetIdx = 2; v.presetEdit = Plans.preset(ctx, 2).copy();
+        v.presetEdit.name = "Long stay"; v.presetEdit.acLimit = 70; v.presetEdit.current = 1;
+        shot(v, out, "2f-preset-edit");
+        Plans.savePreset(ctx, 2, v.presetEdit); v.presetIdx = -1;
+        shot(v, out, "2g-plan-preset-edited");
+        Plans.resetPreset(ctx, 2);
         // a preset sent: the popup with what the car took (as CarWriter.send reads it back)
         java.util.List<String> took = new java.util.ArrayList<String>();
         took.add("Charge limits set: AC 90%, DC 80%.");
