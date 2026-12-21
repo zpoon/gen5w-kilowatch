@@ -75,15 +75,15 @@ final class ChargePort {
     /** one open at a time (button and star keys); not the class lock, which park() takes with every reading */
     private static final Object OPEN = new Object();
 
+    /** the door's state as the body control service reports it: the car's telematics app reads 2 LOCK, 1 UNLOCK */
+    static final int DOOR_OPEN = 1, DOOR_CLOSED = 2;
+
     /**
      * Asks the car to open the charge port door. Returns what to show: sent (and whether the
      * door's state changed within 4 s), or why not. Waits up to 4 s, so never on the main thread.
      * It used to hold the class lock for that wait, so the reading loop's park() (on the main
      * thread) waited too and the screen froze for up to 4 s after a tap.
      */
-    /** the door's state as the body control service reports it: the car's telematics app reads 2 LOCK, 1 UNLOCK */
-    static final int DOOR_OPEN = 1, DOOR_CLOSED = 2;
-
     static String open(Context c) {
         synchronized (OPEN) { return send(c, false); }
     }

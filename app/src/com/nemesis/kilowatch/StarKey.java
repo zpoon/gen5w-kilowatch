@@ -44,7 +44,7 @@ public final class StarKey extends BroadcastReceiver {
                     try {
                         toast(app, "Charge port: " + ChargePort.toggle(app));
                     } catch (Throwable t) {
-                        toast(app, "Kilowatch: couldn't open the charge port (" + HevSource.root(t) + ")");
+                        toast(app, "Kilowatch: couldn't reach the charge port (" + HevSource.root(t) + ")");
                     } finally {
                         done.finish();
                     }
@@ -91,12 +91,6 @@ public final class StarKey extends BroadcastReceiver {
         return of(prop("persist.sys.key.swrccustom", WHEEL_NONE));
     }
 
-    /**
-     * Points the head unit's ★ key at Kilowatch, or back at what it did before. The car's mode
-     * service (com.hkmc.micom.mode, IModeManager.setCustomKey) keeps the key's action; it is
-     * what the car's own button settings call, with no check on the caller, and it takes effect
-     * at once. Nothing goes to the car's network: a press only sends the action as a broadcast.
-     */
     /**
      * A key change on its way: the choice, and when it was asked for. Each change runs on its own
      * thread with no lock, so a call into the car's mode service that never returns (#36: after
@@ -148,6 +142,12 @@ public final class StarKey extends BroadcastReceiver {
         return true;
     }
 
+    /**
+     * Points the head unit's ★ key at Kilowatch, or back at what it did before. The car's mode
+     * service (com.hkmc.micom.mode, IModeManager.setCustomKey) keeps the key's action; it is
+     * what the car's own button settings call, with no check on the caller, and it takes effect
+     * at once. Nothing goes to the car's network: a press only sends the action as a broadcast.
+     */
     static void setHeadUnit(Context c, int what) {
         android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         try {

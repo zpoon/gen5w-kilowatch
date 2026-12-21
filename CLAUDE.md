@@ -201,7 +201,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
   README images: `KW_HW=1 KW_ANIM=1 tools/preview/run.sh`, then copy into `docs/mockups/`
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
-  plan <- 2b, places <- 5b, history <- 6b, while-off <- 10; remote-page.png is the phone page).
+  plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8d3, tonight <- 1e,
+  care <- 6c; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
 - Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).
@@ -225,8 +226,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   no DC charger nearby and doesn't use V2L); parked with climate still needed.
 - Setters on the car: `setTargetSOC` works, also while AC charging (2026-12-08: read back
   80/80, then the owner's 80 -> 100 % mid-charge took). Still open: whether 1 % limits stick, the read-back of the current, the
-  10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) and climate
-  temperature values mean (kept as read until then).
+  10-minute minute fields, and what the off-peak mode (`CR_EV_ChgCtrMode`) values mean (kept as
+  read until then). The climate temperature is decoded (2-36, see Smart charging), not yet seen on a car.
 - On the car: does the head unit's Android 4.4 reach a self-hosted server (HTTP on the LAN,
   or HTTPS through the bundled roots). The nav GPS does reach `LocationManager.GPS_PROVIDER`
   (2026-12-08: the geofence had a fix on plug-in). That plug-in sent the untouched default

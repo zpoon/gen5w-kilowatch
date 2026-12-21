@@ -11,12 +11,13 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "2026-12-21b";
+    static final String ID = "0.1.0";
     static final String[] LINES = {
-        "Close the charge port too: the button under the car and the star key close it while it's open (in Park, unplugged).",
-        "The Charging page shows when the charge port is open, and warns if it's open out of Park.",
-        "Star keys page: changes show right away, and say if they can't go through instead of freezing.",
-        "Fixed: an occasional flash of light over the screen.",
+        "Smart charging (Settings > Smart charging): learns when you leave, charges just in time, only as much as tomorrow needs, and can warm the car on cold mornings. \"Tonight's plan\" shows what changes.",
+        "Battery care on the History page: hours each month at 90% or more while plugged in.",
+        "Quick presets can be edited, and departures can set the climate temperature.",
+        "Close the charge port too, from the button under the car or a star key (in Park, unplugged).",
+        "Fixed: a 50% limit read as 100%, an occasional flash over the screen, and the Star keys page freezing.",
     };
 
     /** true once after an update that brought new LINES */
