@@ -11,14 +11,12 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "2026-12-21";
+    static final String ID = "2026-12-21b";
     static final String[] LINES = {
-        "Open charge port: a button under the car, in Park.",
-        "Star keys can open the charge port as well as precondition (Settings > Star keys).",
-        "Fast charging shows an estimated kW, and range added with the energy.",
-        "Plug-in reminder: a pop-up when you arrive at a place below a level you choose (Settings > Pop-ups, off until you switch it on).",
-        "The battery card shows about how many kWh are in the battery, and how many to the limit.",
-        "Fixed: the Back button could close Kilowatch with an error.",
+        "Close the charge port too: the button under the car and the star key close it while it's open (in Park, unplugged).",
+        "The Charging page shows when the charge port is open, and warns if it's open out of Park.",
+        "Star keys page: changes show right away, and say if they can't go through instead of freezing.",
+        "Fixed: an occasional flash of light over the screen.",
     };
 
     /** true once after an update that brought new LINES */

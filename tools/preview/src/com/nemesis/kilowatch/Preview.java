@@ -119,6 +119,12 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1), now);
         shot(v, out, "14-parked-charge-port");
+        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
+            .set("MICOM_GEAR_P", 1).set("BCM_CDM_STATE", 1), now);
+        shot(v, out, "14b-charge-port-open");
+        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
+            .set("MICOM_GEAR_P", 0).set("BCM_CDM_STATE", 1), now);
+        shot(v, out, "14c-charge-port-open-not-in-park");
         v.newsDue = true; shot(v, out, "15-whats-new"); v.newsDue = false;
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;

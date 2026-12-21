@@ -499,6 +499,13 @@ public class CoreTest {
         check(s.powerKw == 150f && s.derated, "dc power: decoded from the service, derating shown");
     }
 
+    static void portDoor() {
+        check(Decoder.decode(ac().set("BCM_CDM_STATE", 1), 1000).portDoor == 1, "charge port door: 1 open");
+        check(Decoder.decode(ac().set("BCM_CDM_STATE", 2), 1000).portDoor == 2, "charge port door: 2 closed");
+        check(Decoder.decode(ac().set("BCM_CDM_STATE", 0), 1000).portDoor == 0 && Decoder.decode(ac(), 1000).portDoor == 0,
+            "charge port door: anything else, or not read, unknown");
+    }
+
     static void energy() {
         check("\u2248 30.0 kWh \u00b7 30.0 kWh to 80%".equals(Energy.line(40, 80, 75)), "energy: now and to the limit: " + Energy.line(40, 80, 75));
         check("\u2248 60.0 kWh".equals(Energy.line(80, 80, 75)), "energy: at the limit, only now");
@@ -719,6 +726,7 @@ public class CoreTest {
         dcRate();
         plugReminder();
         energy();
+        portDoor();
         dcService();
         offPeakMode();
         tempUnit();

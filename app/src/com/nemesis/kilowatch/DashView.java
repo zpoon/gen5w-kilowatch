@@ -555,16 +555,21 @@ final class DashView extends View {
         } else if (!Monitor.place.isEmpty()) {
             text("At " + Monitor.place, 992, 668, 18, DIM, regular, Paint.Align.CENTER);
         }
-        // the charge port door, under the car: only parked (P) and not plugged in (ChargePort)
+        // the charge port door, under the car (ChargePort): in Park and not plugged in, a button that
+        // opens it, or closes it while the car reports it open; out of Park, a warning while it's open
+        final boolean doorOpen = s.portDoor == ChargePort.DOOR_OPEN;
         if (s.park && !s.plugged) {
             boolean ok = CarWriter.allowed(getContext());
-            button("", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { openPort(); } });
+            button("", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { portDoor(doorOpen); } });
             // a charging socket (a round inlet with its pins) before the label, centred together
-            String label = "Open charge port";
+            String label = doorOpen ? "Close charge port" : "Open charge port";
             p.setTextSize(20); p.setTypeface(medium);
             float tw = p.measureText(label), iw = 24, gap = 10, x = 992 - (tw + iw + gap) / 2, my = 614;
-            socket(x + iw / 2, my, ok ? CYAN : GREY);
+            socket(x + iw / 2, my, ok ? (doorOpen ? AMBER : CYAN) : GREY);
             text(label, x + iw + gap, my + 7, 20, ok ? TEXT : GREY, medium, Paint.Align.LEFT);
+            if (doorOpen) text("Charge port open", 992, 578, 16, AMBER, medium, Paint.Align.CENTER);
+        } else if (doorOpen && !s.plugged) {
+            text("Charge port open", 992, 621, 20, AMBER, medium, Paint.Align.CENTER);
         }
         unshift(E / 2);
 
@@ -1051,9 +1056,9 @@ final class DashView extends View {
         c.drawCircle(x, y + 4.6f, 1.9f, p);
     }
 
-    private void openPort() {
+    private void portDoor(final boolean close) {
         final Context ctx = getContext();
-        run("Charge port", new Task() { public List<String> run() { return one(ChargePort.open(ctx)); } });
+        run("Charge port", new Task() { public List<String> run() { return one(close ? ChargePort.close(ctx) : ChargePort.open(ctx)); } });
     }
 
     /** sends a plan (preset, place, a setting) straight away; the popup shows what the car took */
@@ -1664,7 +1669,7 @@ final class DashView extends View {
             hmg ? "With HMG-API, set this one in the car's button settings (“Kilowatch: …”)." : null, 300,
             hmg ? null : new Choice() { public void pick(int k) { StarKey.change(ctx, true, k); } });
         wrap("Precondition works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
-            + "conditioning on and the battery cold enough. Open charge port works like the button under the car: only in Park. "
+            + "conditioning on and the battery cold enough. Charge port works like the button under the car: it opens the port, or closes it while it's open and unplugged, only in Park. "
             + "The car's own pop-up says what happened.", 664, 430, 1100 + E, 20, DIM);
     }
 
@@ -1672,13 +1677,13 @@ final class DashView extends View {
 
     /**
      * A star key: its name, what it does now (or the change on its way, or how the last one ended),
-     * and Off / Precondition / Open charge port on the right; ch null: shown but not changeable here.
+     * and Off / Precondition / Charge port on the right; ch null: shown but not changeable here.
      */
     private void keyRow(String name, int now, StarKey.Pending pending, long stuckMs, String said, long saidAt, String fixed,
                         float y, final Choice ch) {
         text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
         String line = now == StarKey.PRECONDITION ? "Starts or cancels preconditioning."
-            : now == StarKey.PORT ? "Opens the charge port door (in Park)." : "Does what the car's own button settings say.";
+            : now == StarKey.PORT ? "Opens the charge port, or closes it while it's open (in Park)." : "Does what the car's own button settings say.";
         int lineColor = now != StarKey.OFF ? CYAN : GREY;
         long t = System.currentTimeMillis();
         if (pending != null) {   // the choice on its way shows at once; the line says how it's going
