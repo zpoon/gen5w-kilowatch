@@ -9,8 +9,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 
 - Only the reviewed setters in `Signals.SETTERS` (`setTargetSOC`, `setOBCCurrent`,
   `setEconomicChargeTime`, `setDepartTimeNClimateSet`, `setBatteryConditioning`, and for the
-  Precondition button only `setBattCondRouteDis`, `setBattCondRemainTime`, `setBattCondEvStation`;
-  reviews in `notes/vehicle-commands.md`),
+  Precondition button only `setBattCondRouteDis`, `setBattCondRemainTime`, `setBattCondEvStation`,
+  and for the Open charge port button only the body control service's `requestChargeLockDoor(false)`
+  in Park (`ChargePort`, 2026-12-21); reviews in `notes/vehicle-commands.md`),
   only through `CarWriter`, only while "Let Kilowatch change charge settings" is on (default on
   since 2026-12-18, owner's call; an owner can switch it off), each sent on the owner's tap (or
   the owner's own automations: places on arrival, full charges), logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
@@ -116,6 +117,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   the car's settings stays. preun.sh puts a key that points at Kilowatch
   back to None and notes it (`star.head`/`star.wheel` in the state folder), so an update's post.sh
   points it back. Test: `tests/test_star.sh`. Not yet tried on a car.
+- `ChargePort` (2026-12-21): the Open charge port button under the car on the Charging page,
+  shown only in Park (`MICOM_GEAR_P`, the system service's `getGearPStatus`) and not plugged in.
+  `requestChargeLockDoor(false)` on the body control service (open; never `true`), as
+  eclipseempire's hkmc-chargeport-button (MIT, `NOTICE.md`; confirmed on a US Ioniq 5 260507);
+  the door's status from a body-control listener (`onCDMChanged`) into the raw signals
+  (`BCM_CDM_TYPE`/`STATE`/`WARN`, values TO CHECK). Not yet tried on a car with Kilowatch.
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
