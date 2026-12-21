@@ -91,7 +91,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `core/JustInTime` plans the night: start = departure - margin (15/30/60 min, `smartBuffer`) -
   energy needed / speed x 1.15 - 10 min, in 10-minute steps; window to departure + 2 h; only for a
   departure within the next day, and not for under 30 min of waiting. Never below the floor
-  (`smartFloor` 20/30/40 %, default 30): plugged in below it, the charge isn't held back at all (the car's
+  (`smartFloor` 20/30/40 %, default 30): plugged in below it, "Ready just in time" sends nothing and the car's own schedule decides (at once, or the owner's off-peak hours; the car's
   schedule can't "charge to the floor, then wait" without the head unit awake mid-charge); the other parts still apply. With the owner's own
   off-peak schedule on it only starts later inside it (never outside; the owner's end kept with
   "only"). `SmartCharge` carries it out through the car's own off-peak schedule

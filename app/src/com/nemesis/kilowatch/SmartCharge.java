@@ -73,7 +73,7 @@ final class SmartCharge {
     static int buffer(Context c) { return prefs(c).getInt("smartBuffer", 30); }
 
     static final int[] EXTRAS = { 10, 20, 30 };
-    /** "Ready just in time" never holds a charge back below this level: the car charges at once, as usual */
+    /** "Ready just in time" never holds a charge back below this level: the car's own schedule decides, as without Kilowatch */
     static final int[] FLOORS = { 20, 30, 40 };
     static int floor(Context c) { return prefs(c).getInt("smartFloor", 30); }
     /** just enough for tomorrow: the AC limit lowered to a usual day's use plus extra */
@@ -203,10 +203,10 @@ final class SmartCharge {
         // ready just in time: the car's own off-peak schedule, only charge from the start worked out
         JustInTime.Plan plan = null;
         if (on(c) && s.soc < floor(c)) {
-            // the battery is low: charge now, as the car would on its own. The car's schedule can't
+            // the battery is low: leave it to the car's own schedule (at once, or its own off-peak hours). The car's schedule can't
             // "charge to the floor, then wait" without the head unit awake to change it mid-charge,
             // so below the floor the charge isn't held back at all
-            why.add(Math.round(s.soc) + "% is below " + floor(c) + "%, so it charges now");
+            why.add(Math.round(s.soc) + "% is below " + floor(c) + "%, so the car's own schedule decides");
         } else if (on(c) && s.soc < chargeTo - 0.5f) {
             if (!car.hasOffPeak()) why.add("the car hasn't reported its off-peak schedule yet");
             else {

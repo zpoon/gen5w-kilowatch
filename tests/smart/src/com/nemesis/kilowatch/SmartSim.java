@@ -160,7 +160,7 @@ public class SmartSim {
         HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
         SmartCharge.step(c, snap(t, 20, true));
         settle();
-        check(econ()[8] == 0 && Arrays.equals(Arrays.copyOf(econ(), 9), Arrays.copyOf(econ0, 9)), "20 %, below the floor: charges now, schedule untouched");
+        check(econ()[8] == 0 && Arrays.equals(Arrays.copyOf(econ(), 9), Arrays.copyOf(econ0, 9)), "20 %, below the floor: schedule untouched");
         check(SmartCharge.status.contains("below 30%"), "and it says why: " + SmartCharge.status);
         SmartCharge.step(c, snap(t + 13 * H, 70, false));
         settle();

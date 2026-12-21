@@ -2203,10 +2203,10 @@ final class DashView extends View {
         }
         // the floor: below it the charge isn't held back
         final int floor = SmartCharge.floor(ctx);
-        text("Charge now below", 1414 + E, 200, 15, GREY, regular, Paint.Align.LEFT);
+        text("Don't hold back below", 1414 + E, 200, 15, GREY, regular, Paint.Align.LEFT);
         for (int i = 0; i < SmartCharge.FLOORS.length; i++) {
             final int fl = SmartCharge.FLOORS[i];
-            float x = 1550 + E + i * 80;
+            float x = 1590 + E + i * 80;
             chip(fl + "%", x, 178, x + 70, 210, fl == floor, new Runnable() { public void run() { sp.edit().putInt("smartFloor", fl).apply(); } });
         }
         smartRow("Just enough for tomorrow", enough ? "The AC limit goes down to what that day usually uses, plus " + extra + "%, or no charge at all when the battery covers it."
