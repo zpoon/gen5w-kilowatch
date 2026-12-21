@@ -75,6 +75,13 @@ public final class ChargePlan {
     }
 
     public static boolean modeOn(int m) { return m == MODE_PRIORITY || m == MODE_ONLY; }
+
+    /**
+     * Smart charging only (SmartCharge): send offPeakMode as given, any of 0-3 as the car's EV app
+     * does, to turn "charge only during off-peak" on and later put back exactly the mode the car
+     * had (0 or 1 when the owner had off-peak charging off). Plans and places never set it.
+     */
+    public boolean exactMode;
     public int conditioning = -1;              // battery conditioning: 1 on, 0 off, -1 leave / not reported
     public final Departure[] deps = { new Departure(), new Departure() };
     int[] econRaw, departRaw;                  // as read, carried into what is sent
@@ -135,7 +142,8 @@ public final class ChargePlan {
         if (want.conditioning >= 0) p.conditioning = want.conditioning;
         if (want.weekday != null) p.weekday = want.weekday.clone();
         if (want.weekend != null) p.weekend = want.weekend.clone();
-        if (modeOn(want.offPeakMode) && modeOn(offPeakMode)) p.offPeakMode = want.offPeakMode;   // only between the two known ones
+        if (want.exactMode && want.offPeakMode >= 0 && want.offPeakMode <= 3) { p.offPeakMode = want.offPeakMode; p.exactMode = true; }
+        else if (modeOn(want.offPeakMode) && modeOn(offPeakMode)) p.offPeakMode = want.offPeakMode;   // only between the two known ones
         for (int k = 0; k < 2; k++) {
             if (!want.deps[k].set) continue;
             int keep = p.deps[k].minutes;
@@ -151,7 +159,7 @@ public final class ChargePlan {
         p.name = name; p.acLimit = acLimit; p.dcLimit = dcLimit; p.current = current;
         p.weekday = weekday == null ? null : weekday.clone();
         p.weekend = weekend == null ? null : weekend.clone();
-        p.offPeakMode = offPeakMode; p.conditioning = conditioning;
+        p.offPeakMode = offPeakMode; p.conditioning = conditioning; p.exactMode = exactMode;
         for (int k = 0; k < 2; k++) p.deps[k] = deps[k].copy();
         p.lat = lat; p.lon = lon; p.radius = radius; p.rate = rate; p.tou = tou.copy();
         p.econRaw = econRaw == null ? null : econRaw.clone();
@@ -165,7 +173,7 @@ public final class ChargePlan {
         int[] a = econRaw.clone();
         put(a, 0, weekday[0]); put(a, 2, weekday[1]);
         put(a, 4, weekend[0]); put(a, 6, weekend[1]);
-        if (modeOn(offPeakMode)) a[8] = offPeakMode;
+        if (modeOn(offPeakMode) || (exactMode && offPeakMode >= 0 && offPeakMode <= 3)) a[8] = offPeakMode;
         return a;
     }
 

@@ -1,0 +1,110 @@
+package com.nemesis.kilowatch.core;
+
+import java.util.Calendar;
+import java.util.TimeZone;
+
+/**
+ * Smart charging's plan for one night: when the car should start so the charge ends a little
+ * before the usual departure, instead of sitting full for hours (Habits learns the departure
+ * and the place's charging speed).
+ *
+ * It's carried out by the car's own off-peak schedule (setEconomicChargeTime, mode "charge only
+ * during off-peak"): the window starts at the computed time and ends 2 h after the departure, on
+ * weekdays and weekends alike, so the car waits by itself while the head unit sleeps. SmartCharge
+ * puts the car's own schedule back when the car is unplugged or leaves.
+ *
+ * With the owner's own off-peak schedule on, the plan only ever starts later inside it: it never
+ * moves charging outside the owner's window (cheaper hours), and leaves the schedule alone when
+ * even the window's own start is too late to finish.
+ */
+public final class JustInTime {
+    private JustInTime() { }
+
+    /** charging slows near the limit and the charger loses a little: time needed x this */
+    static final float SLACK = 1.15f;
+    /** the car takes a few minutes to wake and start */
+    static final long WAKE_MS = 10 * 60000L;
+    /** not worth holding the car back for less than this */
+    static final long MIN_WAIT_MS = 30 * 60000L;
+    /** the window ends this long after the departure, so a late departure still finds it full */
+    static final long AFTER_MS = 2 * 3600000L;
+
+    public static final class Plan {
+        public long start, end, departure, ready;   // times; ready = when the charge should end
+        public float kwh, hours;
+        public int startMin, endMin;                // the window as the car takes it: minutes of the day, 10-minute steps
+        public int mode = ChargePlan.MODE_ONLY;
+    }
+
+    /** why there's no plan, for the Smart charging section ("" when there is one) */
+    public static String why = "";
+
+    /**
+     * @param ownerWindow the owner's off-peak window as minutes of the day { start, end } when the
+     *                    owner's off-peak schedule is on (null when off): the plan stays inside it
+     * @param ownerOnly   that schedule is "charge only during off-peak" (its end is kept)
+     */
+    public static Plan plan(long now, float soc, int limit, float capKwh, float rateKw, long departure, int bufferMin,
+                            int[] ownerWindow, boolean ownerOnly, TimeZone tz) {
+        why = "";
+        if (departure <= now) { why = "no usual departure in the next day"; return null; }
+        if (Float.isNaN(soc) || limit <= 0) { why = "the level or the limit isn't read yet"; return null; }
+        if (Float.isNaN(rateKw) || rateKw <= 0) { why = "this place's charging speed isn't learned yet"; return null; }
+        float kwh = Math.max(0, limit - soc) / 100f * capKwh;
+        if (kwh < 1) { why = "already at the limit"; return null; }
+        float hours = kwh / rateKw * SLACK;
+        long ready = departure - bufferMin * 60000L;
+        long start = floor10(ready - (long) (hours * 3600000L) - WAKE_MS, tz);
+        long end = ceil10(departure + AFTER_MS, tz);
+        if (ownerWindow != null && ownerWindow[0] >= 0 && ownerWindow[1] >= 0) {
+            long oStart = occurrence(ownerWindow[0], now, departure, tz);   // the window's start before this departure
+            if (oStart < 0) { why = "your off-peak hours don't start before you leave"; return null; }
+            if (start < oStart) { why = "your off-peak hours already start as late as they can"; return null; }
+            if (ownerOnly) {
+                long oEnd = occurrence(ownerWindow[1], oStart, oStart + 24 * 3600000L, tz);
+                if (oEnd > 0) end = oEnd;
+            }
+        }
+        if (start - now < MIN_WAIT_MS) { why = "it needs to start charging now to be ready"; return null; }
+        Plan p = new Plan();
+        p.start = start; p.end = end; p.departure = departure; p.ready = ready; p.kwh = kwh; p.hours = hours;
+        p.startMin = minuteOfDay(start, tz);
+        p.endMin = minuteOfDay(end, tz);
+        return p;
+    }
+
+    /** the last time minute-of-day m occurs after from and no later than to; -1 if none */
+    static long occurrence(int m, long from, long to, TimeZone tz) {
+        Calendar c = Calendar.getInstance(tz);
+        long best = -1;
+        for (int k = -1; k <= 2; k++) {
+            c.setTimeInMillis(from);
+            c.add(Calendar.DAY_OF_MONTH, k);
+            c.set(Calendar.HOUR_OF_DAY, m / 60); c.set(Calendar.MINUTE, m % 60);
+            c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+            long t = c.getTimeInMillis();
+            if (t > from && t <= to) best = t;
+        }
+        return best;
+    }
+
+    static int minuteOfDay(long t, TimeZone tz) {
+        Calendar c = Calendar.getInstance(tz);
+        c.setTimeInMillis(t);
+        return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+    }
+
+    /** down to a 10-minute step (the car's schedule takes 10-minute steps) */
+    static long floor10(long t, TimeZone tz) {
+        Calendar c = Calendar.getInstance(tz);
+        c.setTimeInMillis(t);
+        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+        c.set(Calendar.MINUTE, c.get(Calendar.MINUTE) / 10 * 10);
+        return c.getTimeInMillis();
+    }
+
+    static long ceil10(long t, TimeZone tz) {
+        long f = floor10(t, tz);
+        return f == t ? t : f + 10 * 60000L;
+    }
+}
