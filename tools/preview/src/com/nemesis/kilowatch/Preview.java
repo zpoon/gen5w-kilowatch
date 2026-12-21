@@ -143,7 +143,8 @@ public final class Preview {
         v.show("Road trip", took, 5000);
         shot(v, out, "3-sent-popup");
         v.popupTitle = null;
-        v.page = 1; tap(v, 1060, 628); shot(v, out, "4-places");
+        v.page = 1; tap(v, 1800, 57); shot(v, out, "2h-plan-edit-mode");   // Edit: presets and places open to change
+        tap(v, 1100, 508); v.planEdit = false; shot(v, out, "4-places");   // Home, in edit mode
         tap(v, 1820, 262);   // change off-peak on
         tap(v, 1820, 446);   // change departures on
         shot(v, out, "5-places-editing");

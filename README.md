@@ -46,7 +46,7 @@ It needs about a week of overnight charges at a place before it plans anything t
 
 ### Charge your way
 - **Charge limits in 1% steps** for AC and DC (the car's own screen only goes in 10% steps), plus AC charging current, off-peak hours, two departure times with climate (and its temperature) and defrost, and battery conditioning on or off.
-- **Quick presets:** Daily, Road trip, Battery care and Quiet, one tap each. Rename them and change their limits and current with *Edit*.
+- **Quick presets:** Daily, Road trip, Battery care and Quiet, one tap each. Tap *Edit*, then a preset, to rename it or change its limits and current.
 - **Every change goes straight to the car** when you tap it; a short pop-up shows what the car read back, and every change is logged.
 - **100% once:** charge to full for a trip, then your usual limits come back on their own.
 - **Full charge once a month** (optional): the owner's manual recommends charging to 100% once a month, on AC. Kilowatch raises the AC limit when it's due and puts your limit back once the battery is full.

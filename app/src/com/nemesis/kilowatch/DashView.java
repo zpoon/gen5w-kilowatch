@@ -188,10 +188,13 @@ final class DashView extends View {
 
         Snapshot s = Monitor.latest;
         int accent = accent(s);
-        if (bg == null || bgAccent != accent || bgE != E) {
-            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { tint(accent, 0x30), 0xFF0B1218, 0xFF080D12 },
+        // the accent glow only behind the car on the Charging page; the other pages keep the same
+        // dark vignette without it, so it doesn't show through their cards
+        int centre = page == 0 ? tint(accent, 0x30) : 0xFF0B1218;
+        if (bg == null || bgAccent != centre || bgE != E) {
+            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { centre, 0xFF0B1218, 0xFF080D12 },
                 new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP);
-            bgAccent = accent; bgE = E;
+            bgAccent = centre; bgE = E;
         }
         p.setShader(bg);
         c.drawRect(0, 0, lw, H, p);
@@ -228,9 +231,13 @@ final class DashView extends View {
         else plan(s);
         c.restoreToCount(base);   // also anything a page shifted and returned early from
         hx = 0;
-        if (moving) {   // the page's own background colour, fading out over the new screen
-            p.setColor(((int) (235 * (1 - ease)) << 24) | 0x0B1218);
+        if (moving) {   // the page's own background, fading out over the new screen: the content fades
+            // in while the background (and the Charging page's glow) stays as it is, not dimmed and lit again
+            p.setShader(bg);
+            p.setAlpha((int) (235 * (1 - ease)));
             c.drawRect(transLeft, 0, lw, H, p);
+            p.setShader(null);
+            p.setAlpha(255);
         }
         // sheets and the popup: centred over the pages
         shift(E / 2);
@@ -421,7 +428,7 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(i, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; presetIdx = -1; tonightOpen = false; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; presetIdx = -1; tonightOpen = false; planEdit = false; } });
         }
         text("KILOWATCH", 52, 690, 12, DIM, medium, Paint.Align.CENTER);
     }
@@ -912,6 +919,7 @@ final class DashView extends View {
     int presetIdx = -1;             // a quick preset's edit sheet is open (Plan page)
     ChargePlan presetEdit;
     boolean tonightOpen;            // tonight's Smart charging plan (Charging page, Settings)
+    boolean planEdit;               // Plan page edit mode: a preset or place opens to change instead of sending
     private ChargePlan edit;
 
     private static String pct(int v) { return v > 0 ? v + "%" : Format.DASH; }
@@ -950,6 +958,8 @@ final class DashView extends View {
 
         card(924, 24, 1896 + E, 696);
         label("Quick presets", 956, 70);
+        // edit mode: a tap on a preset or place opens it to change, instead of sending it
+        button(planEdit ? "Done" : "Edit", 1744 + E, 36, 1864 + E, 78, planEdit, true, new Runnable() { public void run() { planEdit = !planEdit; } });
         for (int i = 0; i < Plans.PRESETS; i++) {
             final ChargePlan pr = Plans.preset(getContext(), i);
             float pw = 444 + E / 2, l = 956 + (i % 2) * (pw + 20), t = 90 + (i / 2) * 156;
@@ -959,11 +969,14 @@ final class DashView extends View {
             text(fit(Plans.presetWhat(i, pr), 30), l + 24, t + 80, 17, DIM, regular, Paint.Align.LEFT);
             text(cur(pr.current) + " current", l + 24, t + 116, 17, GREY, regular, Paint.Align.LEFT);
             text(pr.acLimit + "%", l + pw - 24, t + 66, 44, CYAN, light, Paint.Align.RIGHT);
-            hit(l, t, l + pw, t + 140, new Runnable() { public void run() { open(car, pr); } });
-            // its own Edit corner, on top of the card's tap (which sends it)
             final int k = i;
-            button("Edit", l + pw - 114, t + 94, l + pw - 20, t + 130, false, true, new Runnable() { public void run() {
-                presetIdx = k; presetEdit = Plans.preset(getContext(), k).copy();
+            if (planEdit) {
+                editable(l, t, l + pw, t + 140);
+                pencil(l + pw - 40, t + 112, CYAN);
+            }
+            hit(l, t, l + pw, t + 140, new Runnable() { public void run() {
+                if (planEdit) { presetIdx = k; presetEdit = Plans.preset(getContext(), k).copy(); }
+                else open(car, pr);
             } });
         }
         label("Places", 956, 438);
@@ -989,16 +1002,29 @@ final class DashView extends View {
                 text(fit(pl.name, 18), l + 18, t + 28, 19, TEXT, regular, Paint.Align.LEFT);
                 text(sub, l + 18, t + 54, 15, DIM, regular, Paint.Align.LEFT);
             }
-            hit(l, t, l + cw, t + chh, new Runnable() { public void run() { open(car, pl); } });
+            final int k = i;
+            if (planEdit) {
+                editable(l, t, l + cw, t + chh);
+                pencil(l + cw - 28, t + chh / 2, CYAN);
+            }
+            hit(l, t, l + cw, t + chh, new Runnable() { public void run() {
+                if (planEdit) { editPlace(k); editing = true; }
+                else open(car, pl);
+            } });
         }
-        button("Edit places", 956, 600, 1180, 656, false, true, new Runnable() { public void run() { editPlace(0); editing = true; } });
         boolean ok = CarWriter.allowed(getContext());
-        if (CarWriter.stopped(getContext())) {
-            text("Charge stopped: your limits are lowered until you unplug.", 1210, 612, 18, AMBER, regular, Paint.Align.LEFT);
+        if (planEdit) {
+            button("+ Add place", 956, 600, 1180, 656, false, Plans.own(ctx) < Plans.MAX_OWN, new Runnable() { public void run() {
+                int k = Plans.add(ctx);
+                if (k >= 0) { editPlace(k); editing = true; }
+            } });
+            text("Editing: tap a preset or place to change it. Done when you're finished.", 1864 + E, 636, 16, CYAN, regular, Paint.Align.RIGHT);
+        } else if (CarWriter.stopped(getContext())) {
+            text("Charge stopped: your limits are lowered until you unplug.", 956, 612, 18, AMBER, regular, Paint.Align.LEFT);
             button("Put limits back", 1640 + E, 628, 1864 + E, 680, true, ok, new Runnable() { public void run() { resumeNow(); } });
         } else if (fc.active() || fc.once) {
             // a full charge under way (or asked for): what goes back when the battery is full
-            button("Cancel 100%", 1196, 600, 1420, 656, false, true, new Runnable() { public void run() {
+            button("Cancel 100%", 956, 600, 1180, 656, false, true, new Runnable() { public void run() {
                 new Thread(new Runnable() { public void run() { FullChargeControl.cancel(ctx); postInvalidate(); } }, "kilowatch-fullcharge-cancel").start();
             } });
             String back = fc.active() ? FullCharge.limits(fc.back()) : "";
@@ -1006,10 +1032,10 @@ final class DashView extends View {
                 + (back.isEmpty() ? ": waiting for the car's limits" : ": back to " + back + " when full"),
                 1864 + E, 636, 17, CYAN, regular, Paint.Align.RIGHT);
         } else {
-            button("100% once", 1196, 600, 1420, 656, false, ok, new Runnable() { public void run() {
+            button("100% once", 956, 600, 1180, 656, false, ok, new Runnable() { public void run() {
                 new Thread(new Runnable() { public void run() { FullChargeControl.once(ctx); postInvalidate(); } }, "kilowatch-fullcharge").start();
             } });
-            text(ok ? "Tap a preset or place to send it; Edit to change a preset." : "Sending is off: switch it on in Settings.",
+            text(ok ? "Tap a preset or place to send it. Edit to change them." : "Sending is off: switch it on in Settings.",
                 1864 + E, 636, 16, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
         }
     }
@@ -1642,6 +1668,31 @@ final class DashView extends View {
         text(value, l + 18, 102, 26, color, medium, Paint.Align.LEFT);
         text(what, l + 18, 128, 15, GREY, regular, Paint.Align.LEFT);
         return l - 12;
+    }
+
+    /** a card that opens to edit (Plan page edit mode): a cyan outline */
+    private void editable(float l, float t, float rr, float b) {
+        r.set(l, t, rr, b);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(tint(CYAN, 0xAA));
+        c.drawRoundRect(r, 16, 16, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(tint(CYAN, 0x10)); c.drawRoundRect(r, 16, 16, p);
+    }
+
+    /** a pencil in a ring, centred at x, y */
+    private void pencil(float x, float y, int color) {
+        p.setColor(0xFF0F171F); c.drawCircle(x, y, 17, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(color, 0x99)); c.drawCircle(x, y, 17, p);
+        p.setStyle(Paint.Style.FILL);
+        // the pencil, tip down-left at 45°
+        path.reset();
+        path.moveTo(x - 7, y + 7);
+        path.lineTo(x - 5, y + 1);
+        path.lineTo(x + 3, y - 7);
+        path.lineTo(x + 7, y - 3);
+        path.lineTo(x - 1, y + 5);
+        path.close();
+        p.setColor(color); c.drawPath(path, p);
     }
 
     /** a small pill with centred text */

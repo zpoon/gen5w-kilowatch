@@ -21,7 +21,10 @@ public class Paint {
     public Paint() { }
     public Paint(int flags) { }
     public void setStyle(Style s) { style = s; }
-    public void setColor(int c) { color = c; }
+    public void setColor(int c) { color = c; alpha = c >>> 24; }
+    int alpha = 255;
+    /** as Android: the colour's alpha, and how much of a shader shows */
+    public void setAlpha(int a) { alpha = a & 0xFF; color = (color & 0x00FFFFFF) | (alpha << 24); }
     public void setTextSize(float s) { size = s; }
     public void setTypeface(Typeface t) { tf = t; }
     public void setTextAlign(Align a) { align = a; }
@@ -37,6 +40,7 @@ public class Paint {
 
     void apply(Graphics2D g) {
         g.setPaint(shader != null ? shader.paint() : new java.awt.Color(color, true));
+        g.setComposite(shader != null && alpha < 255 ? AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha / 255f) : AlphaComposite.SrcOver);
         g.setStroke(new BasicStroke(Math.max(stroke, 1f), cap == Cap.ROUND ? BasicStroke.CAP_ROUND : BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
     }
 }
