@@ -521,6 +521,17 @@ final class DashView extends View {
         } else if (!Monitor.place.isEmpty()) {
             text("At " + Monitor.place, 992, 668, 18, DIM, regular, Paint.Align.CENTER);
         }
+        // the charge port door, under the car: only parked (P) and not plugged in (ChargePort)
+        if (s.park && !s.plugged) {
+            boolean ok = CarWriter.allowed(getContext());
+            button("", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { openPort(); } });
+            // a charging socket (a round inlet with its pins) before the label, centred together
+            String label = "Open charge port";
+            p.setTextSize(20); p.setTypeface(medium);
+            float tw = p.measureText(label), iw = 24, gap = 10, x = 992 - (tw + iw + gap) / 2, my = 614;
+            socket(x + iw / 2, my, ok ? CYAN : GREY);
+            text(label, x + iw + gap, my + 7, 20, ok ? TEXT : GREY, medium, Paint.Align.LEFT);
+        }
         unshift(E / 2);
 
         // charging status card
@@ -975,6 +986,27 @@ final class DashView extends View {
             if (l.get(0).startsWith("Limit lowered")) l.add("Your limits go back when you unplug, or with “Put limits back”.");
             return l;
         } });
+    }
+
+    /** a charging inlet seen head-on: round with a flat top, two large pins above, a small one below */
+    private void socket(float x, float y, int color) {
+        p.setColor(color);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f);
+        // the inlet's outline: round, with the flat top a J1772/CCS inlet has
+        r.set(x - 11, y - 11, x + 11, y + 11);
+        path.reset();
+        path.arcTo(r, -50, 280, true);
+        path.close();
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(x - 4.2f, y - 2.6f, 2.4f, p);
+        c.drawCircle(x + 4.2f, y - 2.6f, 2.4f, p);
+        c.drawCircle(x, y + 4.6f, 1.9f, p);
+    }
+
+    private void openPort() {
+        final Context ctx = getContext();
+        run("Charge port", new Task() { public List<String> run() { return one(ChargePort.open(ctx)); } });
     }
 
     /** sends a plan (preset, place, a setting) straight away; the popup shows what the car took */

@@ -42,6 +42,9 @@ public final class Signals {
         "DATC_TEMP_UNIT", "HU_REGION_US",
         // the outside temperature, tenths of a °C (BatteryInfo: the climate service's status)
         "DATC_OUTSIDE_TEMP",
+        // the charge port door (ChargePort on the car): Park from the system service (1 = P), and
+        // the body control service's charging-door status (type, open/close state, warning; TO CHECK)
+        "MICOM_GEAR_P", "BCM_CDM_TYPE", "BCM_CDM_STATE", "BCM_CDM_WARN",
         // efficiency
         "AVG_FCI", "TERM_AVG_FCI",
     };
@@ -61,6 +64,9 @@ public final class Signals {
         "setBatteryConditioning",
         // route conditioning (manual preconditioning), only through PrecondControl's Starter
         "setBattCondRouteDis", "setBattCondRemainTime", "setBattCondEvStation",
+        // the body control service: open the charge port door, only false (open), only in Park,
+        // only through ChargePort (notes/vehicle-commands.md, "Charge port door")
+        "requestChargeLockDoor",
     };
 
     /** true for a name Kilowatch may never read (charging contract ids) */

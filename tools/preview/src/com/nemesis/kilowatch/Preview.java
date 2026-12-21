@@ -113,6 +113,10 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
             .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
         shot(v, out, "13-cold-suggest");
+        // parked in P, not plugged in: the charge port button under the car
+        Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
+            .set("MICOM_GEAR_P", 1), now);
+        shot(v, out, "14-parked-charge-port");
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");

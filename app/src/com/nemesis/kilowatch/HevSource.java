@@ -68,6 +68,7 @@ final class HevSource implements CarSource {
                 || name.equals(BatteryInfo.TEMP_UNIT) || name.equals(BatteryInfo.REGION_US) || name.equals(BatteryInfo.OUTSIDE)) {
             return BatteryInfo.value(name);   // not the EV service's: read-only, see BatteryInfo
         }
+        if (ChargePort.isOurs(name)) return ChargePort.value(name);   // gear and charge port door, see ChargePort
         Integer n = numbers.get(name);
         if (n == null) return null;
         try {

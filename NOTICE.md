@@ -12,6 +12,13 @@ gave the idea of reading the conditioning indicator and the cluster's battery te
 (`BatteryInfo`). Kilowatch's code for both is its own; the GPL-3.0 and the AGPL-3.0 allow
 combining (section 13 of each).
 
+## hkmc-chargeport-button
+
+The Open charge port button uses the same two calls as eclipseempire's hkmc-chargeport-button,
+https://github.com/eclipseempire/hkmc-chargeport-button (MIT, Copyright (c) 2026 Gregory
+Taylor): the body control service's `requestChargeLockDoor(false)` and the system service's
+`getGearPStatus()`. Kilowatch's code (`ChargePort`) is its own.
+
 ## Images
 
 `app/assets/car_top.png`: see `app/assets/NOTICE.md`.
