@@ -312,3 +312,19 @@ that nothing is sent while the car reports 0; the preview shows the sheet. Not y
 a car.
 
 First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and from the head unit's ★ key opened the door. The body control service's charging-door status then went from state 2 to 1 within about 2 s (warning 1); a request while it read 1 changed nothing. Read as 2 closed, 1 open; to check against the door closing.
+
+### Closing the charge port door: requestChargeLockDoor(true) (2026-12-21)
+
+- **What it sends.** The same body control service call as open, with `true`: `BCMService` sends the charging
+  door module's command `HU_CDMOpenCmd` with value 2 (open is 1), through the MICOM as every BCM command.
+- **Who else sends it.** The car's own telematics app (`HKMC_TAppService`, `RemoteControlChargeDoorMgr`) uses it for
+  the phone app's remote charge door command: `false` is its "Request ChareDoor Unlock", `true` its "Request
+  ChareDoor Lock". So this is a factory command, the remote close, not something new to the car.
+- **Its state.** The same code reads the door's state (`onCDMChanged`'s open/close state) as 2 LOCK (closed),
+  1 UNLOCK (open), anything else unknown, and takes the command as done when the state reaches the target and
+  the warning (`CDM_HS_WarnMsg`) is 1. An owner's car showed exactly that on open (#36): 2 -> 1, warning 1.
+- **The car's own checks.** The remote command only checks the car's power state. The door module has its
+  own safety (the warning message).
+- **Kilowatch's checks.** On the owner's tap only, with "Let Kilowatch change charge settings" on, in Park
+  (read at the moment), not plugged in, and only while the car reports the door open (state 1). Logged in
+  commands.log with the state before and after. The star key still only opens.

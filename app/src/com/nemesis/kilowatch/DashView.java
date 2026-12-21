@@ -533,16 +533,21 @@ final class DashView extends View {
         } else if (!Monitor.place.isEmpty()) {
             text("At " + Monitor.place, 992, 668, 18, DIM, regular, Paint.Align.CENTER);
         }
-        // the charge port door, under the car: only parked (P) and not plugged in (ChargePort)
+        // the charge port door, under the car (ChargePort): in Park and not plugged in, a button that
+        // opens it, or closes it while the car reports it open; out of Park, a warning while it's open
+        final boolean doorOpen = s.portDoor == ChargePort.DOOR_OPEN;
         if (s.park && !s.plugged) {
             boolean ok = CarWriter.allowed(getContext());
-            button("", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { openPort(); } });
+            button("", 832, 590, 1152, 638, false, ok, new Runnable() { public void run() { portDoor(doorOpen); } });
             // a charging socket (a round inlet with its pins) before the label, centred together
-            String label = "Open charge port";
+            String label = doorOpen ? "Close charge port" : "Open charge port";
             p.setTextSize(20); p.setTypeface(medium);
             float tw = p.measureText(label), iw = 24, gap = 10, x = 992 - (tw + iw + gap) / 2, my = 614;
-            socket(x + iw / 2, my, ok ? CYAN : GREY);
+            socket(x + iw / 2, my, ok ? (doorOpen ? AMBER : CYAN) : GREY);
             text(label, x + iw + gap, my + 7, 20, ok ? TEXT : GREY, medium, Paint.Align.LEFT);
+            if (doorOpen) text("Charge port open", 992, 578, 16, AMBER, medium, Paint.Align.CENTER);
+        } else if (doorOpen && !s.plugged) {
+            text("Charge port open", 992, 621, 20, AMBER, medium, Paint.Align.CENTER);
         }
         unshift(E / 2);
 
@@ -1019,9 +1024,9 @@ final class DashView extends View {
         c.drawCircle(x, y + 4.6f, 1.9f, p);
     }
 
-    private void openPort() {
+    private void portDoor(final boolean close) {
         final Context ctx = getContext();
-        run("Charge port", new Task() { public List<String> run() { return one(ChargePort.open(ctx)); } });
+        run("Charge port", new Task() { public List<String> run() { return one(close ? ChargePort.close(ctx) : ChargePort.open(ctx)); } });
     }
 
     /** sends a plan (preset, place, a setting) straight away; the popup shows what the car took */

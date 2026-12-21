@@ -13,6 +13,10 @@ import java.lang.reflect.Field;
  *
  * - Park: the system service's getGearPStatus() (com.hkmc.micom.ISystemService, transaction
  *   0x24; 1 = P), a plain getter. Read with every sample as MICOM_GEAR_P.
+ * - Close (2026-12-21): requestChargeLockDoor(true), the command the car's own telematics app
+ *   sends for the phone app's remote "charge door lock" (EV_RemoteControlChargeDoorMgr, "Request
+ *   ChareDoor Lock"; false is its "Unlock"). Only in Park, not plugged in, with the door reading
+ *   open (notes/vehicle-commands.md).
  * - Open: the body control service's requestChargeLockDoor(false) (com.hkmc.bcm.IBCMService,
  *   transaction 0x54). In the stock automotive-service (BCMService) false sends the charging
  *   door module's open command (HU_CDMOpenCmd, value 1) to the MICOM; true would send 2,
@@ -77,16 +81,30 @@ final class ChargePort {
      * It used to hold the class lock for that wait, so the reading loop's park() (on the main
      * thread) waited too and the screen froze for up to 4 s after a tap.
      */
+    /** the door's state as the body control service reports it: the car's telematics app reads 2 LOCK, 1 UNLOCK */
+    static final int DOOR_OPEN = 1, DOOR_CLOSED = 2;
+
     static String open(Context c) {
-        synchronized (OPEN) { return openNow(c); }
+        synchronized (OPEN) { return send(c, false); }
     }
 
-    private static String openNow(Context c) {
+    /** closes the door: only in Park, not plugged in, and while the car reports it open */
+    static String close(Context c) {
+        synchronized (OPEN) { return send(c, true); }
+    }
+
+    private static String send(Context c, boolean close) {
+        String what = close ? "close" : "open";
         if (!CarWriter.allowed(c)) return "Changing settings is switched off: switch it on in Settings.";
         Integer p = park();
         if (p == null) return "Can't read the gear: nothing sent.";
         if (p != 1) return "Put the car in Park first.";
         Integer before = state;
+        if (close) {
+            com.nemesis.kilowatch.core.Snapshot last = Monitor.latest;
+            if (last == null || last.plugged) return "Unplug the charger first: nothing sent.";
+            if (before == null || before != DOOR_OPEN) return "The car doesn't report the door open: nothing sent.";
+        }
         long since = changed;
         try {
             Object bcm = ChargePort.bcm;
@@ -95,21 +113,23 @@ final class ChargePort {
                 if (b == null) return "The body control service isn't answering: nothing sent.";
                 bcm = ChargePort.bcm = Class.forName("com.hkmc.bcm.IBCMService$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
             }
-            Class.forName("com.hkmc.bcm.IBCMService").getMethod("requestChargeLockDoor", boolean.class).invoke(bcm, false);
+            Class.forName("com.hkmc.bcm.IBCMService").getMethod("requestChargeLockDoor", boolean.class).invoke(bcm, close);
         } catch (Throwable t) {
             bcm = null;
-            CarWriter.log(c, "charge port: open failed: " + HevSource.root(t));
+            CarWriter.log(c, "charge port: " + what + " failed: " + HevSource.root(t));
             return "Couldn't send it: " + HevSource.root(t);
         }
-        CarWriter.log(c, "charge port: open sent (door state before " + before + ")");
+        CarWriter.log(c, "charge port: " + what + " sent (door state before " + before + ")");
         for (int i = 0; i < 20 && changed == since; i++) {
             try { Thread.sleep(200); } catch (InterruptedException e) { break; }
         }
         if (changed != since) {
             CarWriter.log(c, "charge port: door state " + before + " -> " + state + " (warning " + warn + ")");
+            Integer now = state;
+            if (now != null && now == (close ? DOOR_CLOSED : DOOR_OPEN)) return close ? "The charge port is closed." : "The charge port is open.";
             return "Sent. The car reports the door changed.";
         }
-        return "Sent. The door should open now.";
+        return close ? "Sent. The door should close now." : "Sent. The door should open now.";
     }
 
     /** the charging-door status listener, registered once (again every 10 min if that failed) */
