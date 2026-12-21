@@ -15,8 +15,9 @@ final class WhatsNew {
     static final String[] LINES = {
         "Smart charging (Settings > Smart charging): learns when you leave, charges just in time, only as much as tomorrow needs, and can warm the car on cold mornings. \"Tonight's plan\" shows what changes.",
         "Battery care on the History page: hours each month at 90% or more while plugged in.",
-        "Quick presets can be edited, and departures can set the climate temperature.",
+        "Departures can set the climate temperature.",
         "Close the charge port too, from the button under the car or a star key (in Park, unplugged).",
+        "Tap Last session on the Charging page for its details; Edit on the Plan page to change presets and places.",
         "Fixed: a 50% limit read as 100%, an occasional flash over the screen, and the Star keys page freezing.",
     };
 

@@ -428,7 +428,7 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(i, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; presetIdx = -1; tonightOpen = false; planEdit = false; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; presetIdx = -1; tonightOpen = false; planEdit = false; sessionFromCharging = false; } });
         }
         text("KILOWATCH", 52, 690, 12, DIM, medium, Paint.Align.CENTER);
     }
@@ -606,6 +606,12 @@ final class DashView extends View {
         text(st[6], 1854, 336, 18, TEXT, regular, Paint.Align.RIGHT);
         text(st[7], 1498, 384, 18, DIM, regular, Paint.Align.LEFT);
         text(st[8], 1854, 384, 18, TEXT, regular, Paint.Align.RIGHT);
+        // the last session: the whole card opens its page (power and battery graph, cost, the drive before)
+        final Sessions.Session last = "Last session".equals(st[0]) ? lastSession() : null;
+        if (last != null) {
+            text("Details \u203a", 1870, 62, 16, DIM, medium, Paint.Align.RIGHT);
+            hit(1456, 24, 1896, 428, new Runnable() { public void run() { page = 2; session = last; sessionFromCharging = true; } });
+        }
 
         // range card
         card(1456, 452, 1896, 696);
@@ -908,6 +914,7 @@ final class DashView extends View {
     int page;   // 0 charging, 1 plan, 2 history, 3 settings
     boolean editing;            // the places editor (page 1)
     Sessions.Session session;   // a history row opened (page 2)
+    boolean sessionFromCharging; // opened from the Charging page's last session card: Back goes there
     // a change is sent straight away; a short popup says what the car took (read back)
     String popupTitle;                 // null: no popup (package-visible for the preview)
     private List<String> popupLines;
@@ -1987,7 +1994,11 @@ final class DashView extends View {
         Snapshot ls = Monitor.latest;
         row("Driven before", d == null || ls == null ? Format.DASH : Format.dist(ls, d[0]) + " " + Format.unit(ls) + "  ·  " + Format.efficiency(ls, d[0], d[1]),
             160, 608, y, TEXT, null);
-        button("Back", 160, 630, 320, 682, false, true, new Runnable() { public void run() { session = null; } });
+        // back to where it was opened from: the Charging page's last session card, or History
+        button("Back", 160, 630, 320, 682, false, true, new Runnable() { public void run() {
+            session = null;
+            if (sessionFromCharging) { page = 0; sessionFromCharging = false; }
+        } });
 
         card(664, 24, 1896 + E, 696);
         text("Power and battery", 700, 84, 30, TEXT, regular, Paint.Align.LEFT);

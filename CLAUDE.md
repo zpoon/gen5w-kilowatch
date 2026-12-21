@@ -127,6 +127,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
   the unplug level). Only from when trips.csv started; time unplugged isn't seen.
+- The Charging page's Last session card (when not charging) opens that session's page (`page` 2,
+  `session`); its Back returns to the Charging page (`sessionFromCharging`). Preview `14b`.
 - Background: the accent glow only on the Charging page (behind the car); other pages the same
   vignette without it, so it doesn't show through their cards. A new screen fades in under the
   page's own background drawn at fading alpha (`bg` with `setAlpha`), so the glow isn't dimmed

@@ -119,6 +119,9 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1), now);
         shot(v, out, "14-parked-charge-port");
+        // the last session card opens that session's page; Back returns to the Charging page
+        tap(v, 1676, 200); shot(v, out, "14b-last-session-opened");
+        tap(v, 240, 656); System.out.println("back from the last session: page " + v.page + (v.session == null ? ", closed" : ", still open"));
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1).set("BCM_CDM_STATE", 1), now);
         shot(v, out, "14b-charge-port-open");
