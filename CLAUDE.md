@@ -63,7 +63,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - `Monitor`: service, polls every 5 s (1 s while the screen is open), logs sessions (with
   30 s samples for the graph) and raw signal and group changes (`signals.csv`); starts
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
-  writer. `Plans`: presets and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
+  writer. `Plans`: four quick presets (limits and current only; each card's Edit opens a sheet on the Plan page, `presetSheet`: name, AC/DC limit, current, Reset to the one it came with; saved as `preset<i>`, removed when back as it came) and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
   own, then "Anywhere else" always last; each with an optional cost per kWh, `ChargePlan.rate`,
   used for sessions logged while the car is at its spot: `Session.where`/`rate`; and optional
   time-of-use hours, `core/TimeOfUse`: one window on chosen days with its own rate, e.g. free

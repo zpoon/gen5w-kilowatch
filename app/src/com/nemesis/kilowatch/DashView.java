@@ -236,6 +236,7 @@ final class DashView extends View {
         shift(E / 2);
         if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
+        if (presetIdx >= 0 && presetEdit != null && page == 1 && !editing && s != null) presetSheet();
         Sessions.Session a = Monitor.awaySession;
         if (a != null && !awayDismissed) away(a, s);
         else if (page == 0 && popupTitle == null && newsWanted()) news();
@@ -419,7 +420,7 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(i, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; presetIdx = -1; } });
         }
         text("KILOWATCH", 52, 690, 12, DIM, medium, Paint.Align.CENTER);
     }
@@ -897,6 +898,8 @@ final class DashView extends View {
     private int placeIdx;
     private int deleteArmed = -1;   // a place's Delete tapped once
     boolean costEdit;               // the place's cost sheet is open (places editor)
+    int presetIdx = -1;             // a quick preset's edit sheet is open (Plan page)
+    ChargePlan presetEdit;
     private ChargePlan edit;
 
     private static String pct(int v) { return v > 0 ? v + "%" : Format.DASH; }
@@ -941,10 +944,15 @@ final class DashView extends View {
             r.set(l, t, l + pw, t + 140);
             p.setColor(0xFF1D2733); c.drawRoundRect(r, 16, 16, p);
             text(pr.name, l + 24, t + 48, 26, TEXT, regular, Paint.Align.LEFT);
-            text(Plans.PRESET_WHAT[i], l + 24, t + 80, 17, DIM, regular, Paint.Align.LEFT);
+            text(fit(Plans.presetWhat(i, pr), 30), l + 24, t + 80, 17, DIM, regular, Paint.Align.LEFT);
             text(cur(pr.current) + " current", l + 24, t + 116, 17, GREY, regular, Paint.Align.LEFT);
             text(pr.acLimit + "%", l + pw - 24, t + 66, 44, CYAN, light, Paint.Align.RIGHT);
             hit(l, t, l + pw, t + 140, new Runnable() { public void run() { open(car, pr); } });
+            // its own Edit corner, on top of the card's tap (which sends it)
+            final int k = i;
+            button("Edit", l + pw - 114, t + 94, l + pw - 20, t + 130, false, true, new Runnable() { public void run() {
+                presetIdx = k; presetEdit = Plans.preset(getContext(), k).copy();
+            } });
         }
         label("Places", 956, 438);
         final ChargePlan[] all = Plans.all(getContext());
@@ -989,7 +997,7 @@ final class DashView extends View {
             button("100% once", 1196, 600, 1420, 656, false, ok, new Runnable() { public void run() {
                 new Thread(new Runnable() { public void run() { FullChargeControl.once(ctx); postInvalidate(); } }, "kilowatch-fullcharge").start();
             } });
-            text(ok ? "Tap a preset or place to send it." : "Sending is off: switch it on in Settings.",
+            text(ok ? "Tap a preset or place to send it; Edit to change a preset." : "Sending is off: switch it on in Settings.",
                 1864 + E, 636, 16, ok ? DIM : AMBER, regular, Paint.Align.RIGHT);
         }
     }
@@ -1354,6 +1362,48 @@ final class DashView extends View {
                 : "Used once this place has a spot: that's how Kilowatch knows the car is here.",
             460, 602, 700, 16, spot ? GREY : AMBER);
         button("Done", 1300, 610, 1460, 660, true, true, new Runnable() { public void run() { costEdit = false; } });
+    }
+
+    /** a quick preset's sheet: its name, limits and current; saved here, sent from the card */
+    private void presetSheet() {
+        final ChargePlan e = presetEdit;
+        final int i = presetIdx;
+        final Context ctx = getContext();
+        p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, null);
+        r.set(460, 90, 1460, 630); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(460, 90, 1460, 630);
+        text(fit(e.name, 28), 500, 154, 32, TEXT, light, Paint.Align.LEFT);
+        button("Rename", 1280, 120, 1420, 166, false, true, new Runnable() { public void run() {
+            ask("Preset name", e.name, InputType.TYPE_CLASS_TEXT, new Answer() { public void got(String v) { if (!v.isEmpty()) e.name = v; } });
+        } });
+
+        label("Charge limits · 1% steps", 500, 222);
+        text("AC", 500, 276, 22, DIM, regular, Paint.Align.LEFT);
+        stepper(660, 268, e.acLimit + "%", 80, new Runnable() { public void run() { e.acLimit = clamp(e.acLimit - 1, 50, 100); } },
+            new Runnable() { public void run() { e.acLimit = clamp(e.acLimit + 1, 50, 100); } });
+        text("DC", 820, 276, 22, DIM, regular, Paint.Align.LEFT);
+        stepper(980, 268, e.dcLimit + "%", 80, new Runnable() { public void run() { e.dcLimit = clamp(e.dcLimit - 1, 50, 100); } },
+            new Runnable() { public void run() { e.dcLimit = clamp(e.dcLimit + 1, 50, 100); } });
+
+        label("AC charging current", 500, 352);
+        for (int k = 0; k < 3; k++) {
+            final int v = k;
+            chip(ChargePlan.CURRENT[k], 500 + k * 208, 372, 500 + k * 208 + 196, 424, e.current == v, new Runnable() { public void run() { e.current = v; } });
+        }
+        text("A preset only sets these; off-peak hours and departures stay as the car has them.", 500, 480, 17, GREY, regular, Paint.Align.LEFT);
+
+        ChargePlan d = Plans.defaultPreset(i);
+        final boolean asCame = d.name.equals(e.name) && d.acLimit == e.acLimit && d.dcLimit == e.dcLimit && d.current == e.current;
+        button("Reset", 500, 550, 660, 602, false, !asCame, new Runnable() { public void run() {
+            ChargePlan d2 = Plans.defaultPreset(i);
+            e.name = d2.name; e.acLimit = d2.acLimit; e.dcLimit = d2.dcLimit; e.current = d2.current;
+        } });
+        button("Cancel", 1076, 550, 1236, 602, false, true, new Runnable() { public void run() { presetIdx = -1; } });
+        button("Save", 1256, 550, 1420, 602, true, true, new Runnable() { public void run() {
+            if (asCame) Plans.resetPreset(ctx, i); else Plans.savePreset(ctx, i, e);
+            presetIdx = -1;
+        } });
     }
 
     /** the selected place's spot (geofence): saved from the car's position, with a radius */
