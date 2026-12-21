@@ -59,10 +59,9 @@ public final class Decoder {
         }
         s.minutesLeft = s.charging && sane(mins, 1, 6000) ? mins : -1;
 
-        if (s.fast) {
-            int dcPower = get(s, "VCRM_QCKCHRGPWR_CUSTOM");   // TO CHECK: 5 while driving, so maybe a setting
-            if (dcPower > 5 && dcPower < 4000) s.powerKw = dcPower > 400 ? dcPower / 10f : dcPower;
-        } else if (s.charging && sane(acPower, 0, 300)) {
+        // DC: no live power reading in the EV service (VCRM_QCKCHRGPWR_CUSTOM didn't follow a real
+        // fast charge, 2026-12-21; still logged). Monitor fills it in from the level's rise (DcRate).
+        if (!s.fast && s.charging && sane(acPower, 0, 300)) {
             s.powerKw = acPower / 10f;
         }
 
