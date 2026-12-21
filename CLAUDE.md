@@ -14,7 +14,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   in Park (`ChargePort`, 2026-12-21); reviews in `notes/vehicle-commands.md`),
   only through `CarWriter`, only while "Let Kilowatch change charge settings" is on (default on
   since 2026-12-18, owner's call; an owner can switch it off), each sent on the owner's tap (or
-  the owner's own automations: places on arrival, full charges), logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
+  the owner's own automations: places on arrival, full charges, Smart charging), logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
   `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
   say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
@@ -100,6 +100,22 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   set stays, unused with the mode back off) goes back on unplugging, leaving the place unplugged,
   or the switch going off. Logged in commands.log. The Charging page's waiting state reads
   "Smart charging · Starts ... · ready by ...". Not yet on a car.
+  Two more parts there, each with its own switch (2026-12-21): "Just enough for tomorrow"
+  (`smartEnough`, `smartExtra` +10/20/30 %): `Habits.dayNeed` learns a day out from each own place
+  per weekday (level at unplugging there minus the lowest plug-in level before the car is back,
+  within 36 h; the busier quarter; own day from 3, group from 4, all from 5), and
+  `JustInTime.enough` lowers the AC limit (`setTargetSOC`) to need + extra in 5 % steps, at least
+  50 %, only below the owner's limit; none during a full charge; at or above it the car doesn't
+  charge that night. "Warm the car before I leave" (`smartWarm`, `smartWarmBelow` 10 °C / 0 °C /
+  always): below that outside temperature, a departure (`setDepartTimeNClimateSet`) with climate
+  (defrost below 0 °C) at the usual time rounded down to 10 min, only that weekday, in a free slot
+  (else slot 1), not when the car's own departure already warms it then. What each part changed is
+  kept (`smartPrev`, `smartLimitPrev`/`smartLimitSet`, `smartDepPrev`/`smartDepSlot`) and put back
+  on unplugging or leaving (all), or its switch going off (that part); a limit changed since stays.
+- Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
+  plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
+  sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
+  the unplug level). Only from when trips.csv started; time unplugged isn't seen.
 - Layout (`DashView.onDraw`): drawn at 1920x720 and scaled to the view's height. With the car's
   top bar showing the view is shorter, so wider than 1920 at that scale (`lw`); the extra width
   is `E`. The rail keeps its size and the pages use E: Charging moves its right column to the

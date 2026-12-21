@@ -75,7 +75,7 @@ public final class Habits {
     }
 
     /** Monday 0 .. Sunday 6 */
-    static int day(Calendar c) {
+    public static int day(Calendar c) {
         return (c.get(Calendar.DAY_OF_WEEK) + 5) % 7;
     }
 
@@ -195,6 +195,58 @@ public final class Habits {
         List<Float> t = new ArrayList<Float>(last);
         Collections.sort(t);
         return t.get(t.size() / 2);
+    }
+
+    /** a day out is followed until the car is back at the place, at most this long */
+    static final long DAY_OUT_MS = 36 * 3600000L;
+
+    /**
+     * How much a day out from a place usually takes, in % of the battery, per weekday of leaving
+     * (Mon 0 .. Sun 6): the level at unplugging there minus the lowest level the car was plugged
+     * in at before it was back (charging elsewhere on the way counts only as far as it got low).
+     * The busier side is taken (the upper quarter), so most days fit. A day uses its own days out
+     * from 3, else its group's (weekdays or weekend) from 4, else all of them from 5; NaN before.
+     */
+    public static float[] dayNeed(List<Event> events, String where, long now, TimeZone tz) {
+        List<List<Float>> by = new ArrayList<List<Float>>();
+        for (int i = 0; i < 7; i++) by.add(new ArrayList<Float>());
+        Calendar c = Calendar.getInstance(tz);
+        for (int i = 0; i < events.size(); i++) {
+            Event e = events.get(i);
+            if (e.plug || !where.equals(e.where) || Float.isNaN(e.soc) || e.t > now || now - e.t > WINDOW_MS) continue;
+            float low = Float.NaN;
+            boolean back = false;
+            for (int j = i + 1; j < events.size(); j++) {
+                Event f = events.get(j);
+                if (f.t - e.t > DAY_OUT_MS) break;
+                if (!f.plug || Float.isNaN(f.soc)) continue;
+                low = Float.isNaN(low) ? f.soc : Math.min(low, f.soc);
+                if (where.equals(f.where)) { back = true; break; }
+            }
+            if (!back) continue;
+            c.setTimeInMillis(e.t);
+            by.get(day(c)).add(Math.max(0, e.soc - low));
+        }
+        List<Float> weekdays = new ArrayList<Float>(), weekend = new ArrayList<Float>(), all = new ArrayList<Float>();
+        for (int i = 0; i < 5; i++) weekdays.addAll(by.get(i));
+        weekend.addAll(by.get(5)); weekend.addAll(by.get(6));
+        all.addAll(weekdays); all.addAll(weekend);
+        float[] out = new float[7];
+        for (int i = 0; i < 7; i++) {
+            float v = busy(by.get(i), 3);
+            if (Float.isNaN(v)) v = busy(i < 5 ? weekdays : weekend, 4);
+            if (Float.isNaN(v)) v = busy(all, 5);
+            out[i] = v;
+        }
+        return out;
+    }
+
+    /** the upper quarter of a set (NaN with fewer than min) */
+    static float busy(List<Float> v, int min) {
+        if (v.size() < min) return Float.NaN;
+        List<Float> t = new ArrayList<Float>(v);
+        Collections.sort(t);
+        return t.get((int) Math.ceil(t.size() * 0.75) - 1);
     }
 
     /** "7:40 AM", "7:05 PM", as the app shows times (Format.clock) */

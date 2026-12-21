@@ -326,3 +326,18 @@ a car.
   the car keeps "charge only" in that window and waits there at the next plug-in, wherever it is.
   Kilowatch puts it back at the first chance (the next sample unplugged or away from the place,
   retried every minute), and the Smart charging section says when it can't.
+
+### setTargetSOC and setDepartTimeNClimateSet for Smart charging (2026-12-21)
+
+- "Just enough for tomorrow" lowers only the AC limit (DC as the car has it), through the same
+  `setTargetSOC` as presets and places, to 50-100 % in 5 % steps, and only below the limit the
+  owner (or the place sent on arrival) set. It is put back on unplugging or leaving, and only
+  while the car still has the lowered value. Risk: a day out bigger than usual starts with less
+  charge than the owner's limit; the margin (+10/20/30 %) and the busier-quarter rule are there
+  for that, and any limit the owner sets by hand (a preset) ends it for the night.
+- "Warm the car" sets one departure through the same `setDepartTimeNClimateSet` as places:
+  on, the usual time, that weekday only, climate on, defrost below 0 °C; the climate temperature
+  stays as the car has it. The other slot is sent as the car reported it. TO CHECK on a car:
+  whether a departure set this way changes when the car charges (the car's own departure-time
+  charging) alongside the off-peak window Smart charging sets; both aim at the same time.
+

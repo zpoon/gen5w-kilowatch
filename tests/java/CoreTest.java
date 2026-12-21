@@ -577,6 +577,46 @@ public class CoreTest {
             "just in time: never earlier than the owner's off-peak start");
     }
 
+    static void justEnough() {
+        // three weeks: leave Home 8:00 at 80 %, plug in at Work at 70 %, back Home at 62 % (Fridays 45 %)
+        java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
+        for (int d = 0; d < 21; d++) {
+            if (d % 7 >= 5) continue;
+            ev.add(new Habits.Event(jt(d, 8, 0), false, "Home", 80));
+            ev.add(new Habits.Event(jt(d, 9, 0), true, "Work", 70));
+            ev.add(new Habits.Event(jt(d, 17, 0), false, "Work", 75));
+            ev.add(new Habits.Event(jt(d, 18, 0), true, "Home", d % 7 == 4 ? 45 : 62));
+        }
+        float[] need = Habits.dayNeed(ev, "Home", jt(21, 19, 0), UTC);
+        check(need[0] == 18f && need[4] == 35f, "just enough: Mondays take 18 %, Fridays 35 %: " + need[0] + ", " + need[4]);
+        check(need[5] == 18f, "just enough: no Saturdays yet, all days' busier side: " + need[5]);
+        check(Float.isNaN(Habits.dayNeed(ev, "Gym", jt(21, 19, 0), UTC)[0]), "just enough: nothing learned for a place never left");
+        check(JustInTime.enough(18, 20, 80) == 50, "just enough: 18 + 20 = 38, at least 50 %");
+        check(JustInTime.enough(35, 20, 80) == 55, "just enough: 35 + 20 = 55 %");
+        check(JustInTime.enough(62, 20, 80) == -1, "just enough: 82 isn't below the owner's 80 %: left");
+        check(JustInTime.enough(Float.NaN, 20, 80) == -1, "just enough: nothing learned: left");
+    }
+
+    static void care() {
+        int dec = 2026 * 12 + 11;
+        java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
+        ev.add(new Habits.Event(jt(0, 18, 0), true, "Home", 40));
+        ev.add(new Habits.Event(jt(1, 8, 0), false, "Home", 100));
+        java.util.List<Sessions.Session> h = new java.util.ArrayList<Sessions.Session>();
+        Sessions.Session x = new Sessions.Session();
+        x.kind = "ac"; x.start = jt(0, 18, 5); x.end = jt(0, 23, 0); x.soc0 = 40; x.soc1 = 100;
+        h.add(x);
+        float[][] m = Care.monthly(ev, h, dec, 1, UTC);
+        // 9 h resting at 100 %, plus the last sixth of 4 h 55 min of charging above 90 %
+        check(Math.abs(m[0][0] - 9.82f) < 0.01f && Math.abs(m[0][1] - 14f) < 0.01f, "care: 9.8 h at 90 %+ of 14 h: " + m[0][0] + " of " + m[0][1]);
+        check(Math.abs(Care.average(m[0]) - 89.1f) < 0.1f, "care: average level plugged in: " + Care.average(m[0]));
+        // just in time: the same charge ending at 7:00, an hour before leaving
+        x.start = jt(1, 2, 5); x.end = jt(1, 7, 0);
+        m = Care.monthly(ev, h, dec, 1, UTC);
+        check(Math.abs(m[0][0] - 1.82f) < 0.01f, "care: charged just in time, 1.8 h at 90 %+: " + m[0][0]);
+        check(Care.monthly(ev, h, dec + 1, 1, UTC)[0][1] == 0, "care: other months empty");
+    }
+
     static void exactMode() {
         Snapshot s = Decoder.decode(ac(), 1000);
         s.groups.put("getLastEconomicChargeTime", new int[] { 23, 0, 6, 0, 23, 0, 6, 0, 0, 0, 0, 0 });
@@ -815,6 +855,8 @@ public class CoreTest {
         energy();
         habits();
         justInTime();
+        justEnough();
+        care();
         exactMode();
         dcService();
         offPeakMode();

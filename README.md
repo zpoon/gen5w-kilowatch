@@ -18,7 +18,12 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 - **Open the charge port** from the screen, in Park, with one tap, or from a ★ key.
 - **Stop charging,** AC or fast charging, with one button (the car has none of its own). Kilowatch lowers the charge limit to just below the battery level, and puts your limits back when you unplug or tap *Put limits back*. Works above 50%, the car's lowest limit.
 - **A pop-up when a charge ends** while you're in the car: complete, or stopped short of the limit (over any screen; can be switched off).
-- **Smart charging: ready just in time** (off until you switch it on). Kilowatch learns when you usually leave each of your places and how fast each one charges, then has the car wait so charging ends shortly before you leave, instead of the battery sitting full all night. It uses the car's own off-peak schedule and puts yours back when you unplug.
+- **Smart charging** (each part off until you switch it on). Kilowatch learns when you usually leave each of your places, how fast each one charges and how much a usual day takes:
+  - **Ready just in time**: the car waits, so charging ends shortly before you leave instead of the battery sitting full all night.
+  - **Just enough for tomorrow**: the limit goes down to what that day usually needs plus a margin, or no charge at all when the battery already covers it.
+  - **Warm the car before I leave**: on cold nights, a departure with climate at your usual time, so the car warms up from the wall.
+  Your own settings go back when you unplug.
+- **Battery care score** on the History page: hours each month the battery sat plugged in at 90 % or more, and its average level.
 - **A plug-in reminder** (off until you switch it on): arriving at one of your places below a level you choose, the car's pop-up reminds you to plug in.
 - **Charged while the car was off?** Kilowatch works out what was added from the battery level before and after, and logs it as a session.
 
