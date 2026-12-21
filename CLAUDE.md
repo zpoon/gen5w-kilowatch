@@ -124,13 +124,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   key changed later in the car's settings stays. preun.sh puts a key that points at either
   action back to None and notes the action (`star.head`/`star.wheel` in the state folder; an
   empty note from before the charge port means Precondition), so an update's post.sh points it
-  back. Test: `tests/test_star.sh`. Not yet tried on a car.
+  back. Test: `tests/test_star.sh`. The Star keys page changes each key on its own thread (`StarKey.change`, no shared lock: #36, where 15-second waits of the wheel's setter for a root service that never answered held a class lock both setters shared, so taps did nothing); the choice shows at once, then how it ended (`headSaid`/`wheelSaid`) or that it isn't going through (6 s head unit, 20 s wheel). With HMG-API (`/system/framework/hmgapi-hook.jar`) the wheel's row is read-only and points at the car's button settings. The head unit's key set from the app and the charge port action are confirmed on a car (#36).
 - `ChargePort` (2026-12-21): the Open charge port button under the car on the Charging page,
   shown only in Park (`MICOM_GEAR_P`, the system service's `getGearPStatus`) and not plugged in.
   `requestChargeLockDoor(false)` on the body control service (open; never `true`), as
   eclipseempire's hkmc-chargeport-button (MIT, `NOTICE.md`; confirmed on a US Ioniq 5 260507);
   the door's status from a body-control listener (`onCDMChanged`) into the raw signals
-  (`BCM_CDM_TYPE`/`STATE`/`WARN`, values TO CHECK). Not yet tried on a car with Kilowatch.
+  (`BCM_CDM_TYPE`/`STATE`/`WARN`). First seen on an owner's car (#36, 2026-12-21: the button and the head unit's ★ both opened the door): `BCM_CDM_STATE` 2 -> 1 about 2 s after the open request, warning 1; a request while it reads 1 changes nothing. So 2 closed, 1 open (TO CHECK against a closing door; the type and warning values still unknown).
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
