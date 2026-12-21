@@ -202,7 +202,7 @@ public final class Habits {
 
     /**
      * How much a day out from a place usually takes, in % of the battery, per weekday of leaving
-     * (Mon 0 .. Sun 6): the level at unplugging there minus the lowest level the car was plugged
+     * (Mon 0 .. Sun 6), from its departures (as departures() counts them): the level at unplugging minus the lowest level the car was plugged
      * in at before it was back (charging elsewhere on the way counts only as far as it got low).
      * The busier side is taken (the upper quarter), so most days fit. A day uses its own days out
      * from 3, else its group's (weekdays or weekend) from 4, else all of them from 5; NaN before.
@@ -214,6 +214,9 @@ public final class Habits {
         for (int i = 0; i < events.size(); i++) {
             Event e = events.get(i);
             if (e.plug || !where.equals(e.where) || Float.isNaN(e.soc) || e.t > now || now - e.t > WINDOW_MS) continue;
+            // only departures: unplugging after an overnight stay there (not a top-up or a re-plug)
+            Event before = i > 0 ? events.get(i - 1) : null;
+            if (before == null || !before.plug || !where.equals(before.where) || e.t - before.t < MIN_STAY_MS) continue;
             float low = Float.NaN;
             boolean back = false;
             for (int j = i + 1; j < events.size(); j++) {
@@ -258,6 +261,9 @@ public final class Habits {
     /** the usual departures in words: "weekdays 7:40, Sat 9:30" ("" when none) */
     public static String describe(Departures d) {
         StringBuilder b = new StringBuilder();
+        boolean every = d.minute[0] >= 0;
+        for (int i = 1; i < 7; i++) every &= d.minute[i] == d.minute[0];
+        if (every) return "every day " + clock(d.minute[0]);
         boolean weekdays = d.minute[0] >= 0;
         for (int i = 1; i < 5; i++) weekdays &= d.minute[i] == d.minute[0];
         int from = 0;

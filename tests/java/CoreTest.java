@@ -577,6 +577,12 @@ public class CoreTest {
             "just in time: never earlier than the owner's off-peak start");
     }
 
+    static void limitUnits() {
+        check(Decoder.percent(200) == 100 && Decoder.percent(160) == 80 && Decoder.percent(100) == 50,
+            "limits: the car's half steps, 100 is 50 %: " + Decoder.percent(100));
+        check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
+    }
+
     static void justEnough() {
         // three weeks: leave Home 8:00 at 80 %, plug in at Work at 70 %, back Home at 62 % (Fridays 45 %)
         java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
@@ -856,6 +862,7 @@ public class CoreTest {
         habits();
         justInTime();
         justEnough();
+        limitUnits();
         care();
         exactMode();
         dcService();

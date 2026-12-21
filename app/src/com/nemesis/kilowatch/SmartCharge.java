@@ -88,13 +88,16 @@ final class SmartCharge {
             trim(store);
             unplugged = !s.plugged;
             pluggedIn = s.plugged;
+            // an unplug is seen on one sample only: keep it until everything is back
+            if (unplugged && (pending(p) != 0 || busy)) p.edit().putBoolean("smartBack", true).apply();
         }
 
         // putting the car's settings back: all of them on unplugging or leaving, a part when its switch goes off
         int pend = pending(p);
         String at = p.getString("smartPlace", "");
+        if (pend == 0 && !busy && p.getBoolean("smartBack", false)) p.edit().remove("smartBack").apply();
         if (pend != 0 && !busy) {
-            int parts = unplugged || (!s.plugged && !at.equals(where)) ? pend
+            int parts = p.getBoolean("smartBack", false) || (!s.plugged && !at.equals(where)) ? pend
                 : (on(c) ? 0 : SCHED) | (enough(c) ? 0 : LIMIT) | (warm(c) ? 0 : DEP);
             if ((parts & pend) != 0) {
                 if (s.time - restoreTried > 60000) { restoreTried = s.time; restore(c, s, parts); }
@@ -110,7 +113,8 @@ final class SmartCharge {
         boolean due = (pendingAt > 0 && s.time >= pendingAt) || pluggedIn;
         if (!due) return;
         pendingAt = 0;
-        if (!any(c) || !own || s.fast || busy) return;
+        if (busy && any(c) && own) { pendingAt = s.time + 5000; return; }   // a change still going out: shortly
+        if (!any(c) || !own || s.fast) return;
         if (pend != 0 && at.equals(where)) return;   // already planned for this stay
         plan(c, s, where);
     }
@@ -220,8 +224,9 @@ final class SmartCharge {
                 d.minutes = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
                 d.days[day] = true;
                 if (covered(car, d)) why.add("your own departure already warms the car then");
+                else if (car.deps[0].on && car.deps[1].on) why.add("both of the car's departures are in use");
                 else {
-                    slot = !car.deps[0].on ? 0 : !car.deps[1].on ? 1 : 0;
+                    slot = !car.deps[0].on ? 0 : 1;
                     want.deps[slot] = d;
                     said.add("warms the car for " + Format.clock(dep) + (d.defrost ? " with defrost" : ""));
                 }
@@ -236,6 +241,7 @@ final class SmartCharge {
         final JustInTime.Plan fPlan = plan;
         final int fLowered = lowered, fSlot = slot;
         final String what = join(said, "; ") + (dep > 0 ? " (you usually leave at " + Format.clock(dep) + ")" : "");
+        final String skipped = why.isEmpty() ? "" : " · not: " + join(why, "; ");
         busy = true;
         new Thread(new Runnable() {
             public void run() {
@@ -248,7 +254,10 @@ final class SmartCharge {
                         if (!p.contains("smartLimitPrev")) e.putInt("smartLimitPrev", car.acLimit);
                         e.putInt("smartLimitSet", fLowered);
                     }
-                    if (fSlot >= 0 && !p.contains("smartDepPrev")) e.putString("smartDepPrev", depStr(car.deps[fSlot])).putInt("smartDepSlot", fSlot);
+                    if (fSlot >= 0) {
+                        if (!p.contains("smartDepPrev")) e.putString("smartDepPrev", depStr(car.deps[fSlot])).putInt("smartDepSlot", fSlot);
+                        e.putInt("smartDepSet", want.deps[fSlot].minutes);
+                    }
                     e.apply();
                     CarWriter.log(c, "smart charging: " + where + ", " + what + (fPlan == null ? "" : String.format(java.util.Locale.US,
                         "; %.1f kWh at %.1f kW", fPlan.kwh, fPlan.kwh / fPlan.hours * 1.15f)));
@@ -257,7 +266,7 @@ final class SmartCharge {
                     if (fPlan != null) e.putString("smartActive", save(fPlan));
                     e.apply();
                     if (fPlan != null) active = fPlan;
-                    status = "At " + where + ": " + what;
+                    status = "At " + where + ": " + what + skipped;
                     Monitor.notice("Smart charging: " + what + (r == null || r.isEmpty() ? "" : ". " + r.get(r.size() - 1)));
                 } finally {
                     busy = false;
@@ -312,7 +321,11 @@ final class SmartCharge {
         if ((todo & DEP) != 0) {
             int k = p.getInt("smartDepSlot", 0);
             ChargePlan.Departure d = parseDep(p.getString("smartDepPrev", ""));
-            if (d != null && car.hasDepartures() && k >= 0 && k < 2) { back.deps[k] = d; what.add("departure " + (k + 1)); }
+            // only while the slot still has ours: a departure changed in the car since stays
+            int set = p.getInt("smartDepSet", -1);
+            if (d != null && car.hasDepartures() && k >= 0 && k < 2 && car.deps[k].on && car.deps[k].minutes == set) {
+                back.deps[k] = d; what.add("departure " + (k + 1));
+            }
         }
         final Changes ch = Changes.between(car, back);
         busy = true;
@@ -335,9 +348,9 @@ final class SmartCharge {
         SharedPreferences.Editor e = p.edit();
         if ((parts & SCHED) != 0) { e.remove("smartPrev").remove("smartActive"); active = null; }
         if ((parts & LIMIT) != 0) e.remove("smartLimitPrev").remove("smartLimitSet");
-        if ((parts & DEP) != 0) e.remove("smartDepPrev").remove("smartDepSlot");
+        if ((parts & DEP) != 0) e.remove("smartDepPrev").remove("smartDepSlot").remove("smartDepSet");
         e.apply();
-        if ((pending(p) & ~parts) == 0) p.edit().remove("smartPlace").apply();
+        if (pending(p) == 0) p.edit().remove("smartPlace").remove("smartBack").apply();
     }
 
     /** a departure as "on,minutes,days(1/0 x7),climate,defrost" */

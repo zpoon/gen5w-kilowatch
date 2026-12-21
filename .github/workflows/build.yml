@@ -87,6 +87,9 @@ jobs:
           sh tests/test_star.sh
           KWT_SH=mksh sh tests/test_star.sh
 
+      - name: Test Smart charging against a stand-in car
+        run: sh tests/test_smart.sh
+
       - name: Test the server
         run: python3 -I server/test_cloud.py
 

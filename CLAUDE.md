@@ -111,7 +111,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (defrost below 0 °C) at the usual time rounded down to 10 min, only that weekday, in a free slot
   (else slot 1), not when the car's own departure already warms it then. What each part changed is
   kept (`smartPrev`, `smartLimitPrev`/`smartLimitSet`, `smartDepPrev`/`smartDepSlot`) and put back
-  on unplugging or leaving (all), or its switch going off (that part); a limit changed since stays.
+  on unplugging or leaving (all), or its switch going off (that part); a limit changed since stays,
+  and a departure only while its slot still has ours. An unplug is remembered (`smartBack`) until
+  everything is back. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
+  `tests/smart`; CI).
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
   plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
