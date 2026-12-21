@@ -39,8 +39,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version stays 0.1.0 until the first release (owner's call, 2026-12-08): test builds don't
-  bump it (`VERSION`, the manifest, `kilowatch/mod.json`). Builds come from GitHub Actions
+- Version: 0.1.0 released 2026-12-21; the next is 0.1.1, a full release with no beta (owner's
+  call, 2026-12-21). Bump once per release, not per change (`VERSION`, the manifest,
+  `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
   the hand-made test1-test13, codes 1-13); a pre-release tagged `v<VERSION>-beta.<k>` builds
