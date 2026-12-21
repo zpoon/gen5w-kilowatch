@@ -29,7 +29,8 @@ final class ChargePort {
 
     static final String GEAR_P = "MICOM_GEAR_P", TYPE = "BCM_CDM_TYPE", STATE = "BCM_CDM_STATE", WARN = "BCM_CDM_WARN";
 
-    private static Object sys, bcm;
+    private static Object sys;
+    private static volatile Object bcm;
     private static volatile Integer type, state, warn;
     private static volatile long changed, tried;
     private static volatile boolean listening;
@@ -67,11 +68,20 @@ final class ChargePort {
         }
     }
 
+    /** one open at a time (button and star keys); not the class lock, which park() takes with every reading */
+    private static final Object OPEN = new Object();
+
     /**
      * Asks the car to open the charge port door. Returns what to show: sent (and whether the
-     * door's state changed within 4 s), or why not.
+     * door's state changed within 4 s), or why not. Waits up to 4 s, so never on the main thread.
+     * It used to hold the class lock for that wait, so the reading loop's park() (on the main
+     * thread) waited too and the screen froze for up to 4 s after a tap.
      */
-    static synchronized String open(Context c) {
+    static String open(Context c) {
+        synchronized (OPEN) { return openNow(c); }
+    }
+
+    private static String openNow(Context c) {
         if (!CarWriter.allowed(c)) return "Changing settings is switched off: switch it on in Settings.";
         Integer p = park();
         if (p == null) return "Can't read the gear: nothing sent.";
@@ -79,10 +89,11 @@ final class ChargePort {
         Integer before = state;
         long since = changed;
         try {
+            Object bcm = ChargePort.bcm;
             if (bcm == null) {
                 Object b = service("BCM_SERVICE");
                 if (b == null) return "The body control service isn't answering: nothing sent.";
-                bcm = Class.forName("com.hkmc.bcm.IBCMService$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+                bcm = ChargePort.bcm = Class.forName("com.hkmc.bcm.IBCMService$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
             }
             Class.forName("com.hkmc.bcm.IBCMService").getMethod("requestChargeLockDoor", boolean.class).invoke(bcm, false);
         } catch (Throwable t) {

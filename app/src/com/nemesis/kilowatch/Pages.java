@@ -50,7 +50,7 @@ final class Pages {
             + "document.getElementById('t').textContent=warm?'Warming the battery':(T[j.state]||j.state);"
             + "var lim=j.state=='dc'?j.limit_dc:j.limit_ac;"
             + "document.getElementById('s').textContent=(j.charging?f(j.power_kw,1)+' kW · ':'')+(lim?'limit '+lim+'%':'');"
-            + "var h='';if(j.charging){h+=row('Power',f(j.power_kw,1)+' kW')+row('Time to limit',dur(j.minutes_left));"
+            + "var h='';if(j.charging){h+=row('Power',f(j.power_kw,1)+(j.power_estimated?' kW (estimated)':' kW'))+row('Time to limit',dur(j.minutes_left));"
             + "if(j.minutes_left!=null)h+=row('Ready by',new Date(j.time+j.minutes_left*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}"
             + "if(j.session_kwh!=null)h+=row('Added this session',f(j.session_kwh,1)+' kWh');"
             + "h+=row('Range',f(j.range,0)+' '+j.range_unit)+row('AC limit',j.limit_ac==null?'—':j.limit_ac+'%')+row('DC limit',j.limit_dc==null?'—':j.limit_dc+'%');"

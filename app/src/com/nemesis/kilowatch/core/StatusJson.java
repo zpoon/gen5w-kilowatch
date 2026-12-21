@@ -34,6 +34,7 @@ public final class StatusJson {
         bool(b, "plugged", s.plugged);
         bool(b, "charging", s.charging);
         num(b, "power_kw", s.powerKw);
+        bool(b, "power_estimated", s.powerEstimated);   // DC: from the level's rise (DcRate)
         num(b, "minutes_left", s.minutesLeft);
         float r = s.rangeKm;
         num(b, "range", Float.isNaN(r) ? r : s.miles ? r / 1.609344f : r);
