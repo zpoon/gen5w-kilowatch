@@ -276,6 +276,10 @@ public final class Preview {
             k.setTimeInMillis(jp.start);
             jp.startMin = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
             v.page = 3; v.section = 3; v.learned = null; shot(v, out, "8d3-smart-charging-tonight");
+            // a night that ended short: paused at Home, with Resume
+            ctx.getSharedPreferences("settings", 0).edit().putString("smartPaused:Home", System.currentTimeMillis() + ",58,80").apply();
+            v.learned = null; shot(v, out, "8d4-smart-charging-paused");
+            ctx.getSharedPreferences("settings", 0).edit().remove("smartPaused:Home").apply();
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
             shot(v, out, "1d-smart-charging-waiting");

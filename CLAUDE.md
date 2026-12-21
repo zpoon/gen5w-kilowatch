@@ -102,6 +102,22 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   set stays, unused with the mode back off) goes back on unplugging, leaving the place unplugged,
   or the switch going off. Logged in commands.log. The Charging page's waiting state reads
   "Smart charging · Starts ... · ready by ...". Not yet on a car.
+  Not leaving the car short (2026-12-21, edge-case review; aim: a minimum charge first, at the lowest
+  cost, battery health after): with the owner's "only" window the charge must be done by its end
+  (`JustInTime`: ready = min(ready, owner's end)); a limit above the one planned for (`smartFor`,
+  2 min after planning, `smartAt`) puts the schedule back and plans it again (`smartReplan`, schedule
+  only, `plan(..., SCHED)`); "Skip tonight" (Charging page, in place of Precondition while waiting;
+  `SmartCharge.skip`, `smartSkip` = the place) puts the schedule and limit back and plans nothing
+  more until unplugged or away, the warm-up stays; holding back only at Home (Plans' first place)
+  unless "All my places" (`smartAll`); at unplugging, a plan past its ready time more than
+  `MISS_MARGIN` (5) under its limit (or a lower limit since, e.g. a stop) pauses "Ready just in time"
+  at that place (`smartPaused:<place>`, Settings shows it with Resume); switching "allow changes" off
+  with anything pending puts it all back first (`putBackThenOff`, `smartOffAfter`), then goes off;
+  the warm-up only while plugged in or at `WARM_UNPLUGGED_MIN` (50 %) or more, else it waits for the
+  plug (`smartWarmLater`, planned with `plan(..., DEP)` at plug-in). Not handled yet: cold nights
+  (speed learned in milder weather, more use per day), a lower charging current than when the speed
+  was learned, irregular early departures, and the floor's all-or-nothing (it can't charge to the
+  floor, then wait, without the head unit awake). Tests: `tests/test_smart.sh` nights 9-13.
   Two more parts there, each with its own switch (2026-12-21): "Just enough for tomorrow"
   (`smartEnough`, `smartExtra` +10/20/30 %): `Habits.dayNeed` learns a day out from each own place
   per weekday (level at unplugging there minus the lowest plug-in level before the car is back,

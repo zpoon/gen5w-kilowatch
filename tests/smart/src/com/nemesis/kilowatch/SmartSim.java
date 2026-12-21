@@ -64,15 +64,17 @@ public class SmartSim {
         int ac = HevSource.f.get("TARGET_SOC_SLOW") / 2;
         check(ac < 80 && ac >= 50, "limit lowered for tomorrow: " + ac);
         check(econ()[8] == 3, "off-peak only for the night: " + Arrays.toString(econ()));
-        int[] d1 = dep();
-        check(d1[10 + 9] == 1 && d1[10] == 7 && d1[11] == 4 && d1[24] == 1, "warm-up on departure 2 at 7:40 with climate: " + Arrays.toString(d1));
-        check(d1[9] == 1 && d1[0] == 7 && d1[1] == 3, "departure 1 untouched");
+        check(Arrays.equals(dep(), dep0), "unplugged at 45 %: no warm-up yet (it would run on the battery)");
+        check(SmartCharge.status.contains("waits for the plug"), "and it says so: " + SmartCharge.status);
 
-        // plug in 10 min later: already planned, nothing more
+        // plug in 10 min later: the warm-up goes in, nothing else changes
         HevSource.sent.clear();
         SmartCharge.step(c, snap(t + 10 * 60000, 45, true));
         settle();
-        check(HevSource.sent.isEmpty(), "plugging in: already planned for this stay");
+        int[] d1 = dep();
+        check(d1[10 + 9] == 1 && d1[10] == 7 && d1[11] == 4 && d1[24] == 1, "plugged in: warm-up on departure 2 at 7:40 with climate: " + Arrays.toString(d1));
+        check(d1[9] == 1 && d1[0] == 7 && d1[1] == 3, "departure 1 untouched");
+        check(HevSource.sent.size() == 1 && HevSource.sent.get(0).startsWith("setDepartTimeNClimateSet"), "only the departure sent: " + HevSource.sent);
 
         // the next morning: unplug at 7:40 -> everything back
         HevSource.sent.clear();
@@ -165,6 +167,97 @@ public class SmartSim {
         SmartCharge.step(c, snap(t + 13 * H, 70, false));
         settle();
         check(SmartCharge.pending(sp) == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160, "unplug: all back");
+
+        // ninth: the owner raises the limit to 100 % after tonight was planned: the start moves earlier
+        t += D;
+        HevSource.f.put("DATC_OUTSIDE_TEMP", 150);   // mild: no warm-up in the way
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        long start0 = SmartCharge.active == null ? -1 : SmartCharge.active.start;
+        HevSource.f.put("TARGET_SOC_SLOW", 200);
+        SmartCharge.step(c, snap(t + 3 * 60000, 45, true));   // sees 100 % > tonight's limit: schedule back
+        settle();
+        SmartCharge.step(c, snap(t + 4 * 60000, 45, true));   // and planned again
+        settle();
+        long start1 = SmartCharge.active == null ? -1 : SmartCharge.active.start;
+        check(econ()[8] == 3 && start0 > 0 && start1 > 0 && start1 < start0 && sp.getInt("smartFor", -1) == 100,
+            "limit raised to 100 %: planned again, " + (start0 - start1) / 60000 + " min earlier, from " + econ()[0] + ":" + econ()[1] + "0");
+        SmartCharge.step(c, snap(t + 13 * H, 100, false));
+        settle();
+        check(SmartCharge.pending(sp) == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 200 && econ()[8] == 0, "unplug: schedule back, the owner's 100 % stays");
+        HevSource.f.put("TARGET_SOC_SLOW", 160);
+
+        // tenth: "Skip tonight": schedule and limit back at once, not planned again this stay
+        t += D;
+        HevSource.f.put("DATC_OUTSIDE_TEMP", 20);
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(econ()[8] == 3 && dep()[19] == 1, "planned (schedule and warm-up)");
+        SmartCharge.skip(c);
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        settle();
+        check(econ()[8] == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160 && dep()[19] == 1 && SmartCharge.active == null,
+            "skipped: schedule and limit back, warm-up kept");
+        Monitor.place = "";
+        SmartCharge.step(c, snap(t + 2 * 60000, 60, true));
+        Monitor.place = "Home";
+        SmartCharge.step(c, snap(t + 3 * 60000, 60, true));   // "arriving" again (a GPS blip): still skipped
+        SmartCharge.step(c, snap(t + 3 * 60000 + 31000, 60, true));
+        settle();
+        check(econ()[8] == 0, "a blip in the place doesn't plan it again");
+        SmartCharge.step(c, snap(t + 13 * H, 80, false));
+        settle();
+        check(SmartCharge.pending(sp) == 0 && !sp.contains("smartSkip") && Arrays.equals(dep(), dep0), "unplug: warm-up back, skip over");
+
+        // eleventh: a night that ended short (the charger never started): paused at Home until resumed
+        t += D;
+        HevSource.f.put("DATC_OUTSIDE_TEMP", 150);
+        sp.edit().putBoolean("smartEnough", false).apply();   // planned for the owner's 80 %
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(econ()[8] == 3, "planned");
+        SmartCharge.step(c, snap(t + 13 * H + 40 * 60000, 46, false));   // unplugged at 7:40 at 46 %: barely charged
+        settle();
+        check(SmartCharge.paused(c, "Home") != null && SmartCharge.pending(sp) == 0, "ended short: paused at Home, all back");
+        t += D;
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(econ()[8] == 0 && SmartCharge.status.contains("paused"), "next night: nothing held back: " + SmartCharge.status);
+        SmartCharge.step(c, snap(t + 13 * H, 70, false));
+        settle();
+        SmartCharge.resume(c, "Home");
+        check(SmartCharge.paused(c, "Home") == null, "resumed");
+        sp.edit().putBoolean("smartEnough", true).apply();
+
+        // twelfth: switching "allow changes" off while the car waits: everything back first, then off
+        t += D;
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(econ()[8] == 3, "planned");
+        check(SmartCharge.putBackThenOff(c) && sp.getBoolean("allowChanges", true), "switch-off waits for the put-back");
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        settle();
+        SmartCharge.step(c, snap(t + 2 * 60000, 45, true));
+        check(econ()[8] == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160 && !sp.getBoolean("allowChanges", true),
+            "all back, then changes off");
+        sp.edit().putBoolean("allowChanges", true).apply();
+        SmartCharge.step(c, snap(t + 13 * H, 70, false));
+        settle();
+
+        // thirteenth: at Work (a shared charger) nothing is held back unless "all my places" is chosen
+        t += D;
+        StringBuilder wb = new StringBuilder(fs.read(Habits.LOG));
+        for (int d = 0; d < 21; d++) {
+            wb.append(new Habits.Event(mon + d * D + 9 * H, true, "Work", 40).line()).append('\n');
+            wb.append(new Habits.Event(mon + d * D + 17 * H, false, "Work", 80).line()).append('\n');
+        }
+        fs.write(Habits.LOG, wb.toString());
+        sp.edit().putBoolean("smartEnough", false).putBoolean("smartWarm", false).apply();
+        Monitor.place = "Work";
+        long work = t + 15 * H;   // 9:00 the next day
+        SmartCharge.step(c, snap(work - 8 * H, 45, true));   // plugged in at 1:00, leaves 17:00
+        settle();
+        check(econ()[8] == 0 && SmartCharge.status.contains("Home only"), "Work: not held back: " + SmartCharge.status);
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

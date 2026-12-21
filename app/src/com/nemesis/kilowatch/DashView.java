@@ -517,7 +517,12 @@ final class DashView extends View {
 
         // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
         final Precondition pc = PrecondControl.state;
-        if (pc.offered(s) && !(s.charging && !pc.shownOn(s))) {   // while charging, Stop comes first
+        if (SmartCharge.active != null && s.plugged && s.state == Snapshot.State.WAITING) {
+            // Smart charging is holding the charge back: skip it tonight (the car's own schedule and limit back now)
+            button("Skip tonight", 154, 600, 502, 652, false, CarWriter.allowed(getContext()), new Runnable() { public void run() {
+                SmartCharge.skip(getContext()); } });
+            text("Back to the car's own schedule and limit", cx, 680, 15, GREY, regular, Paint.Align.CENTER);
+        } else if (pc.offered(s) && !(s.charging && !pc.shownOn(s))) {   // while charging, Stop comes first
             boolean shown = pc.shownOn(s);
             final Snapshot snap = s;
             precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
@@ -2118,11 +2123,17 @@ final class DashView extends View {
     }
 
     private void secChanges(final SharedPreferences sp, final Context ctx, boolean allow) {
+        boolean offing = allow && SmartCharge.offPending(ctx);
         switchRow("Let Kilowatch change charge settings",
+            offing ? "Putting Smart charging's changes back first, then off." :
             allow ? "On: each change is sent when you tap it, logged, and read back from the car." : "Off: Kilowatch only reads.",
             allow ? CYAN : GREY, allow, 160, new Runnable() { public void run() {
-                sp.edit().putBoolean("allowChanges", !sp.getBoolean("allowChanges", true)).apply();
-                CarWriter.log(ctx, "changes " + (sp.getBoolean("allowChanges", true) ? "allowed" : "off"));
+                boolean on = sp.getBoolean("allowChanges", true);
+                // Smart charging's changes go back first: with changes off they couldn't, and the car
+                // would keep, say, "charge only 3-10 AM" at every charger
+                if (on && SmartCharge.putBackThenOff(ctx)) return;
+                sp.edit().remove("smartOffAfter").putBoolean("allowChanges", !on).apply();
+                CarWriter.log(ctx, "changes " + (!on ? "allowed" : "off"));
             } });
         wrap("This covers everything Kilowatch can send to the car: charge limits, AC current, off-peak hours and departures "
             + "(presets and places on the Plan page, and places on arrival), full charges, Stop charging, and preconditioning. "
@@ -2193,7 +2204,7 @@ final class DashView extends View {
         final int buf = SmartCharge.buffer(ctx), extra = SmartCharge.extra(ctx), below = SmartCharge.warmBelow(ctx);
         boolean f = s != null && s.fahrenheit;
         // three parts, each with its switch, a line on what it does and its one choice
-        smartRow("Ready just in time", on ? "Charging ends " + buf + " min before you usually leave, instead of the battery waiting full all night. Below " + SmartCharge.floor(ctx) + "% it charges right away."
+        smartRow("Ready just in time", on ? "Charging ends " + buf + " min before you usually leave. Never held back below " + SmartCharge.floor(ctx) + "%."
                 : "Off: the car charges as soon as it's plugged in, or as its own off-peak schedule says.",
             on, 150, "smartOn");
         for (int i = 0; i < SmartCharge.BUFFERS.length; i++) {
@@ -2209,6 +2220,10 @@ final class DashView extends View {
             float x = 1590 + E + i * 80;
             chip(fl + "%", x, 178, x + 70, 210, fl == floor, new Runnable() { public void run() { sp.edit().putInt("smartFloor", fl).apply(); } });
         }
+        // where it may hold a charge back: Home only (a shared or public charger may end an idle session or charge idle fees)
+        final boolean all = SmartCharge.allPlaces(ctx);
+        chip("Home only", 664, 194, 794, 224, !all, new Runnable() { public void run() { sp.edit().putBoolean("smartAll", false).apply(); } });
+        chip("All my places", 804, 194, 964, 224, all, new Runnable() { public void run() { sp.edit().putBoolean("smartAll", true).apply(); } });
         smartRow("Just enough for tomorrow", enough ? "The AC limit goes down to what that day usually uses, plus " + extra + "%, or no charge at all when the battery covers it."
                 : "Off: the car charges to your limit.",
             enough, 268, "smartEnough");
@@ -2241,6 +2256,15 @@ final class DashView extends View {
         text("What Kilowatch has learned", 664, 514, 20, TEXT, regular, Paint.Align.LEFT);
         float y = 546;
         for (String l : learned) { if (y > 650) break; y = wrap(l, 664, y, 1180 + E, 17, DIM) + 2; }
+        // paused at a place after a night that ended short: say so, with Resume
+        java.util.List<String> pausedAt = SmartCharge.pausedPlaces(ctx);
+        if (!pausedAt.isEmpty()) {
+            final String pl = pausedAt.get(0);
+            wrap("Ready just in time " + SmartCharge.paused(ctx, pl), 664, Math.min(y + 6, 672), 1560 + E, 17, AMBER);
+            button("Resume", 1660 + E, Math.min(y - 18, 646), 1856 + E, Math.min(y + 26, 690), false, true,
+                new Runnable() { public void run() { SmartCharge.resume(ctx, pl); } });
+            return;
+        }
         String st = SmartCharge.active != null
             ? "Now: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) + ", ready by " + Format.clock(SmartCharge.active.ready)
                 + " (you usually leave at " + Format.clock(SmartCharge.active.departure) + ")"

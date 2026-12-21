@@ -576,10 +576,19 @@ public class CoreTest {
         check(JustInTime.plan(now, 79.5f, 80, 77.4f, 7.2f, dep, 30, null, false, UTC) == null, "just in time: already at the limit, nothing");
         check(JustInTime.plan(jt(1, 2, 0), 40, 80, 77.4f, 7.2f, dep, 30, null, false, UTC) == null, "just in time: needs to start now, nothing");
         check(JustInTime.plan(now, 40, 80, 77.4f, Float.NaN, dep, 30, null, false, UTC) == null, "just in time: speed not learned, nothing");
-        // the owner's own off-peak hours 23:00-6:00 (only): it starts later inside them, ends at 6:00
+        // the owner's own off-peak hours 23:00-6:00 (only): it starts later inside them and is done by their end,
+        // 6:00, not by 7:10 (the car stops at 6:00): 1.24 h + 10 min before 6:00 = 4:36 -> 4:30
         p = JustInTime.plan(now, 70, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC);
-        check(p != null && p.startMin == 5 * 60 + 40 && p.endMin == 6 * 60, "just in time: inside the owner's window, its end kept: "
+        check(p != null && p.startMin == 4 * 60 + 30 && p.endMin == 6 * 60 && p.ready == jt(1, 6, 0),
+            "just in time: inside the owner's window, done by its end: "
             + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
+        // 40 -> 80 % there: 4.95 h before 6:00 - 10 min = 0:53 -> 0:50 (before the fix: 2:00, cut off at 6:00 near 70 %)
+        p = JustInTime.plan(now, 40, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC);
+        check(p != null && p.startMin == 50 && p.endMin == 6 * 60, "just in time: a long charge still fits the owner's end: "
+            + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
+        // with "prefer off-peak" (not only) the car may go on after the end: ready by the departure as before
+        p = JustInTime.plan(now, 70, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, false, UTC);
+        check(p != null && p.startMin == 5 * 60 + 40, "just in time: prefer off-peak: ready by the departure");
         check(JustInTime.plan(now, 5, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC) == null,
             "just in time: never earlier than the owner's off-peak start");
     }
