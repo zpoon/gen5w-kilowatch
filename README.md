@@ -10,6 +10,14 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 
 ![Charging](docs/mockups/charging.png)
 
+## <img src="docs/smart-charging-icon.png" alt="" width="36" align="top"> New in 0.1.0: Smart charging
+
+**Kilowatch learns your routine and charges around it.** It notices when you usually leave each place, then has the car wait so charging finishes just before you go, charges only as much as tomorrow needs, and warms the car on cold mornings. *Tonight's plan* shows exactly what changes:
+
+![Tonight's plan: on its own, the battery sits at 80% for almost 10 hours; with Smart charging it charges just in time to 65%](docs/mockups/tonight.png)
+
+[More about Smart charging ↓](#smart-charging)
+
 ## Features
 
 ### See your charging
@@ -25,6 +33,8 @@ Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hm
 
 ![Fast charging](docs/mockups/fast-charging.png)
 
+<a id="smart-charging"></a>
+
 ### <img src="docs/smart-charging-icon.png" alt="" width="32" align="top"> Smart charging
 Kilowatch learns your routine from when you plug in and unplug at each of your places: when you usually leave (per day of the week), how fast each place charges, and how much a usual day out takes. Then, each part with its own switch in Settings > Smart charging (all off until you turn them on):
 - **Ready just in time:** the car waits, and charging ends 15, 30 or 60 minutes before you usually leave, instead of the battery sitting full all night. It uses the car's own off-peak schedule, so it works while the head unit sleeps, and never starts outside off-peak hours you've set yourself.
@@ -35,9 +45,7 @@ Kilowatch learns your routine from when you plug in and unplug at each of your p
 
 It needs about a week of overnight charges at a place before it plans anything there, and only plans for a usual departure in the next day.
 
-| Smart charging | Tonight's plan |
-|---|---|
-| ![Smart charging](docs/mockups/smart-charging.png) | ![Tonight's plan](docs/mockups/tonight.png) |
+![Settings > Smart charging: ready just in time, just enough for tomorrow, warm the car before I leave, and what Kilowatch has learned](docs/mockups/smart-charging.png)
 
 ### Warm the battery before a fast charge
 - **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, choose *Precondition* for the head unit or steering wheel star key in Settings > Star keys. A star key can open and close the charge port instead (*Kilowatch: Charge port*).
