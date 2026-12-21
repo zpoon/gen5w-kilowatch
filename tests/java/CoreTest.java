@@ -603,6 +603,29 @@ public class CoreTest {
         check(Changes.dep(back.deps[0]).contains("climate 86°F") || Changes.dep(back.deps[0]).contains("climate 30°C"), "climate temp: in words: " + Changes.dep(back.deps[0]));
     }
 
+    static void tonight() {
+        // plugged in 18:30 at 40 %, owner 80 %, just enough 60 %, 7.2 kW, 77.4 kWh, leaving 7:40
+        long dep = jt(1, 7, 40);
+        JustInTime.Plan p = new JustInTime.Plan(); p.start = jt(1, 4, 0);
+        Tonight t = Tonight.build("Home", jt(0, 18, 30), 40, 80, 60, 77.4f, 7.2f, dep, null, p, UTC);
+        long h80 = (long) (0.40f * 77.4f / 7.2f * 3600000L), h60 = (long) (0.20f * 77.4f / 7.2f * 3600000L);
+        check(t.usualStart == jt(0, 18, 30) && Math.abs(t.usualEnd - (jt(0, 18, 30) + h80)) < 1000, "tonight: on its own from plug-in, 4.3 h");
+        check(t.start == jt(1, 4, 0) && Math.abs(t.end - (jt(1, 4, 0) + h60)) < 1000 && t.jit, "tonight: smart from the planned start, to 60 %");
+        long[] w = t.waitingFull();
+        check(w[0] > 8 * 3600000L && w[1] < 2 * 3600000L, "tonight: hours at the top on its own vs. smart: " + Tonight.span(w[0]) + " / " + Tonight.span(w[1]));
+        // the car's own off-peak 23:00-7:00: on its own it starts at 23:00
+        Tonight o = Tonight.build("Home", jt(0, 18, 30), 40, 80, 80, 77.4f, Float.NaN, dep, new int[] { 23 * 60, 7 * 60 }, null, UTC);
+        check(o.usualStart == jt(0, 23, 0) && o.kwGuess && o.start == o.usualStart, "tonight: the car's own off-peak start, speed guessed");
+        // plugged in inside the window: from plug-in
+        check(Tonight.build("Home", jt(1, 1, 0), 40, 80, 80, 77.4f, 7.2f, dep, new int[] { 23 * 60, 7 * 60 }, null, UTC).usualStart == jt(1, 1, 0),
+            "tonight: inside the owner's window, from plug-in");
+        // already covered: no charge
+        check(Tonight.build("Home", jt(0, 18, 30), 70, 80, 55, 77.4f, 7.2f, dep, null, null, UTC).start == -1, "tonight: 70 % covers 55 %, no charge");
+        Tonight d = Tonight.decode(t.encode());
+        check(d != null && d.start == t.start && d.end == t.end && d.target == 60 && "Home".equals(d.where), "tonight: kept and read back");
+        check("8 h 10 min".equals(Tonight.span(490 * 60000L)) && "35 min".equals(Tonight.span(35 * 60000L)), "tonight: spans in words");
+    }
+
     static void justEnough() {
         // three weeks: leave Home 8:00 at 80 %, plug in at Work at 70 %, back Home at 62 % (Fridays 45 %)
         java.util.List<Habits.Event> ev = new java.util.ArrayList<Habits.Event>();
@@ -882,6 +905,7 @@ public class CoreTest {
         habits();
         justInTime();
         justEnough();
+        tonight();
         climateTemp();
         care();
         exactMode();

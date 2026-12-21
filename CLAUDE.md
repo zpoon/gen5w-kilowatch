@@ -116,7 +116,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   kept (`smartPrev`, `smartLimitPrev`/`smartLimitSet`, `smartDepPrev`/`smartDepSlot`) and put back
   on unplugging or leaving (all), or its switch going off (that part); a limit changed since stays,
   and a departure only while its slot still has ours. An unplug is remembered (`smartBack`) until
-  everything is back. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
+  everything is back. Tonight as a picture (`core/Tonight`, `smartTonight`, cleared with the rest):
+  the car on its own (from plug-in or its own off-peak start to the owner's limit, then waiting
+  there) next to Smart charging (waiting, charging to the limit for tomorrow, ready, warming), at
+  the place's learned speed (7.2 kW assumed until learned); the "Tonight's plan" sheet
+  (`tonightOpen`, `tonightSheet`) from the Charging page's headline chip and Settings > Smart
+  charging. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
   `tests/smart`; CI).
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
   plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the

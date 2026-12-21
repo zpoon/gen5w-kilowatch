@@ -44,7 +44,7 @@ import java.util.Map;
  */
 final class DashView extends View {
     static final int W = 1920, H = 720;
-    static final int CYAN = 0xFF3DC4E6, AMBER = 0xFFE8A33A, BLUE = 0xFF6F9DB5, GREY = 0xFF8D99A6;
+    static final int CYAN = 0xFF3DC4E6, AMBER = 0xFFE8A33A, BLUE = 0xFF6F9DB5, GREY = 0xFF8D99A6, GREEN = 0xFF4CC38A;
     static final int TEXT = 0xFFE8EDF2, DIM = 0xFFA9B4C0, LINE = 0xFF22303D;
 
     volatile String exportMsg;
@@ -215,6 +215,7 @@ final class DashView extends View {
         shift(E / 2);
         if (popupTitle != null) popup();
         if (costEdit && edit != null && page == 1 && editing) costSheet();
+        if (tonightOpen) tonightSheet(s);
         Sessions.Session a = Monitor.awaySession;
         if (a != null && !awayDismissed) away(a, s);
         else if (page == 0 && popupTitle == null && newsWanted()) news();
@@ -397,7 +398,7 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(i, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; session = null; tonightOpen = false; } });
         }
         text("KILOWATCH", 52, 690, 12, DIM, medium, Paint.Align.CENTER);
     }
@@ -522,7 +523,11 @@ final class DashView extends View {
         // centre: title, line, status, car
         String[] t = titles(s);
         text(t[0], 552, 84, 48, TEXT, light, Paint.Align.LEFT);
-        text(t[1], 552, 124, 21, DIM, regular, Paint.Align.LEFT);
+        float t1w = text(t[1], 552, 124, 21, DIM, regular, Paint.Align.LEFT);
+        // tonight's Smart charging plan as a picture
+        if (SmartCharge.tonight(getContext()) != null && s.plugged) {
+            chip("Tonight's plan", 552 + t1w + 20, 100, 552 + t1w + 190, 134, true, new Runnable() { public void run() { tonightOpen = true; } });
+        }
         boolean warn = s.state == Snapshot.State.STOPPED;
         shift(E / 2);
         text(t[2], 992, 176, 16, warn ? AMBER : A, medium, Paint.Align.CENTER);
@@ -865,6 +870,7 @@ final class DashView extends View {
     private int placeIdx;
     private int deleteArmed = -1;   // a place's Delete tapped once
     boolean costEdit;               // the place's cost sheet is open (places editor)
+    boolean tonightOpen;            // tonight's Smart charging plan (Charging page, Settings)
     private ChargePlan edit;
 
     private static String pct(int v) { return v > 0 ? v + "%" : Format.DASH; }
@@ -1335,6 +1341,119 @@ final class DashView extends View {
         button("Done", 1300, 610, 1460, 660, true, true, new Runnable() { public void run() { costEdit = false; } });
     }
 
+    /**
+     * Tonight's Smart charging plan as two timelines: what the car would do on its own (charge
+     * from plug-in or its own off-peak start to your limit, then wait there) and what Smart
+     * charging set (wait, charge to the limit for tomorrow, ready shortly before you leave, warm up).
+     */
+    private void tonightSheet(Snapshot snap) {
+        final com.nemesis.kilowatch.core.Tonight t = SmartCharge.tonight(getContext());
+        p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, null);
+        r.set(300, 40, 1620, 680); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(300, 40, 1620, 680);
+        button("Done", 1420, 606, 1580, 656, true, true, new Runnable() { public void run() { tonightOpen = false; } });
+        if (t == null) {
+            text("Tonight", 340, 104, 32, TEXT, light, Paint.Align.LEFT);
+            wrap("Nothing planned: the car charges as usual. " + SmartCharge.status, 340, 160, 1200, 19, DIM);
+            return;
+        }
+        final boolean f = snap != null && snap.fahrenheit;
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        text("Tonight" + (t.where.isEmpty() ? "" : " at " + t.where), 340, 104, 32, TEXT, light, Paint.Align.LEFT);
+        if (t.departure > 0) text("You usually leave at " + Format.clock(t.departure), 1580, 104, 19, DIM, regular, Paint.Align.RIGHT);
+
+        // the time axis: from plug-in (or the car's own start) to an hour after leaving
+        long t0 = Math.min(t.at, t.usualStart > 0 ? t.usualStart : t.at);
+        long last = Math.max(t.departure > 0 ? t.departure : 0, Math.max(t.usualEnd, t.end));
+        long t1 = Math.max(t0 + 2 * 3600000L, last + 3600000L);
+        final float L = 540, R = 1570;
+        long span = t1 - t0;
+        int step = span > 12 * 3600000L ? 3 : span > 6 * 3600000L ? 2 : 1;
+        java.util.Calendar k = java.util.Calendar.getInstance(tz);
+        for (long h = com.nemesis.kilowatch.core.Tonight.firstHour(t0, tz); h <= t1; h += 3600000L) {
+            k.setTimeInMillis(h);
+            int hr = k.get(java.util.Calendar.HOUR_OF_DAY);
+            if (hr % step != 0) continue;
+            float x = tx(h, t0, t1, L, R);
+            p.setColor(0xFF1E2731); c.drawRect(x, 196, x + 1, 470, p);
+            text((hr % 12 == 0 ? 12 : hr % 12) + (hr < 12 ? " AM" : " PM"), x, 184, 15, GREY, regular, Paint.Align.CENTER);
+        }
+
+        // on its own
+        text("On its own", 340, 278, 20, DIM, regular, Paint.Align.LEFT);
+        lane(t0, t1, L, R, 250, t.at, t.usualStart, t.usualEnd, t.departure, t.soc, t.limit, AMBER, "sits at " + t.limit + "%");
+        // with Smart charging
+        text("Smart charging", 340, 388, 20, CYAN, regular, Paint.Align.LEFT);
+        if (t.start < 0) {
+            r.set(L, 360, R, 400); p.setColor(0xFF141C24); c.drawRoundRect(r, 10, 10, p);
+            seg(tx(t.at, t0, t1, L, R), tx(t.departure > 0 ? t.departure : t1, t0, t1, L, R), 360, 0xFF26323D,
+                "no charge needed: " + Math.round(t.soc) + "% covers tomorrow", DIM);
+        } else {
+            lane(t0, t1, L, R, 360, t.at, t.start, t.end, t.departure, t.soc, t.target, GREEN, "ready · " + t.target + "%");
+        }
+        // warming before leaving
+        if (t.warm && t.departure > 0) {
+            float a = tx(t.departure - 30 * 60000L, t0, t1, L, R), b = tx(t.departure, t0, t1, L, R);
+            r.set(a, 408, b, 418); p.setColor(AMBER); c.drawRoundRect(r, 5, 5, p);
+            text("warms" + (ChargePlan.tempOk(t.warmTemp) ? " to " + ChargePlan.temp(t.warmTemp, f) : "") + (t.defrost ? " · defrost" : ""),
+                a - 10, 440, 15, AMBER, regular, Paint.Align.RIGHT);
+        }
+        // leaving, and now
+        if (t.departure > 0) {
+            float x = tx(t.departure, t0, t1, L, R);
+            p.setColor(TEXT); c.drawRect(x - 1, 200, x + 1, 470, p);
+            text("Leave " + Format.clock(t.departure), x, 494, 16, TEXT, medium, Paint.Align.CENTER);
+        }
+        long now = System.currentTimeMillis();
+        if (now > t0 && now < t1) {
+            float x = tx(now, t0, t1, L, R);
+            p.setColor(CYAN); c.drawRect(x - 1, 200, x + 1, 470, p);
+            c.drawCircle(x, 200, 5, p);
+            text("now", x, 226, 14, CYAN, medium, Paint.Align.CENTER);
+        }
+
+        // what changes, in words
+        long[] full = t.waitingFull();
+        float y = 548;
+        if (t.departure > 0) {
+            text("Before you leave, the battery waits " + com.nemesis.kilowatch.core.Tonight.span(full[0]) + " at " + t.limit + "% on its own; "
+                + (t.start < 0 ? "no charge tonight" : com.nemesis.kilowatch.core.Tonight.span(full[1]) + " at " + t.target + "%") + " with Smart charging.",
+                340, y, 18, TEXT, regular, Paint.Align.LEFT);
+            y += 30;
+        }
+        StringBuilder b = new StringBuilder();
+        if (t.target < t.limit) b.append("Limit ").append(t.limit).append("% \u2192 ").append(t.target).append("% for tomorrow. ");
+        if (t.jit && t.start > 0) b.append("Charging about ").append(Format.clock(t.start)).append("\u2013").append(Format.clock(t.end)).append(". ");
+        b.append("Your settings go back when you unplug.");
+        text(b.toString(), 340, y, 17, DIM, regular, Paint.Align.LEFT);
+        if (t.kwGuess) text(String.format(java.util.Locale.US, "\u2248 charging speed at %s not learned yet: %.1f kW assumed.", t.where, t.kw),
+            340, y + 28, 15, GREY, regular, Paint.Align.LEFT);
+    }
+
+    /** a time on the sheet's axis */
+    private static float tx(long t, long t0, long t1, float l, float rr) {
+        return l + Math.max(0, Math.min(1, (t - t0) / (float) (t1 - t0))) * (rr - l);
+    }
+
+    /** one timeline: waiting from plug-in, charging (levels at both ends), then at the end level until leaving */
+    private void lane(long t0, long t1, float l, float rr, float y, long at, long start, long end, long dep, float soc, int to, int endColor, String endText) {
+        float xa = tx(at, t0, t1, l, rr), xs = tx(start, t0, t1, l, rr), xe = tx(end, t0, t1, l, rr);
+        float xd = tx(dep > 0 ? Math.max(dep, end) : t1, t0, t1, l, rr);
+        r.set(l, y, rr, y + 40); p.setColor(0xFF141C24); c.drawRoundRect(r, 10, 10, p);
+        if (xs - xa > 2) seg(xa, xs, y, 0xFF26323D, xs - xa > 90 ? "waiting" : "", GREY);
+        seg(xs, Math.max(xe, xs + 4), y, 0xFF1F6A80, xe - xs > 90 ? "charging" : "", TEXT);
+        if (dep > 0 && dep > end) seg(xe, xd, y, tint(endColor, 0x66), xd - xe > 150 ? endText : "", TEXT);
+        text(Math.round(soc) + "%", xs, y - 8, 15, DIM, regular, Paint.Align.CENTER);
+        text(to + "%", xe, y - 8, 15, TEXT, medium, Paint.Align.CENTER);
+    }
+
+    private void seg(float a, float b, float y, int color, String label, int textColor) {
+        if (b - a < 1) return;
+        r.set(a, y, b, y + 40); p.setColor(color); c.drawRoundRect(r, 10, 10, p);
+        if (!label.isEmpty()) text(label, (a + b) / 2, y + 26, 16, textColor, regular, Paint.Align.CENTER);
+    }
+
     /** the selected place's spot (geofence): saved from the car's position, with a radius */
     private void spot() {
         final ChargePlan e = edit;
@@ -1758,7 +1877,10 @@ final class DashView extends View {
             ? "Now: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) + ", ready by " + Format.clock(SmartCharge.active.ready)
                 + " (you usually leave at " + Format.clock(SmartCharge.active.departure) + ")"
             : SmartCharge.status;
-        if (st != null && !st.isEmpty()) wrap(st, 664, Math.min(y + 6, 672), 1180 + E, 17, on || enough || warm ? CYAN : GREY);
+        boolean pic = SmartCharge.tonight(ctx) != null;
+        if (st != null && !st.isEmpty()) wrap(st, 664, Math.min(y + 6, 672), (pic ? 960 : 1180) + E, 17, on || enough || warm ? CYAN : GREY);
+        if (pic) button("Tonight's plan", 1660 + E, Math.min(y - 18, 646), 1856 + E, Math.min(y + 26, 690), false, true,
+            new Runnable() { public void run() { tonightOpen = true; } });
     }
 
     /** Settings list line: the plan now, else which parts are on */

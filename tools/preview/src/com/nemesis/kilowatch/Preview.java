@@ -238,9 +238,27 @@ public final class Preview {
             SmartCharge.active = jp;
             v.learned = null;
             v.section = 3; shot(v, out, "8d2-smart-charging-learned");
+            // tonight as a picture: plugged in 6:40 PM at 38 %, just enough 65 %, just in time, warmed to 72 °F
+            k.setTimeInMillis(System.currentTimeMillis()); k.set(java.util.Calendar.HOUR_OF_DAY, 18); k.set(java.util.Calendar.MINUTE, 40);
+            long plugAt = k.getTimeInMillis();
+            jp.start = jp.departure - 30 * 60000L - (long) (27 / 100f * 77.4f / 10.3f * 1.15f * 3600000L) - 10 * 60000L;
+            com.nemesis.kilowatch.core.Tonight tn = com.nemesis.kilowatch.core.Tonight.build("Home", plugAt, 38, 80, 65, 77.4f, 10.3f,
+                jp.departure, null, jp, java.util.TimeZone.getDefault());
+            tn.warm = true; tn.warmTemp = 16;
+            SmartCharge.showTonight(tn);
+            k.setTimeInMillis(jp.start);
+            jp.startMin = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
+            v.page = 3; v.section = 3; v.learned = null; shot(v, out, "8d3-smart-charging-tonight");
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
             shot(v, out, "1d-smart-charging-waiting");
+            v.tonightOpen = true; shot(v, out, "1e-tonight-plan");
+            // a night the battery already covers: no charge, the car's own off-peak 11 PM-7 AM
+            com.nemesis.kilowatch.core.Tonight t2 = com.nemesis.kilowatch.core.Tonight.build("Home", plugAt, 72, 80, 55, 77.4f, Float.NaN,
+                jp.departure, new int[] { 23 * 60, 7 * 60 }, null, java.util.TimeZone.getDefault());
+            SmartCharge.showTonight(t2);
+            shot(v, out, "1f-tonight-no-charge");
+            v.tonightOpen = false; SmartCharge.showTonight(null);
             v.page = 3;
             SmartCharge.active = null;
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", false).putBoolean("smartEnough", false).putBoolean("smartWarm", false).apply();

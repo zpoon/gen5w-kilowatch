@@ -47,6 +47,17 @@ final class SmartCharge {
     static volatile String status = "";
     /** the plan the car has now (null: none of ours) */
     static volatile JustInTime.Plan active;
+    /** tonight as a picture: on its own vs. with Smart charging (null: nothing planned) */
+    private static volatile com.nemesis.kilowatch.core.Tonight tonight;
+    private static volatile boolean tonightRead;
+
+    /** the preview's own picture (no car) */
+    static void showTonight(com.nemesis.kilowatch.core.Tonight t) { tonight = t; tonightRead = true; }
+
+    static com.nemesis.kilowatch.core.Tonight tonight(Context c) {
+        if (!tonightRead) { tonight = com.nemesis.kilowatch.core.Tonight.decode(prefs(c).getString("smartTonight", null)); tonightRead = true; }
+        return tonight;
+    }
 
     private static volatile boolean busy;
     private static long pendingAt;          // an arrival's plan, due then
@@ -243,6 +254,11 @@ final class SmartCharge {
         }
         final Changes ch = Changes.between(car, want);
         final JustInTime.Plan fPlan = plan;
+        int[] ownerWin = car.hasOffPeak() && ChargePlan.modeOn(car.offPeakMode) ? (day >= 5 ? car.weekend : car.weekday) : null;
+        float capKwh = Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+        final com.nemesis.kilowatch.core.Tonight pic = com.nemesis.kilowatch.core.Tonight.build(where, s.time, s.soc, s.targetAc,
+            lowered > 0 ? lowered : s.targetAc, capKwh, rate(c, where), dep, ownerWin, plan, tz);
+        if (slot >= 0) { pic.warm = true; pic.defrost = want.deps[slot].defrost; pic.warmTemp = want.deps[slot].temp; }
         final int fLowered = lowered, fSlot = slot;
         final String what = join(said, "; ") + (dep > 0 ? " (you usually leave at " + Format.clock(dep) + ")" : "");
         final String skipped = why.isEmpty() ? "" : " · not: " + join(why, "; ");
@@ -266,7 +282,8 @@ final class SmartCharge {
                     CarWriter.log(c, "smart charging: " + where + ", " + what + (fPlan == null ? "" : String.format(java.util.Locale.US,
                         "; %.1f kWh at %.1f kW", fPlan.kwh, fPlan.kwh / fPlan.hours * 1.15f)));
                     List<String> r = ch.none() ? null : CarWriter.send(c, new HevSource(), ch);
-                    e = p.edit().putString("smartPlace", where);
+                    e = p.edit().putString("smartPlace", where).putString("smartTonight", pic.encode());
+                    tonight = pic; tonightRead = true;
                     if (fPlan != null) e.putString("smartActive", save(fPlan));
                     e.apply();
                     if (fPlan != null) active = fPlan;
@@ -354,7 +371,10 @@ final class SmartCharge {
         if ((parts & LIMIT) != 0) e.remove("smartLimitPrev").remove("smartLimitSet");
         if ((parts & DEP) != 0) e.remove("smartDepPrev").remove("smartDepSlot").remove("smartDepSet");
         e.apply();
-        if (pending(p) == 0) p.edit().remove("smartPlace").remove("smartBack").apply();
+        if (pending(p) == 0) {
+            p.edit().remove("smartPlace").remove("smartBack").remove("smartTonight").apply();
+            tonight = null; tonightRead = true;
+        }
     }
 
     /** a departure as "on,minutes,days(1/0 x7),climate,defrost,temp" (temp as the car had it, any value) */
