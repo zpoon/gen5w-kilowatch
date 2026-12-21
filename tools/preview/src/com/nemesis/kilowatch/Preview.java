@@ -192,8 +192,8 @@ public final class Preview {
                 k.add(java.util.Calendar.MONTH, 1);
             }
             if (all != null) fs.write(Sessions.LOG, fs.read(Sessions.LOG) + all);
-            tap(v, 560, 404); shot(v, out, "6b-history-efficiency");
-            tap(v, 460, 404);
+            tap(v, 460, 404); shot(v, out, "6b-history-efficiency");
+            tap(v, 370, 404);
         }
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
@@ -230,6 +230,14 @@ public final class Preview {
             Monitor.FileStore fs = new Monitor.FileStore(ctx.getFilesDir());
             java.util.Calendar k = java.util.Calendar.getInstance();
             StringBuilder tb = new StringBuilder();
+            // before Smart charging: three months of nights, every third one charged to 100 % and left there
+            for (int d = 110; d > 21; d--) {
+                k.setTimeInMillis(System.currentTimeMillis()); k.add(java.util.Calendar.DAY_OF_MONTH, -d);
+                k.set(java.util.Calendar.HOUR_OF_DAY, 7); k.set(java.util.Calendar.MINUTE, 30);
+                long o = k.getTimeInMillis();
+                tb.append(new com.nemesis.kilowatch.core.Habits.Event(o - 13 * 3600000L, true, "Home", 45).line()).append('\n');
+                tb.append(new com.nemesis.kilowatch.core.Habits.Event(o, false, "Home", d % 3 == 0 ? 100 : 80).line()).append('\n');
+            }
             for (int d = 21; d >= 1; d--) {
                 k.setTimeInMillis(System.currentTimeMillis()); k.add(java.util.Calendar.DAY_OF_MONTH, -d);
                 int dow = (k.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;
@@ -242,6 +250,10 @@ public final class Preview {
             }
             fs.write(com.nemesis.kilowatch.core.Habits.LOG, tb.toString());
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", true).apply();
+            v.learned = null;
+            v.section = 3; shot(v, out, "8d1-smart-charging-one");
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartEnough", true).putBoolean("smartWarm", true).apply();
+            v.page = 2; DashView.chart = 2; shot(v, out, "6c-history-care"); DashView.chart = 0; v.page = 3;
             com.nemesis.kilowatch.core.JustInTime.Plan jp = new com.nemesis.kilowatch.core.JustInTime.Plan();
             k.setTimeInMillis(System.currentTimeMillis()); k.add(java.util.Calendar.DAY_OF_MONTH, 1);
             k.set(java.util.Calendar.HOUR_OF_DAY, 7); k.set(java.util.Calendar.MINUTE, 40);
@@ -249,12 +261,30 @@ public final class Preview {
             SmartCharge.active = jp;
             v.learned = null;
             v.section = 3; shot(v, out, "8d2-smart-charging-learned");
+            // tonight as a picture: plugged in 6:40 PM at 38 %, just enough 65 %, just in time, warmed to 72 °F
+            k.setTimeInMillis(System.currentTimeMillis()); k.set(java.util.Calendar.HOUR_OF_DAY, 18); k.set(java.util.Calendar.MINUTE, 40);
+            long plugAt = k.getTimeInMillis();
+            jp.start = jp.departure - 30 * 60000L - (long) (27 / 100f * 77.4f / 10.3f * 1.15f * 3600000L) - 10 * 60000L;
+            com.nemesis.kilowatch.core.Tonight tn = com.nemesis.kilowatch.core.Tonight.build("Home", plugAt, 38, 80, 65, 77.4f, 10.3f,
+                jp.departure, null, jp, java.util.TimeZone.getDefault());
+            tn.warm = true; tn.warmTemp = 16;
+            SmartCharge.showTonight(tn);
+            k.setTimeInMillis(jp.start);
+            jp.startMin = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
+            v.page = 3; v.section = 3; v.learned = null; shot(v, out, "8d3-smart-charging-tonight");
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
             shot(v, out, "1d-smart-charging-waiting");
+            v.tonightOpen = true; shot(v, out, "1e-tonight-plan");
+            // a night the battery already covers: no charge, the car's own off-peak 11 PM-7 AM
+            com.nemesis.kilowatch.core.Tonight t2 = com.nemesis.kilowatch.core.Tonight.build("Home", plugAt, 72, 80, 55, 77.4f, Float.NaN,
+                jp.departure, new int[] { 23 * 60, 7 * 60 }, null, java.util.TimeZone.getDefault());
+            SmartCharge.showTonight(t2);
+            shot(v, out, "1f-tonight-no-charge");
+            v.tonightOpen = false; SmartCharge.showTonight(null);
             v.page = 3;
             SmartCharge.active = null;
-            ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", false).apply();
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", false).putBoolean("smartEnough", false).putBoolean("smartWarm", false).apply();
             fs.write(com.nemesis.kilowatch.core.Habits.LOG, "");
         }
         v.section = 0;

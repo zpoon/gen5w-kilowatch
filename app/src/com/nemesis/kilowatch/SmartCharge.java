@@ -10,25 +10,33 @@ import com.nemesis.kilowatch.core.Habits;
 import com.nemesis.kilowatch.core.JustInTime;
 import com.nemesis.kilowatch.core.Snapshot;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.TimeZone;
 
 /**
- * Smart charging (Settings > Smart charging, off by default): "ready just in time".
+ * Smart charging (Settings > Smart charging, each part off by default).
  *
  * Always: plug-ins and unplugs go to trips.csv (time, place name, level; never the position), so
- * Kilowatch can learn when the owner usually leaves each place (core/Habits).
+ * Kilowatch can learn when the owner usually leaves each place and how much a day out from it
+ * takes (core/Habits).
  *
- * With the switch on and changes allowed: on arriving at one of the owner's places (30 s later,
- * after the place's own settings went out) or on plugging in there, if a usual departure lies in
- * the next day and the place's charging speed is known, the car's own off-peak schedule is set to
- * "charge only during off-peak" from the start JustInTime works out until 2 h after the departure.
- * The car then waits by itself while the head unit sleeps, and the charge ends the chosen margin
- * before the departure instead of the battery sitting full all night.
+ * On arriving at one of the owner's places (30 s later, after the place's own settings went
+ * out) or on plugging in there, with changes allowed and a usual departure in the next day:
+ * - Just enough for tomorrow: the AC limit goes down to that weekday's usual use plus a margin
+ *   (core/JustInTime.enough, at least 50 %), so the battery isn't held high for nothing; when
+ *   the level already covers it, the car doesn't charge at all that night.
+ * - Ready just in time: the car's own off-peak schedule is set to "charge only during off-peak"
+ *   from the start JustInTime works out, so the charge ends shortly before the departure; the
+ *   car waits by itself while the head unit sleeps.
+ * - Warm the car: on a cold night (outside temperature below the owner's choice), a departure
+ *   with climate (and defrost below freezing) at the usual time, in a free departure slot, so the
+ *   car warms up from the wall.
  *
- * The car's schedule as it was (mode and both windows) is kept, and put back on unplugging, on
- * leaving the place unplugged, or when the switch goes off. Only setEconomicChargeTime, through
- * CarWriter (logged, read back).
+ * What the car had is kept, and put back on unplugging or leaving the place unplugged (all of it)
+ * or when a part's switch goes off (that part). A limit changed since (by hand, a place, a full
+ * charge) is left as it is. Only setTargetSOC, setEconomicChargeTime and setDepartTimeNClimateSet,
+ * through CarWriter (logged, read back).
  */
 final class SmartCharge {
     private SmartCharge() { }
@@ -39,6 +47,17 @@ final class SmartCharge {
     static volatile String status = "";
     /** the plan the car has now (null: none of ours) */
     static volatile JustInTime.Plan active;
+    /** tonight as a picture: on its own vs. with Smart charging (null: nothing planned) */
+    private static volatile com.nemesis.kilowatch.core.Tonight tonight;
+    private static volatile boolean tonightRead;
+
+    /** the preview's own picture (no car) */
+    static void showTonight(com.nemesis.kilowatch.core.Tonight t) { tonight = t; tonightRead = true; }
+
+    static com.nemesis.kilowatch.core.Tonight tonight(Context c) {
+        if (!tonightRead) { tonight = com.nemesis.kilowatch.core.Tonight.decode(prefs(c).getString("smartTonight", null)); tonightRead = true; }
+        return tonight;
+    }
 
     private static volatile boolean busy;
     private static long pendingAt;          // an arrival's plan, due then
@@ -52,6 +71,17 @@ final class SmartCharge {
     static boolean on(Context c) { return prefs(c).getBoolean("smartOn", false); }
 
     static int buffer(Context c) { return prefs(c).getInt("smartBuffer", 30); }
+
+    static final int[] EXTRAS = { 10, 20, 30 };
+    /** just enough for tomorrow: the AC limit lowered to a usual day's use plus extra */
+    static boolean enough(Context c) { return prefs(c).getBoolean("smartEnough", false); }
+    static int extra(Context c) { return prefs(c).getInt("smartExtra", 20); }
+    /** warm the car before leaving, when the outside temperature is below warmBelow (°C; WARM_ALWAYS: always) */
+    static boolean warm(Context c) { return prefs(c).getBoolean("smartWarm", false); }
+    static int warmBelow(Context c) { return prefs(c).getInt("smartWarmBelow", 10); }
+    /** the climate temperature to warm to (ChargePlan coding); -1: the car's own for that departure */
+    static int warmTemp(Context c) { int t = prefs(c).getInt("smartWarmTemp", -1); return ChargePlan.tempOk(t) ? t : -1; }
+    static boolean any(Context c) { return on(c) || enough(c) || warm(c); }
 
     /** every sample, from Monitor */
     static void step(Context c, Snapshot s) {
@@ -71,14 +101,21 @@ final class SmartCharge {
             trim(store);
             unplugged = !s.plugged;
             pluggedIn = s.plugged;
+            // an unplug is seen on one sample only: keep it until everything is back
+            if (unplugged && (pending(p) != 0 || busy)) p.edit().putBoolean("smartBack", true).apply();
         }
 
-        // putting the car's schedule back
-        JustInTime.Plan a = active;
+        // putting the car's settings back: all of them on unplugging or leaving, a part when its switch goes off
+        int pend = pending(p);
         String at = p.getString("smartPlace", "");
-        if (a != null && !busy && (unplugged || (!s.plugged && !at.equals(where)) || !on(c))) {
-            if (s.time - restoreTried > 60000) { restoreTried = s.time; restore(c, s); }
-            return;
+        if (pend == 0 && !busy && p.getBoolean("smartBack", false)) p.edit().remove("smartBack").apply();
+        if (pend != 0 && !busy) {
+            int parts = p.getBoolean("smartBack", false) || (!s.plugged && !at.equals(where)) ? pend
+                : (on(c) ? 0 : SCHED) | (enough(c) ? 0 : LIMIT) | (warm(c) ? 0 : DEP);
+            if ((parts & pend) != 0) {
+                if (s.time - restoreTried > 60000) { restoreTried = s.time; restore(c, s, parts); }
+                return;
+            }
         }
 
         // arriving at a place: plan 30 s later, after the place's own settings went out
@@ -89,8 +126,9 @@ final class SmartCharge {
         boolean due = (pendingAt > 0 && s.time >= pendingAt) || pluggedIn;
         if (!due) return;
         pendingAt = 0;
-        if (!on(c) || !own || s.fast || busy) return;
-        if (a != null && at.equals(where)) return;   // already planned for this stay
+        if (busy && any(c) && own) { pendingAt = s.time + 5000; return; }   // a change still going out: shortly
+        if (!any(c) || !own || s.fast) return;
+        if (pend != 0 && at.equals(where)) return;   // already planned for this stay
         plan(c, s, where);
     }
 
@@ -119,49 +157,137 @@ final class SmartCharge {
         }
     }
 
+    /** the parts of the car's settings Smart charging has changed, to put back */
+    static final int SCHED = 1, LIMIT = 2, DEP = 4;
+
+    static int pending(SharedPreferences p) {
+        return (p.contains("smartPrev") ? SCHED : 0) | (p.contains("smartLimitSet") ? LIMIT : 0) | (p.contains("smartDepPrev") ? DEP : 0);
+    }
+
     private static void plan(final Context c, final Snapshot s, final String where) {
         if (!CarWriter.allowed(c)) { status = "Not set: changing settings is off"; return; }
         TimeZone tz = TimeZone.getDefault();
-        long dep = Habits.next(departures(c, where, s.time), s.time, tz);
+        final long dep = Habits.next(departures(c, where, s.time), s.time, tz);
         final ChargePlan car = ChargePlan.fromCar(s);
-        if (!car.hasOffPeak()) { status = "Not set: the car hasn't reported its off-peak schedule yet"; return; }
-        int[] owner = null;
-        boolean ownerOnly = false;
-        if (ChargePlan.modeOn(car.offPeakMode)) {
-            java.util.Calendar k = java.util.Calendar.getInstance(tz);
-            k.setTimeInMillis(dep > 0 ? dep : s.time);
-            int dow = k.get(java.util.Calendar.DAY_OF_WEEK);
-            owner = dow == java.util.Calendar.SATURDAY || dow == java.util.Calendar.SUNDAY ? car.weekend : car.weekday;
-            ownerOnly = car.offPeakMode == ChargePlan.MODE_ONLY;
-        }
-        float cap = Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
-        final JustInTime.Plan plan = JustInTime.plan(s.time, s.soc, s.targetAc, cap, rate(c, where), dep, buffer(c), owner, ownerOnly, tz);
-        if (plan == null) {
-            status = "At " + where + ": charging as usual (" + JustInTime.why + ")";
-            return;
-        }
         final ChargePlan want = new ChargePlan();
         want.name = "Smart charging";
-        want.weekday = new int[] { plan.startMin, plan.endMin };
-        want.weekend = new int[] { plan.startMin, plan.endMin };
-        want.offPeakMode = ChargePlan.MODE_ONLY;
-        want.exactMode = true;
+        final List<String> said = new ArrayList<String>(), why = new ArrayList<String>();
+        java.util.Calendar k = java.util.Calendar.getInstance(tz);
+        k.setTimeInMillis(dep > 0 ? dep : s.time);
+        final int day = Habits.day(k);
+
+        // just enough for tomorrow: the AC limit for the usual day out from here
+        int chargeTo = s.targetAc;
+        int lowered = -1;
+        if (enough(c)) {
+            com.nemesis.kilowatch.core.FullCharge fc = FullChargeControl.get(c);
+            if (dep < 0) why.add("no usual departure in the next day");
+            else if (fc.active() || fc.once) why.add("a full charge is under way");
+            else if (s.targetAc <= 0) why.add("the car hasn't reported its limit yet");
+            else {
+                float need = Habits.dayNeed(events(c), where, s.time, tz)[day];
+                int t = JustInTime.enough(need, extra(c), s.targetAc);
+                if (Float.isNaN(need)) why.add("a usual day's use still to learn");
+                else if (t < 0) why.add("tomorrow usually needs your whole limit");
+                else {
+                    lowered = t; chargeTo = t; want.acLimit = t;
+                    said.add(s.soc >= t - 0.5f ? "no charge needed: " + Math.round(s.soc) + "% covers tomorrow (usually " + Math.round(need) + "%)"
+                        : "AC limit " + t + "% for tomorrow (usually uses " + Math.round(need) + "%)");
+                }
+            }
+        }
+
+        // ready just in time: the car's own off-peak schedule, only charge from the start worked out
+        JustInTime.Plan plan = null;
+        if (on(c) && s.soc < chargeTo - 0.5f) {
+            if (!car.hasOffPeak()) why.add("the car hasn't reported its off-peak schedule yet");
+            else {
+                int[] owner = null;
+                boolean ownerOnly = false;
+                if (ChargePlan.modeOn(car.offPeakMode)) {
+                    owner = day >= 5 ? car.weekend : car.weekday;
+                    ownerOnly = car.offPeakMode == ChargePlan.MODE_ONLY;
+                }
+                float cap = Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+                plan = JustInTime.plan(s.time, s.soc, chargeTo, cap, rate(c, where), dep, buffer(c), owner, ownerOnly, tz);
+                if (plan == null) why.add(JustInTime.why);
+                else {
+                    want.weekday = new int[] { plan.startMin, plan.endMin };
+                    want.weekend = new int[] { plan.startMin, plan.endMin };
+                    want.offPeakMode = ChargePlan.MODE_ONLY;
+                    want.exactMode = true;
+                    said.add("starts " + Habits.clock(plan.startMin) + ", ready by " + Format.clock(plan.ready));
+                }
+            }
+        }
+
+        // warm the car before leaving: a departure with climate at the usual time, on a cold night
+        int slot = -1;
+        if (warm(c) && dep > 0) {
+            int below = warmBelow(c);
+            float out = s.outsideC;
+            if (below < WARM_ALWAYS && Float.isNaN(out)) why.add("no outside temperature yet");
+            else if (below < WARM_ALWAYS && out >= below) why.add("not cold enough to warm the car (" + temp(out, s.fahrenheit) + ")");
+            else if (!car.hasDepartures()) why.add("the car hasn't reported its departures yet");
+            else {
+                ChargePlan.Departure d = new ChargePlan.Departure();
+                d.set = true; d.on = true; d.climate = true;
+                d.defrost = !Float.isNaN(out) && out < 0;
+                d.temp = warmTemp(c);
+                k.setTimeInMillis(dep);
+                d.minutes = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
+                d.days[day] = true;
+                if (covered(car, d)) why.add("your own departure already warms the car then");
+                else if (car.deps[0].on && car.deps[1].on) why.add("both of the car's departures are in use");
+                else {
+                    slot = !car.deps[0].on ? 0 : 1;
+                    want.deps[slot] = d;
+                    said.add("warms the car" + (ChargePlan.tempOk(d.temp) ? " to " + ChargePlan.temp(d.temp, s.fahrenheit) : "")
+                        + " for " + Format.clock(dep) + (d.defrost ? " with defrost" : ""));
+                }
+            }
+        }
+
+        if (said.isEmpty()) {
+            status = "At " + where + ": charging as usual" + (why.isEmpty() ? "" : " (" + join(why, "; ") + ")");
+            return;
+        }
         final Changes ch = Changes.between(car, want);
+        final JustInTime.Plan fPlan = plan;
+        int[] ownerWin = car.hasOffPeak() && ChargePlan.modeOn(car.offPeakMode) ? (day >= 5 ? car.weekend : car.weekday) : null;
+        float capKwh = Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+        final com.nemesis.kilowatch.core.Tonight pic = com.nemesis.kilowatch.core.Tonight.build(where, s.time, s.soc, s.targetAc,
+            lowered > 0 ? lowered : s.targetAc, capKwh, rate(c, where), dep, ownerWin, plan, tz);
+        if (slot >= 0) { pic.warm = true; pic.defrost = want.deps[slot].defrost; pic.warmTemp = want.deps[slot].temp; }
+        final int fLowered = lowered, fSlot = slot;
+        final String what = join(said, "; ") + (dep > 0 ? " (you usually leave at " + Format.clock(dep) + ")" : "");
+        final String skipped = why.isEmpty() ? "" : " · not: " + join(why, "; ");
         busy = true;
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    // the car's own schedule, to put back (kept until it is)
+                    // what the car had, to put back (kept until it is)
                     SharedPreferences p = prefs(c);
-                    if (!p.contains("smartPrev")) p.edit().putString("smartPrev", prev(car)).apply();
-                    String what = "starts " + Habits.clock(plan.startMin) + ", ready by " + Format.clock(plan.ready)
-                        + " (you usually leave at " + Format.clock(plan.departure) + ")";
-                    CarWriter.log(c, "smart charging: " + where + ", " + what + String.format(java.util.Locale.US,
-                        "; %.1f kWh at %.1f kW", plan.kwh, plan.kwh / plan.hours * 1.15f));
+                    SharedPreferences.Editor e = p.edit();
+                    if (fPlan != null && !p.contains("smartPrev")) e.putString("smartPrev", prev(car));
+                    if (fLowered > 0) {
+                        if (!p.contains("smartLimitPrev")) e.putInt("smartLimitPrev", car.acLimit);
+                        e.putInt("smartLimitSet", fLowered);
+                    }
+                    if (fSlot >= 0) {
+                        if (!p.contains("smartDepPrev")) e.putString("smartDepPrev", depStr(car.deps[fSlot])).putInt("smartDepSlot", fSlot);
+                        e.putInt("smartDepSet", want.deps[fSlot].minutes);
+                    }
+                    e.apply();
+                    CarWriter.log(c, "smart charging: " + where + ", " + what + (fPlan == null ? "" : String.format(java.util.Locale.US,
+                        "; %.1f kWh at %.1f kW", fPlan.kwh, fPlan.kwh / fPlan.hours * 1.15f)));
                     List<String> r = ch.none() ? null : CarWriter.send(c, new HevSource(), ch);
-                    p.edit().putString("smartPlace", where).putString("smartActive", save(plan)).apply();
-                    active = plan;
-                    status = "At " + where + ": " + what;
+                    e = p.edit().putString("smartPlace", where).putString("smartTonight", pic.encode());
+                    tonight = pic; tonightRead = true;
+                    if (fPlan != null) e.putString("smartActive", save(fPlan));
+                    e.apply();
+                    if (fPlan != null) active = fPlan;
+                    status = "At " + where + ": " + what + skipped;
                     Monitor.notice("Smart charging: " + what + (r == null || r.isEmpty() ? "" : ". " + r.get(r.size() - 1)));
                 } finally {
                     busy = false;
@@ -170,22 +296,67 @@ final class SmartCharge {
         }, "kilowatch-smart").start();
     }
 
-    /** the car's schedule back as it was before the plan */
-    private static void restore(final Context c, Snapshot s) {
+    /** the car's own departure already warms it on that day, within 30 min before */
+    static boolean covered(ChargePlan car, ChargePlan.Departure d) {
+        int day = 0;
+        while (day < 7 && !d.days[day]) day++;
+        for (ChargePlan.Departure o : car.deps)
+            if (o.on && o.climate && day < 7 && o.days[day] && o.minutes <= d.minutes && d.minutes - o.minutes <= 30) return true;
+        return false;
+    }
+
+    static final int WARM_ALWAYS = 99;
+
+    static String temp(float c, boolean f) {
+        return Float.isNaN(c) ? "" : f ? Math.round(c * 1.8f + 32) + "°F" : Math.round(c) + "°C";
+    }
+
+    private static String join(List<String> l, String sep) {
+        StringBuilder b = new StringBuilder();
+        for (String x : l) b.append(b.length() > 0 ? sep : "").append(x);
+        return b.toString();
+    }
+
+    /** the car's settings back as they were, for the parts given (only those Smart charging changed) */
+    private static void restore(final Context c, Snapshot s, int parts) {
         final SharedPreferences p = prefs(c);
-        if (!CarWriter.allowed(c)) { status = "Can't put the car's off-peak schedule back: changing settings is off"; return; }
+        final int todo = parts & pending(p);
+        if (todo == 0) return;
+        if (!CarWriter.allowed(c)) { status = "Can't put the car's settings back: changing settings is off"; return; }
         final ChargePlan car = ChargePlan.fromCar(s);
-        final ChargePlan back = parsePrev(p.getString("smartPrev", ""));
-        if (back == null || !car.hasOffPeak()) { clear(p); return; }
+        final ChargePlan back = new ChargePlan();
+        back.name = "The car's own settings";
+        final List<String> what = new ArrayList<String>();
+        if ((todo & SCHED) != 0) {
+            ChargePlan b = parsePrev(p.getString("smartPrev", ""));
+            if (b != null && car.hasOffPeak()) {
+                back.weekday = b.weekday; back.weekend = b.weekend; back.offPeakMode = b.offPeakMode; back.exactMode = true;
+                what.add("off-peak schedule (" + ChargePlan.modeName(b.offPeakMode) + ")");
+            }
+        }
+        if ((todo & LIMIT) != 0) {
+            int was = p.getInt("smartLimitPrev", -1), set = p.getInt("smartLimitSet", -1);
+            // only while the car still has ours: a limit changed since (by hand, a place, a full charge) stays
+            if (was > 0 && car.acLimit == set) { back.acLimit = was; what.add("AC limit " + was + "%"); }
+        }
+        if ((todo & DEP) != 0) {
+            int k = p.getInt("smartDepSlot", 0);
+            ChargePlan.Departure d = parseDep(p.getString("smartDepPrev", ""));
+            // only while the slot still has ours: a departure changed in the car since stays
+            int set = p.getInt("smartDepSet", -1);
+            if (d != null && car.hasDepartures() && k >= 0 && k < 2 && car.deps[k].on && car.deps[k].minutes == set) {
+                back.deps[k] = d; what.add("departure " + (k + 1));
+            }
+        }
         final Changes ch = Changes.between(car, back);
         busy = true;
         new Thread(new Runnable() {
             public void run() {
                 try {
                     List<String> r = ch.none() ? null : CarWriter.send(c, new HevSource(), ch);
-                    CarWriter.log(c, "smart charging: the car's off-peak schedule put back (" + ChargePlan.modeName(back.offPeakMode) + ")");
-                    clear(p);
-                    status = "The car's own off-peak schedule is back";
+                    CarWriter.log(c, "smart charging: put back " + (what.isEmpty() ? "nothing (changed since)" : join(what, ", ")));
+                    clear(p, todo);
+                    status = what.isEmpty() ? "" : "Put back: " + join(what, ", ");
                     if (r != null && !r.isEmpty()) Monitor.notice("Smart charging: " + r.get(r.size() - 1));
                 } finally {
                     busy = false;
@@ -194,9 +365,40 @@ final class SmartCharge {
         }, "kilowatch-smart").start();
     }
 
-    private static void clear(SharedPreferences p) {
-        p.edit().remove("smartPrev").remove("smartActive").remove("smartPlace").apply();
-        active = null;
+    private static void clear(SharedPreferences p, int parts) {
+        SharedPreferences.Editor e = p.edit();
+        if ((parts & SCHED) != 0) { e.remove("smartPrev").remove("smartActive"); active = null; }
+        if ((parts & LIMIT) != 0) e.remove("smartLimitPrev").remove("smartLimitSet");
+        if ((parts & DEP) != 0) e.remove("smartDepPrev").remove("smartDepSlot").remove("smartDepSet");
+        e.apply();
+        if (pending(p) == 0) {
+            p.edit().remove("smartPlace").remove("smartBack").remove("smartTonight").apply();
+            tonight = null; tonightRead = true;
+        }
+    }
+
+    /** a departure as "on,minutes,days(1/0 x7),climate,defrost,temp" (temp as the car had it, any value) */
+    static String depStr(ChargePlan.Departure d) {
+        StringBuilder b = new StringBuilder();
+        for (boolean x : d.days) b.append(x ? '1' : '0');
+        return (d.on ? 1 : 0) + "," + d.minutes + "," + b + "," + (d.climate ? 1 : 0) + "," + (d.defrost ? 1 : 0) + "," + d.temp;
+    }
+
+    static ChargePlan.Departure parseDep(String t) {
+        try {
+            String[] x = t.split(",");
+            ChargePlan.Departure d = new ChargePlan.Departure();
+            d.on = x[0].equals("1");
+            d.minutes = Integer.parseInt(x[1]);
+            for (int i = 0; i < 7; i++) d.days[i] = x[2].charAt(i) == '1';
+            d.climate = x[3].equals("1");
+            d.defrost = x[4].equals("1");
+            if (x.length > 5) d.temp = Integer.parseInt(x[5]);   // put back exactly as it was
+            d.set = true;
+            return d;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** "mode|weekdayStart,weekdayEnd|weekendStart,weekendEnd" */

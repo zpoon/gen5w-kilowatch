@@ -107,4 +107,16 @@ public final class JustInTime {
         long f = floor10(t, tz);
         return f == t ? t : f + 10 * 60000L;
     }
+
+    /**
+     * Just enough for tomorrow: the AC limit for a day out that usually takes need % plus extra %,
+     * in 5 % steps, at least 50 % (the lowest the car takes); -1 when that isn't below the owner's
+     * limit, or nothing is known yet (the limit stays).
+     */
+    public static int enough(float need, int extra, int limit) {
+        if (Float.isNaN(need) || limit <= 0) return -1;
+        int t = (int) Math.ceil((need + extra) / 5f) * 5;
+        t = Math.max(50, t);
+        return t < limit ? t : -1;
+    }
 }

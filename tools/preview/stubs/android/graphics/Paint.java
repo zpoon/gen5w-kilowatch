@@ -8,6 +8,7 @@ public class Paint {
     public enum Style { FILL, STROKE }
     public enum Align { LEFT, CENTER, RIGHT }
     public enum Cap { BUTT, ROUND, SQUARE }
+    public enum Join { MITER, ROUND, BEVEL }
     Style style = Style.FILL;
     Align align = Align.LEFT;
     int color = 0xFF000000;
@@ -26,6 +27,7 @@ public class Paint {
     public void setTextAlign(Align a) { align = a; }
     public void setStrokeWidth(float w) { stroke = w; }
     public void setStrokeCap(Cap c) { cap = c; }
+    public void setStrokeJoin(Join j) { }   // drawn round-joined (see apply)
     public Shader setShader(Shader s) { shader = s; return s; }
     public void setShadowLayer(float r, float dx, float dy, int c) { }
     public void clearShadowLayer() { }
