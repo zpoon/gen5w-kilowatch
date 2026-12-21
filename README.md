@@ -6,7 +6,7 @@
 
 **A charging dashboard for Hyundai, Kia and Genesis EVs with the Gen5W navigation head unit.** See exactly how your car is charging, set it up the way you want for each place you charge, let it learn your routine and charge just in time, warm the battery before a fast charge, and keep track of every session and what it cost, right on the car's screen.
 
-Kilowatch installs from a USB drive through [NEMESIS](https://github.com/xwtk/hmg_nemesis), or as an [HMG-API](https://github.com/Open-HMG/HMG-API) mod. It reads everything through the car's own services and never touches the car's software.
+Kilowatch installs from the [NEMESIS](https://github.com/xwtk/hmg_nemesis) Package Store or a USB drive, or as an [HMG-API](https://github.com/Open-HMG/HMG-API) mod. It reads everything through the car's own services and never touches the car's software.
 
 ![Charging](docs/mockups/charging.png)
 
@@ -124,15 +124,23 @@ DC charging and V2L readings are still being checked against real logs. If yours
 
 ## Install
 
-**NEMESIS:**
+**NEMESIS Package Store (easiest):**
+1. Connect the head unit to the internet: in NEMESIS Manager tap the **WiFi** button (or use the car's Wi-Fi settings) and join your phone's hotspot or your home Wi-Fi. Do this while parked: wireless CarPlay and Android Auto can drop while the head unit's Wi-Fi is connected to a network.
+2. In NEMESIS Manager, open the **Store**, find **Kilowatch** and tap **Install**.
+3. Open **Kilowatch** from NEMESIS Manager's home screen.
+4. Turn the head unit's Wi-Fi off again if you use wireless CarPlay or Android Auto.
+
+Updates show up in the Store the same way. The Store can lag a little behind the [latest release](../../releases); a USB drive always has the newest.
+
+**NEMESIS from a USB drive:**
 1. Download **gen5w-Kilowatch-USB.zip** from the [latest release](../../releases).
 2. Unzip it onto a USB drive formatted exFAT or FAT32, so `NEMESIS.data` and `packages/` are at the top level.
-3. With the car on, plug in the drive and confirm the install. Or install `kilowatch.zip` from NEMESIS Manager's Package Store.
+3. With the car on, plug in the drive and confirm the install.
 4. Open **Kilowatch** from NEMESIS Manager's home screen.
 
 **HMG-API:** install `kilowatch-<version>.zip` from the HMG-API app, or `kilowatch-<version>-nemesis.zip` from a USB drive. Use either the NEMESIS package or the HMG-API mod, not both.
 
-**Updating:** install the new version over the old one. Your history, places and settings are kept. (Updating from a test build older than 0.1.0-beta starts fresh.)
+**Updating:** install the new version over the old one (from the Store, a USB drive or the HMG-API app). Your history, places and settings are kept. (Updating from a test build older than 0.1.0-beta starts fresh.)
 **Uninstalling:** in NEMESIS Manager go to My Packages → Uninstall. A copy of your data stays on the head unit and comes back if you install again; delete `/data/nemesis/state/kilowatch/keep` to start fresh.
 
 ## Tips
