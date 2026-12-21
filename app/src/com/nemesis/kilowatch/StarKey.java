@@ -96,7 +96,44 @@ public final class StarKey extends BroadcastReceiver {
      * what the car's own button settings call, with no check on the caller, and it takes effect
      * at once. Nothing goes to the car's network: a press only sends the action as a broadcast.
      */
-    static synchronized void setHeadUnit(Context c, int what) {
+    /**
+     * A key change on its way: the choice, and when it was asked for. Each change runs on its own
+     * thread with no lock, so a call into the car's mode service that never returns (#36: after
+     * the charge port was opened from the ★ key, the Star keys page took taps and changed nothing
+     * until a restart; both setters used to wait on one class lock behind it) shows as "not
+     * answering" on the page instead, and a second tap on that key waits for the first.
+     */
+    static final class Pending {
+        final int what;
+        final long since;
+        Pending(int what, long since) { this.what = what; this.since = since; }
+    }
+
+    static volatile Pending headPending, wheelPending;
+    /** after this long the page says the car's key service isn't answering */
+    static final long STUCK_MS = 6000;
+
+    /** from the Star keys page: change a key on its own thread; false while that key's last change is still on its way */
+    static boolean change(final Context c, final boolean wheelKey, final int what) {
+        if ((wheelKey ? wheelPending : headPending) != null) return false;
+        final Pending p = new Pending(what, System.currentTimeMillis());
+        if (wheelKey) wheelPending = p; else headPending = p;
+        CarWriter.log(c, (wheelKey ? "wheel" : "head unit") + " ★ key: asking for " + NAMES[what]);
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    if (wheelKey) setWheel(c, what); else setHeadUnit(c, what);
+                } finally {
+                    long took = System.currentTimeMillis() - p.since;
+                    if (took > STUCK_MS) CarWriter.log(c, (wheelKey ? "wheel" : "head unit") + " ★ key: the change took " + took / 1000 + " s");
+                    if (wheelKey) wheelPending = null; else headPending = null;
+                }
+            }
+        }, wheelKey ? "kilowatch-star-wheel" : "kilowatch-star").start();
+        return true;
+    }
+
+    static void setHeadUnit(Context c, int what) {
         android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         try {
             String now = (String) mode("getCustomKeyAction");
@@ -126,7 +163,7 @@ public final class StarKey extends BroadcastReceiver {
      * seconds, and waits for it. Without that service (the HMG-API mod) nothing answers: the
      * car's own button settings offer Kilowatch there.
      */
-    static synchronized void setWheel(Context c, int what) {
+    static void setWheel(Context c, int what) {
         try {
             java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(c.getFilesDir(), WHEEL_REQUEST));
             try {

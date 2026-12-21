@@ -1624,11 +1624,11 @@ final class DashView extends View {
 
     private void secStarKeys(final Context ctx) {
         final int head = StarKey.headUnit(), wheel = StarKey.wheel();
-        keyRow("Head unit star key", head, 170, new Choice() { public void pick(final int k) {
-            new Thread(new Runnable() { public void run() { StarKey.setHeadUnit(ctx, k); postInvalidate(); } }, "kilowatch-star").start();
+        keyRow("Head unit star key", head, StarKey.headPending, 170, new Choice() { public void pick(int k) {
+            StarKey.change(ctx, false, k);
         } });
-        keyRow("Steering wheel star key", wheel, 290, new Choice() { public void pick(final int k) {
-            new Thread(new Runnable() { public void run() { StarKey.setWheel(ctx, k); postInvalidate(); } }, "kilowatch-star-wheel").start();
+        keyRow("Steering wheel star key", wheel, StarKey.wheelPending, 290, new Choice() { public void pick(int k) {
+            StarKey.change(ctx, true, k);
         } });
         wrap("Precondition works like the Precondition button, with the same checks: changing settings on, the car READY, battery "
             + "conditioning on and the battery cold enough. Open charge port works like the button under the car: only in Park. "
@@ -1639,11 +1639,20 @@ final class DashView extends View {
     interface Choice { void pick(int k); }
 
     /** a star key: its name, what it does now, and Off / Precondition / Open charge port on the right */
-    private void keyRow(String name, int now, float y, final Choice ch) {
+    private void keyRow(String name, int now, StarKey.Pending pending, float y, final Choice ch) {
         text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
         String line = now == StarKey.PRECONDITION ? "Starts or cancels preconditioning."
             : now == StarKey.PORT ? "Opens the charge port door (in Park)." : "Does what the car's own button settings say.";
-        text(line, 664, y + 34, 19, now != StarKey.OFF ? CYAN : GREY, regular, Paint.Align.LEFT);
+        int lineColor = now != StarKey.OFF ? CYAN : GREY;
+        if (pending != null) {   // the choice on its way shows at once; the line says how it's going
+            now = pending.what;
+            boolean stuck = System.currentTimeMillis() - pending.since > StarKey.STUCK_MS;
+            line = stuck ? "The car's key settings aren't answering. Restart the head unit to change this key."
+                : "Changing to " + StarKey.NAMES[pending.what] + "\u2026";
+            lineColor = stuck ? AMBER : DIM;
+            postInvalidateDelayed(500);
+        }
+        text(line, 664, y + 34, 19, lineColor, regular, Paint.Align.LEFT);
         float[] w = { 110, 190, 230 };
         float x = 1856 + E;
         for (int i = w.length - 1; i >= 0; i--) {

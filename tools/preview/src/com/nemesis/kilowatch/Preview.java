@@ -202,6 +202,11 @@ public final class Preview {
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         String[] sec = { "changes", "star-keys", "pop-ups", "rates", "remote", "home-assistant", "server", "diagnostics", "about" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        // a head unit key change the car's key service never answered (#36), and a wheel change on its way
+        StarKey.headPending = new StarKey.Pending(StarKey.PORT, System.currentTimeMillis() - 10000);
+        StarKey.wheelPending = new StarKey.Pending(StarKey.PRECONDITION, System.currentTimeMillis());
+        v.section = 1; shot(v, out, "8b2-star-keys-not-answering");
+        StarKey.headPending = null; StarKey.wheelPending = null;
         v.section = 0;
         v.height = 640; shot(v, out, "0d-settings-with-top-bar"); v.height = 720;
         // full charges on the Plan page: 100% once under way (limits 80/90 to go back to), monthly on
