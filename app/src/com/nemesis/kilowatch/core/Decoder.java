@@ -64,6 +64,10 @@ public final class Decoder {
         if (!s.fast && s.charging && sane(acPower, 0, 300)) {
             s.powerKw = acPower / 10f;
         }
+        // DC: the charger's power from the telematics CAN service, as the car's telematics app
+        // reports it (ChargeInfo). When it isn't there, Monitor estimates it (DcRate).
+        if (s.fast && s.charging) s.powerKw = dcPower(get(s, "HS_CCM_EVSEMAINSPWR"), get(s, "HS_VCMS_EVSEPWRDIS"));
+        s.derated = s.charging && get(s, "BCM_VCMS_CHGPWRDERATING") > 0;
 
         s.miles = get(s, "TRIP_UNIT") == 2;                   // 2 on a US car showing miles; TO CHECK which is km
         s.rangeKm = range(get(s, "ELECTRIC_DTE"), s.miles);
@@ -125,6 +129,19 @@ public final class Decoder {
         // "using power while parked": not while the car is ready to drive (the log's driving part). TO CHECK
         if (!s.carOn && !Float.isNaN(s.climateW) && s.climateW >= 500) return Snapshot.State.IDLE;
         return Snapshot.State.UNPLUGGED;
+    }
+
+    /**
+     * DC power in kW from the telematics service's two charger readings (x100 of its numbers):
+     * mains power, else EVSE power when that's 0, as the car's telematics app takes them. Its unit
+     * is TO CHECK: kW is assumed; a number too big for kW is taken as W. NaN when neither is there.
+     */
+    public static float dcPower(int mainsX100, int evseX100) {
+        int v = mainsX100 > 0 ? mainsX100 : evseX100;
+        if (v <= 0) return Float.NaN;
+        float kw = v / 100f;
+        if (kw > 400) kw /= 1000f;   // watts
+        return kw >= 0.5f && kw <= 400 ? kw : Float.NaN;
     }
 
     static int get(Snapshot s, String name) {

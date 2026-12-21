@@ -490,6 +490,15 @@ public class CoreTest {
             "plug reminder: typed levels kept to 10-100 %");
     }
 
+    static void dcService() {
+        check(Decoder.dcPower(23150, 0) == 231.5f, "dc power: mains power, kW x100");
+        check(Decoder.dcPower(0, 9870) == 98.7f, "dc power: EVSE power when mains is 0");
+        check(Math.abs(Decoder.dcPower(0, 5000000) - 50f) < 0.01f, "dc power: watts taken as watts");
+        check(Float.isNaN(Decoder.dcPower(-1, -1)) && Float.isNaN(Decoder.dcPower(0, 0)), "dc power: none read, NaN (DcRate estimates)");
+        Snapshot s = Decoder.decode(dc().set("HS_CCM_EVSEMAINSPWR", 0).set("HS_VCMS_EVSEPWRDIS", 15000).set("BCM_VCMS_CHGPWRDERATING", 2), 1000);
+        check(s.powerKw == 150f && s.derated, "dc power: decoded from the service, derating shown");
+    }
+
     static void energy() {
         check("\u2248 30.0 kWh \u00b7 30.0 kWh to 80%".equals(Energy.line(40, 80, 75)), "energy: now and to the limit: " + Energy.line(40, 80, 75));
         check("\u2248 60.0 kWh".equals(Energy.line(80, 80, 75)), "energy: at the limit, only now");
@@ -710,6 +719,7 @@ public class CoreTest {
         dcRate();
         plugReminder();
         energy();
+        dcService();
         offPeakMode();
         tempUnit();
         geofence();

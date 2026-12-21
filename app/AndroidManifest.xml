@@ -20,6 +20,8 @@
       android:label="Kilowatch"
       android:icon="@drawable/ic_launcher"
       android:allowBackup="false">
+    <!-- the car's telematics CAN library (ChargeInfo reads charger power from its service); not on every unit -->
+    <uses-library android:name="com.hkmc.ext.hcan" android:required="false" />
     <activity
         android:name=".MainActivity"
         android:exported="true"

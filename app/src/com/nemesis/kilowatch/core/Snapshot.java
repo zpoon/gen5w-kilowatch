@@ -31,6 +31,7 @@ public final class Snapshot {
     public int v2lMinutesLeft = -1;
     public float climateW = Float.NaN, heaterW = Float.NaN, lowVoltW = Float.NaN;
     public boolean conditioning;           // the setting (EV settings › Battery conditioning)
+    public boolean derated;                // the car says it's holding the charging power back (BCM_VCMS_CHGPWRDERATING != 0, while charging)
     public boolean park;                   // in Park (the system service's getGearPStatus, MICOM_GEAR_P = 1)
     public int condActive = -1;            // the car's indicator: 1 conditioning now, 0 not, -1 unknown
     public int battTempC = Integer.MIN_VALUE;   // lowest battery cell temperature, whole C; MIN_VALUE unknown
