@@ -33,7 +33,7 @@ copy() {   # from, to
     done
     return $c_bad
 }
-finish() { sync; toast "Kilowatch rescue: $1"; exit "$2"; }
+finish() { sync; am startservice -n "$PKG/.Monitor" >/dev/null 2>&1; toast "Kilowatch rescue: $1"; exit "$2"; }
 
 say "== Kilowatch rescue ($(date 2>/dev/null))"
 cat "$STATE/install.log" > "$SHARE/install.log" 2>/dev/null
@@ -48,8 +48,11 @@ done
 for k in "$STATE/keep" "$STATE/keep.last" "$STATE/keep.new"; do
     [ -z "$from" ] && [ -s "$k/shared_prefs/settings.xml" ] && from=$k
 done
-copy "$DATA" "$MINE/now" || { say "FAIL: couldn't back up the app's data to the stick (full?). Nothing changed."; finish "failed, nothing changed" 1; }
-say "backed up the app's data as it is now: $c_n files"
+# The app logs every few seconds, so it's stopped first, and a log that still changed while it was
+# copied is no reason to stop (it was, on the first car: 2026-12-22). The kept copy never changes.
+am force-stop "$PKG" >/dev/null 2>&1
+if copy "$DATA" "$MINE/now"; then say "backed up the app's data as it is now: $c_n files"
+else say "backed up the app's data as it is now: $c_n files the same, others changed meanwhile"; fi
 [ -n "$from" ] || { say "No kept copy found on the head unit. Nothing changed."; finish "no kept copy found, nothing changed" 1; }
 copy "$from" "$MINE/kept" || { say "FAIL: couldn't back up the kept copy to the stick (full?). Nothing changed."; finish "failed, nothing changed" 1; }
 say "backed up the kept copy ($from): $c_n files"
@@ -82,7 +85,6 @@ for try in 1 2 3; do
     done
     if [ "$ok" = 1 ]; then
         say "PUT BACK from $from (try $try). The kept copy stays on the head unit too."
-        am startservice -n "$PKG/.Monitor" >/dev/null 2>&1
         finish "history and settings are back" 0
     fi
 done
