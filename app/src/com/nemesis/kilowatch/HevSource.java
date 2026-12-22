@@ -64,12 +64,14 @@ final class HevSource implements CarSource {
     @Override
     public Integer flag(String name) {
         if (svc == null || Signals.forbidden(name)) return null;
+        try {   // the other services' readings: one failing must not take the battery level with it
         if (name.equals(BatteryInfo.IND) || name.equals(BatteryInfo.TEMP) || name.equals(BatteryInfo.CLU_IND)
                 || name.equals(BatteryInfo.TEMP_UNIT) || name.equals(BatteryInfo.REGION_US) || name.equals(BatteryInfo.OUTSIDE)) {
             return BatteryInfo.value(name);   // not the EV service's: read-only, see BatteryInfo
         }
         if (ChargePort.isOurs(name)) return ChargePort.value(name);   // gear and charge port door, see ChargePort
         if (ChargeInfo.isOurs(name)) return ChargeInfo.value(name);   // charger power, derating: see ChargeInfo
+        } catch (RuntimeException e) { return null; }
         Integer n = numbers.get(name);
         if (n == null) return null;
         try {

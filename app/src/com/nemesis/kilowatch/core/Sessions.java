@@ -8,9 +8,10 @@ import java.util.Locale;
  * Charging sessions, from the snapshots the app sees while the head unit is on, plus a
  * "while the car was off" summary worked out from the battery level before and after.
  *
- * The head unit is suspended once the ignition is off, so a session that runs with the
- * car off is never seen live: on the next start, a battery rise of at least 1 % since
- * the last snapshot becomes an "away" session, its energy estimated from the change.
+ * The head unit sleeps or is off while most charging happens, so most of it is never seen
+ * live. What finds it is one rule, not one signal: while the car is parked, its battery level
+ * only rises by charging. The lowest level since the car stopped (or since the last logged
+ * charge) is kept, on disk too, and a rise above it that no session has is logged: see find().
  */
 public final class Sessions {
 
@@ -105,21 +106,200 @@ public final class Sessions {
 
     private boolean save;
 
+    /** readings further apart than this: the head unit was off or asleep, and may have been driven */
+    static final long GAP_MS = 10 * 60000L;
+    /** the same for a car whose odometer says it hasn't moved */
+    static final long GAP_PARKED_MS = 20000L;
+    /** after a gap, how long the level may still catch up (the first readings can be old ones) */
+    static final long SETTLE_MS = 3 * 60000L;
+    /** driving starts here: further than this from where it was, km */
+    static final float MOVED_KM = 0.3f;
+    /** a rise with no gap, no plug and no charging read is only believed from here, % */
+    static final float BLIND_RISE = 3f;
+    /** a jump in the level bigger than this has to be read twice: a wrong reading isn't a charge, % */
+    static final float JUMP = 5f;
+    /** 2020-01-01: before it the head unit's clock isn't set yet (it starts in 2015) */
+    static final long CLOCK_SET = 1577836800000L;
+
+    /** a level at a time and an odometer reading */
+    private static final class Mark {
+        long time;
+        float soc, cap, odo;
+        Mark(long time, float soc, float cap, float odo) { this.time = time; this.soc = soc; this.cap = cap; this.odo = odo; }
+        boolean moved(float km) { return Math.abs(km - odo) > MOVED_KM; }           // false when one isn't known
+        boolean parked(float km) { return Math.abs(km - odo) <= MOVED_KM; }         // false too
+    }
+
+    private boolean loaded;
+    private Mark last;        // the previous reading
+    private Mark base;        // the lowest level since the car stopped or since the last charge logged
+    private Mark ref;         // after a gap, until settled: the level before it
+    private long refSince;
+    private float refOdo;
+    private float jump = Float.NaN;   // a level waiting for its second reading
+    private long jumpAt, lastSaved;
+    private int lastPlug = -1;
+    private boolean blind;    // the open session was found by its rise, with no plug read
+    private Session missed;
+    private final List<Session> unsaved = new ArrayList<Session>();
+
+    /** false while the head unit's clock isn't set: nothing can be logged with a right time yet */
+    public static boolean clockSet(long now) {
+        return now >= CLOCK_SET;
+    }
+
+    /** a charge nobody saw, found and logged by the last update(); once */
+    public Session missed() {
+        Session s = missed;
+        missed = null;
+        return s;
+    }
+
+    /** last.txt: time, level, plugged, pack size, odometer, then base's time, level and odometer */
+    private void load() {
+        if (loaded) return;
+        loaded = true;
+        String l = store.read(LAST);
+        if (l == null) return;
+        String[] p = l.trim().split(",");
+        try {
+            float cap = Float.parseFloat(p[3]);
+            last = new Mark(Long.parseLong(p[0]), Float.parseFloat(p[1]), cap, p.length > 4 ? Float.parseFloat(p[4]) : Float.NaN);
+            base = p.length > 7 ? new Mark(Long.parseLong(p[5]), Float.parseFloat(p[6]), cap, Float.parseFloat(p[7])) : last;
+        } catch (RuntimeException e) {
+            last = base = null;   // from a version before 0.1.1 it's shorter; damaged: start over
+        }
+    }
+
+    private void saveLast(Snapshot s) {
+        int plug = s.plugged ? 1 : 0;
+        boolean same = lastSaved != 0 && s.time - lastSaved < 30000 && s.time >= lastSaved && plug == lastPlug && last != null && last.soc == s.soc;
+        float cap = capacity(s), odo = Float.isNaN(s.odoKm) && last != null ? last.odo : s.odoKm;   // a missed odometer reading isn't a move
+        last = new Mark(s.time, s.soc, cap, odo);
+        if (same) return;
+        lastSaved = s.time;
+        lastPlug = plug;
+        store.write(LAST, s.time + "," + s.soc + "," + plug + "," + cap + "," + odo + "," + base.time + "," + base.soc + "," + base.odo);
+    }
+
+    /** false for a level far from the last one until a second reading agrees (20 s for a drop) */
+    private boolean believed(Snapshot s) {
+        if (last == null || Math.abs(s.soc - last.soc) <= JUMP) { jump = Float.NaN; return true; }
+        if (!(Math.abs(s.soc - jump) <= 1) || s.time < jumpAt) { jump = s.soc; jumpAt = s.time; return false; }
+        if (s.time - jumpAt < (s.soc < last.soc ? 20000 : 3000)) return false;
+        jump = Float.NaN;
+        return true;
+    }
+
     /**
-     * On start-up, before away(): a session that was still open when the app last stopped
-     * (the head unit went off while charging, or within PAUSE_MS of charging stopping) is
-     * logged as of its last saved sample, and returned. Whatever charged after that is
-     * away()'s, from the last snapshot.
+     * Finds a charge no session has, from the level alone. Charging now: the new session starts
+     * where the level began to rise. A session still open: takes the rise. After a gap (head unit
+     * off or asleep): logged as "away" once unplugged. No gap, but plugged in, or up by BLIND_RISE while parked:
+     * the car charges without saying so; watched as a session from its rise on.
+     */
+    private void find(Snapshot s, boolean live) {
+        long gap = last == null ? 0 : s.time < last.time ? Long.MAX_VALUE : s.time - last.time;   // clock put back: unknown, long
+        if (last != null && (gap >= GAP_MS || (gap >= GAP_PARKED_MS && last.parked(s.odoKm)))) {
+            ref = base.moved(s.odoKm) ? last : base;
+            refSince = s.time;
+            refOdo = s.odoKm;
+        }
+        if (ref != null && (s.time - refSince > SETTLE_MS || s.time < refSince || Math.abs(s.odoKm - refOdo) > MOVED_KM)) ref = null;
+        boolean parked = base != null && base.parked(s.odoKm);
+        Mark from = ref != null ? ref : parked ? base : null;
+        if (from == null) return;
+        float rise = s.soc - from.soc;
+        if (open != null) {
+            if (!live && s.soc > open.soc1 && (ref != null || s.plugged || blind || (parked && !s.carOn))) {   // went on charging unseen
+                open.end = s.time;
+                open.soc1 = s.soc;
+                open.estimated = true;
+                price(open, s.time, capacity(s));
+                store.write(OPEN, open.csv());
+                ref = null;
+            }
+            if (live) ref = null;   // update() carries on with it
+            return;
+        }
+        if (live ? rise < 0.5f : rise < (ref != null || s.plugged ? 1f : BLIND_RISE)) return;
+        if (!live && ref == null && !s.plugged && s.carOn) return;
+        Session a = rise(from, s);
+        if (live || ref == null || s.plugged) {   // still plugged in: may go on, one session for all of it
+            if (!live && ref != null) missed = a;
+            a.kind = s.state == Snapshot.State.DC || s.fast ? "dc" : "ac";
+            a.place = place;
+            a.estimated = !live;
+            a.lastSoc = s.soc;
+            open = a;
+            blind = !live && !s.plugged;
+            lastSample = Long.MIN_VALUE / 2;
+            store.write(OPEN, open.csv());
+        } else {
+            log(a);
+            missed = a;
+            base = new Mark(s.time, s.soc, capacity(s), s.odoKm);
+        }
+        ref = null;
+    }
+
+    /** a session for the rise from m to now, not logged */
+    private Session rise(Mark m, Snapshot now) {
+        Session s = new Session();
+        s.start = Math.min(m.time, now.time); s.end = now.time; s.kind = "away"; s.estimated = true;
+        s.soc0 = m.soc; s.soc1 = now.soc;
+        s.odoKm = now.odoKm;
+        s.outC = now.outsideC;
+        s.where = where; s.rate = whereRate;   // where the car is parked now: where it charged
+        if (whereTou != null && whereTou.on) { s.tou = whereTou.copy(); s.touRate = whereTou.rate; }
+        finish(s, Float.isNaN(m.cap) ? Decoder.DEFAULT_CAPACITY_KWH : m.cap);
+        return s;
+    }
+
+    /** the lowest level since the car stopped; everything up to now is accounted for while a session runs */
+    private void rebase(Snapshot s) {
+        boolean driving = s.carOn && !s.plugged;   // READY: the level can rise by regen
+        if (base == null || open != null || driving || base.moved(s.odoKm) || s.soc <= base.soc) {
+            base = new Mark(s.time, s.soc, capacity(s), Float.isNaN(s.odoKm) && base != null ? base.odo : s.odoKm);
+        } else if (Float.isNaN(base.odo)) base.odo = s.odoKm;
+    }
+
+    /** into sessions.csv, checked; kept and tried again if it didn't get there (storage full, ...) */
+    private boolean log(Session s) {
+        String line = s.csv();
+        store.append(LOG, line);
+        String all = store.read(LOG);
+        boolean ok = all != null && all.contains(line);
+        if (!ok) { unsaved.add(s); return false; }
+        trimSamples();
+        return true;
+    }
+
+    private void retry() {
+        if (unsaved.isEmpty()) return;
+        List<Session> again = new ArrayList<Session>(unsaved);
+        unsaved.clear();
+        for (Session s : again) log(s);
+    }
+
+    /**
+     * On start-up, before the first update(): a session that was still open when the app last
+     * stopped (the head unit went off while charging, or within PAUSE_MS of charging stopping)
+     * is logged as of its last saved sample, and returned. Whatever charged after that is found
+     * by update(), from the last reading. Logged before it's deleted, so a power cut in between
+     * can't lose it; one that got into the log already isn't logged twice.
      */
     public Session recover() {
         String line = store.read(OPEN);
-        store.delete(OPEN);
-        if (line == null || line.trim().isEmpty()) return null;
-        Session s;
-        try { s = Session.parse(line.trim()); } catch (RuntimeException e) { return null; }
-        if (s == null || s.soc1 - s.soc0 < 0.5f) { if (s != null) store.delete(s.samplesFile()); return null; }
-        store.append(LOG, s.csv());
-        trimSamples();
+        if (line == null) return null;
+        Session s = null;
+        try { s = Session.parse(line.trim()); } catch (RuntimeException ignored) { }
+        if (s == null || s.soc1 - s.soc0 < 0.5f) {
+            if (s != null) store.delete(s.samplesFile());
+            store.delete(OPEN);
+            return null;
+        }
+        for (Session h : history()) if (h.start == s.start) { store.delete(OPEN); return null; }
+        if (log(s)) store.delete(OPEN);
         return s;
     }
 
@@ -136,10 +316,17 @@ public final class Sessions {
      * (to show or log), or null.
      */
     public Session update(Snapshot s) {
+        retry();
+        if (Float.isNaN(s.soc)) return null;   // nothing to go by; also no reason to end a session
+        load();
+        if (!believed(s)) return null;
         Session ended = null;
         boolean live = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC;
-        if (live && open != null && !open.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac")) ended = close();   // AC to DC: a new one
-        if (live && !Float.isNaN(s.soc)) {
+        if (open != null && (live && !open.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac")   // AC to DC: a new one
+            || Math.abs(s.odoKm - open.odoKm) > MOVED_KM)) ended = close();                             // driven since: another charge
+        find(s, live);
+        if (live) {
+            blind = false;
             if (open == null) {
                 open = new Session();
                 open.start = s.time;
@@ -154,68 +341,49 @@ public final class Sessions {
                 if (whereTou != null && whereTou.on) { open.tou = whereTou.copy(); open.touRate = whereTou.rate; }
                 lastSample = Long.MIN_VALUE / 2;
             }
-            if (s.time - lastSample >= SAMPLE_EVERY) {
+            if (Math.abs(s.time - lastSample) >= SAMPLE_EVERY) {
                 lastSample = s.time;
                 store.append(open.samplesFile(), s.time + "," + s.soc + "," + (Float.isNaN(s.powerKw) ? "" : String.format(Locale.US, "%.1f", s.powerKw)));
                 save = true;
             }
+            if (open.soc1 != s.soc) save = true;   // on disk at every step: a restart then loses none of it
             open.end = s.time;
             open.soc1 = s.soc;
             if (!Float.isNaN(s.rangeKm)) { open.range1 = s.rangeKm; if (Float.isNaN(open.range0)) open.range0 = s.rangeKm; }
             if (!Float.isNaN(s.powerKw) && (Float.isNaN(open.peakKw) || s.powerKw > open.peakKw)) open.peakKw = s.powerKw;
             price(open, s.time, capacity(s));
             if (save) { store.write(OPEN, open.csv()); save = false; }
-        } else if (open != null && !(s.plugged && s.time - open.end < PAUSE_MS)) {
-            ended = close();   // unplugged, or paused longer than PAUSE_MS
+        } else if (open != null && ended(s)) {
+            ended = close();
+            base = null;   // all of it is in that session: from here on it's a new start
         }
-        if (!Float.isNaN(s.soc)) {
-            store.write(LAST, s.time + "," + s.soc + "," + (s.plugged ? 1 : 0) + "," + capacity(s));
-        }
+        rebase(s);
+        saveLast(s);
         return ended;
+    }
+
+    /**
+     * Unplugged, or paused longer than PAUSE_MS. The plug not read at all isn't unplugged; a
+     * session with no plug read from the start ends when the car moves or the level stays put.
+     */
+    private boolean ended(Snapshot s) {
+        if (s.time < open.end || s.time - open.end >= PAUSE_MS) return true;
+        if (blind) return s.carOn || (base != null && base.moved(s.odoKm));
+        return !s.plugged && s.raw.get("STD_CHA") != null;
     }
 
     /** ends an open session (the app is stopping, or charging stopped) and logs it */
     public Session close() {
         Session s = open;
         open = null;
-        store.delete(OPEN);
+        blind = false;
         if (s != null && s.soc1 - s.soc0 >= 0.5f) {
-            store.append(LOG, s.csv());
-            trimSamples();
+            if (log(s)) store.delete(OPEN);   // in this order: a power cut in between can't lose it
             return s;
         }
+        store.delete(OPEN);
         if (s != null) store.delete(s.samplesFile());
         return null;
-    }
-
-    /**
-     * On start-up, before the first update: if the battery rose by 1 % or more since the
-     * last snapshot (the car charged while it was off), log and return that as an "away"
-     * session. Otherwise null.
-     */
-    public Session away(Snapshot now) {
-        String last = store.read(LAST);
-        if (last == null || Float.isNaN(now.soc)) return null;
-        String[] p = last.trim().split(",");
-        if (p.length < 4) return null;
-        try {
-            long t = Long.parseLong(p[0]);
-            float soc = Float.parseFloat(p[1]);
-            float cap = Float.parseFloat(p[3]);
-            if (now.soc - soc < 1f || now.time - t < 10 * 60 * 1000L) return null;
-            Session s = new Session();
-            s.start = t; s.end = now.time; s.kind = "away"; s.estimated = true;
-            s.soc0 = soc; s.soc1 = now.soc;
-            s.odoKm = now.odoKm;   // the car hasn't moved since it charged: the head unit was off
-            s.outC = now.outsideC;
-            s.where = where; s.rate = whereRate;   // where the car is parked now: where it charged
-            if (whereTou != null && whereTou.on) { s.tou = whereTou.copy(); s.touRate = whereTou.rate; }
-            finish(s, Float.isNaN(cap) ? Decoder.DEFAULT_CAPACITY_KWH : cap);
-            store.append(LOG, s.csv());
-            return s;
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     /** samples of a session: { time, battery %, kW (NaN if unknown) } */

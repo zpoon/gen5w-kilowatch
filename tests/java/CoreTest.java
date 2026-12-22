@@ -353,9 +353,10 @@ public class CoreTest {
         Sessions t = new Sessions(m);
         long sec = 1000;
         for (int i = 0; i <= 120; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 10), i * 5 * sec));
-        Sessions.Session e = t.update(Decoder.decode(unplugged(realAc()), 121 * 5 * sec));
+        Sessions.Session e = t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 112), 121 * 5 * sec));
         java.util.List<float[]> sm = t.samples(e);
         check(sm.size() == 21 && Math.abs(sm.get(0)[2] - 6.6f) < 0.01 && sm.get(20)[0] == 10f, "samples: one every 30 s with power, 10 minutes");
+        m = new Mem();
         Sessions t2 = new Sessions(m);
         t2.update(Decoder.decode(realAc(), 0));
         Sessions.Session tiny = t2.close();
@@ -378,17 +379,17 @@ public class CoreTest {
         t.where = "Work"; t.whereRate = 0f;
         long sec = 1000;
         for (int i = 0; i <= 60; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), i * 60 * sec));
-        Sessions.Session e = t.update(Decoder.decode(unplugged(realAc()), 61 * 60 * sec));
+        Sessions.Session e = t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 160), 61 * 60 * sec));
         check(e != null && e.kwh > 1 && e.cost == 0f && "Work".equals(e.where), "place cost: a session at a free place costs nothing");
         Sessions.Session r = Sessions.Session.parse(e.csv());
         check(r != null && "Work".equals(r.where) && r.rate == 0f, "place cost: where and cost saved with the session");
         t.where = "Home"; t.whereRate = 0.12f;
         for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (100 + i) * 60 * sec));
-        e = t.update(Decoder.decode(unplugged(realAc()), 121 * 60 * sec));
+        e = t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 120), 121 * 60 * sec));
         check(e != null && Math.abs(e.cost - e.kwh * 0.12f) < 0.001, "place cost: the place's own rate, not the AC rate");
         t.where = ""; t.whereRate = Float.NaN;
         for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (200 + i) * 60 * sec));
-        e = t.update(Decoder.decode(unplugged(realAc()), 221 * 60 * sec));
+        e = t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 120), 221 * 60 * sec));
         check(e != null && Math.abs(e.cost - e.kwh * 0.17f) < 0.001 && Float.isNaN(e.rate), "place cost: no place, the AC rate");
         Sessions.Session oldS = Sessions.Session.parse("1,2,ac,50.0,60.0,7.74,1.32,,0,Daily");
         check(oldS != null && "".equals(oldS.where) && Float.isNaN(oldS.rate), "place cost: an older log line reads with no place");
@@ -826,7 +827,7 @@ public class CoreTest {
         Sessions ss = new Sessions(m);
         ss.where = "Home"; ss.whereRate = 0.14f; ss.whereTou = t;
         for (int i = 0; i <= 240; i++) ss.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 6), at(0, 15, 0) + i * 60000L));
-        Sessions.Session e = ss.update(Decoder.decode(unplugged(realAc()), at(0, 19, 1)));
+        Sessions.Session e = ss.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 140), at(0, 19, 1)));
         float half = e.kwh / 2;
         check(e != null && Math.abs(e.touKwh - half) < 0.6f && Math.abs(e.cost - (e.kwh - e.touKwh) * 0.14f) < 0.001f && e.cost > 0,
             "time of use: 3-7 PM split, the 3-5 PM half free, the rest at $0.14");
@@ -835,15 +836,159 @@ public class CoreTest {
         // all inside: free
         ss.whereTou = t;
         for (int i = 0; i <= 60; i++) ss.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 3), at(1, 10, 0) + i * 60000L));
-        e = ss.update(Decoder.decode(unplugged(realAc()), at(1, 11, 1)));
+        e = ss.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 120), at(1, 11, 1)));
         check(e != null && e.cost == 0f && Math.abs(e.touKwh - e.kwh) < 0.01, "time of use: all in solar hours, free");
         // charged while off from 1 PM to 9 PM: half the energy in the free hours (an estimate)
         m.write(Sessions.LAST, at(2, 13, 0) + ",50.0,1,77.4");
         Sessions s2 = new Sessions(m);
         s2.where = "Home"; s2.whereRate = 0.14f; s2.whereTou = t;
-        Sessions.Session away = s2.away(Decoder.decode(driving().set("DISPLAY_SOC", 160), at(2, 21, 0)));
+        s2.update(Decoder.decode(driving().set("DISPLAY_SOC", 160), at(2, 21, 0)));
+        s2.update(Decoder.decode(driving().set("DISPLAY_SOC", 160), at(2, 21, 0) + 5000));
+        Sessions.Session away = s2.missed();
         check(away != null && away.estimated && Math.abs(away.touKwh - away.kwh / 2) < 0.2 && Math.abs(away.cost - away.kwh / 2 * 0.14f) < 0.03,
             "time of use: charged while off, split by the time in the free hours");
+    }
+
+    /** a session log fed reading by reading, as Monitor does */
+    static class Log {
+        Mem m = new Mem(); Sessions x = new Sessions(m); int popups;
+        void at(long t, Fake f) { x.update(Decoder.decode(f, t)); if (x.missed() != null) popups++; }
+        void twice(long t, Fake f) { at(t, f); at(t + 5000, f); }
+        void restart() { x = new Sessions(m); x.recover(); }
+        java.util.List<Sessions.Session> h() { return x.history(); }
+        boolean is(int n, float a, float b) { if (h().size() != n || h().get(n - 1).soc0 != a || h().get(n - 1).soc1 != b) System.out.print("  log:\n" + m.read(Sessions.LOG)); return h().size() == n && h().get(n - 1).soc0 == a && h().get(n - 1).soc1 == b; }
+    }
+    static Fake parked(int soc) { return driving().set("EV_RDY", 0).set("DISPLAY_SOC", soc).set("ODOMETER", 100000); }
+    static Fake plugged(int soc) { return parked(soc).set("STD_CHA", 1); }
+    static Fake charging(int soc) { return plugged(soc).set("CHG_STS", 1).set("OBC_ACPWRDIS", 66); }
+
+    /** #47: every way a charge could be missed */
+    static void gaps() {
+        long min = 60000L, t0 = at(2, 20, 0);
+        Log l = new Log();
+        for (int day = 0; day < 3; day++) {   // the same app the whole time: drive, sleep while charging, wake
+            long d = t0 + day * 24 * 60 * min;
+            for (int i = 0; i < 8; i++) l.at(d - 40000 + i * 5000, driving().set("DISPLAY_SOC", 100).set("ODOMETER", 100000 + day * 500));
+            check(l.popups == day, "gaps: nothing found while driving");
+            l.at(d + 11 * 60 * min, parked(100).set("ODOMETER", 100000 + day * 500));          // an old reading first
+            for (int i = 1; i < 4; i++) l.at(d + 11 * 60 * min + i * 5000, parked(160).set("ODOMETER", 100000 + day * 500));
+            check(l.popups == day + 1 && l.is(day + 1, 50f, 80f), "gaps: charge " + (day + 1) + " while asleep is found, once");
+        }
+
+        l = new Log();   // wakes while still charging: one session, from before the gap
+        l.twice(t0, parked(100)); l.twice(t0 + 60 * min, charging(110)); l.twice(t0 + 65 * min, charging(112)); l.twice(t0 + 66 * min, parked(112));
+        check(l.is(1, 50f, 56f) && l.h().get(0).kind.equals("ac") && Math.abs(l.h().get(0).cost - l.h().get(0).kwh * 0.17f) < 0.05,
+            "gaps: waking mid-charge is one session, priced whole");
+
+        l = new Log();   // seen starting, then asleep until it's over and unplugged
+        l.twice(t0, charging(100)); l.twice(t0 + 5 * min, charging(101)); l.twice(t0 + 9 * 60 * min, parked(160)); l.twice(t0 + 541 * min, parked(160));
+        check(l.is(1, 50f, 80f), "gaps: seen starting, asleep until the end: the whole charge");
+
+        l = new Log();   // a short fast charge with the head unit off, then a restart
+        l.twice(t0, parked(100)); l.restart(); l.twice(t0 + 6 * min, parked(140)); l.twice(t0 + 7 * min, parked(140));
+        check(l.is(1, 50f, 70f), "gaps: six minutes at a fast charger with the head unit off");
+
+        l = new Log();   // wakes every 30 min with the level up half a percent, never reading as charging
+        l.twice(t0, parked(100));
+        for (int i = 1; i <= 20; i++) l.twice(t0 + i * 30 * min, plugged(100 + i));
+        l.twice(t0 + 700 * min, parked(120));
+        float sum = 0; for (Sessions.Session s : l.h()) sum += s.soc1 - s.soc0;
+        check(sum == 10f && l.h().size() == 1, "gaps: a slow charge in half percent steps, one session of all of it (" + sum + ")");
+
+        l = new Log();   // awake, plugged in, and the car never says it's charging
+        for (int i = 0; i <= 120; i++) l.at(t0 + i * min / 2, plugged(100 + i / 2));
+        l.twice(t0 + 61 * min, parked(160));
+        check(l.is(1, 50f, 80f), "gaps: charging without the charging signal");
+        l = new Log();   // nor that it's plugged in
+        for (int i = 0; i <= 360; i++) l.at(t0 + i * min / 6, parked(100 + i / 6));
+        l.twice(t0 + 62 * min, driving().set("DISPLAY_SOC", 160).set("ODOMETER", 100000));
+        check(l.is(1, 50f, 80f), "gaps: charging without the plug signal either");
+
+        l = new Log();   // readings that go missing or wrong for a moment
+        l.twice(t0, parked(100));
+        for (int i = 0; i <= 60; i++) {
+            Fake f = charging(100 + i);
+            if (i == 10) f = new Fake().set("DISPLAY_SOC", 110);
+            if (i == 20) f = new Fake();
+            if (i == 30) f = charging(0);
+            l.at(t0 + min + i * min, f);
+        }
+        l.twice(t0 + 62 * min, parked(160));
+        check(l.is(1, 50f, 80f), "gaps: missing plug, missing level and a level of 0 don't break a session");
+        l = new Log(); l.twice(t0, parked(100)); l.twice(t0 + 30 * min, parked(0)); l.twice(t0 + 31 * min, parked(100));
+        check(l.h().isEmpty(), "gaps: a level of 0 on waking isn't a 50% charge afterwards");
+
+        l = new Log();   // the clock is put back after a restart
+        l.twice(t0, parked(100)); l.restart(); l.twice(t0 - 90 * min, parked(140));
+        check(l.is(1, 50f, 70f) && l.h().get(0).start <= l.h().get(0).end, "gaps: a clock put back doesn't hide it");
+
+        l = new Log();   // sessions.csv can't be written for a while
+        final boolean[] full = { true };
+        l.m = new Mem() { public void append(String n, String t) { if (!(full[0] && n.equals(Sessions.LOG))) super.append(n, t); } };
+        l.restart(); l.twice(t0, parked(100)); l.twice(t0 + 60 * min, parked(140));
+        full[0] = false; l.at(t0 + 61 * min, parked(140));
+        check(l.is(1, 50f, 70f), "gaps: a full storage delays the log, it isn't lost");
+
+        l = new Log();   // power cut between logging a session and forgetting it was open
+        l.twice(t0, charging(100)); l.twice(t0 + 60 * min, charging(140));
+        String open = l.m.read(Sessions.OPEN); l.twice(t0 + 61 * min, parked(140)); l.m.write(Sessions.OPEN, open); l.restart();
+        check(l.h().size() == 1, "gaps: a power cut right after logging doesn't log it twice");
+
+        l = new Log();   // downhill isn't a charge, also soon after waking or right before parking
+        for (int i = 0; i < 60; i++) l.at(t0 + i * min, driving().set("DISPLAY_SOC", 100 + i / 6).set("ODOMETER", 100000 + i * 10));
+        l.twice(t0 + 61 * min, parked(109).set("ODOMETER", 100592)); l.twice(t0 + 300 * min, parked(109).set("ODOMETER", 100592));
+        for (int i = 0; i < 9; i++) l.at(t0 + 301 * min + i * 20000, driving().set("DISPLAY_SOC", 109 + i).set("ODOMETER", 100592 + i * 4));
+        check(l.h().isEmpty(), "gaps: regen isn't a charge");
+        check(!Sessions.clockSet(1420000000000L) && Sessions.clockSet(t0), "gaps: a clock in 2015 isn't set");
+    }
+
+    /** random days: every charge of 1.5 % or more has to be in the log, whole, and nothing else */
+    static void randomDays() {
+        int charges = 0, bad = 0;
+        for (int seed = 0; seed < 400; seed++) {
+            java.util.Random r = new java.util.Random(seed);
+            Log l = new Log();
+            long t = at(2, 7, 0); int odo = 100000, soc = 140; float real = 0, was = 0;
+            for (int day = 0; day < 30; day++) {
+                for (int i = 0, n = 10 + r.nextInt(60); i < n && soc > 30; i++) {   // drive; some regen
+                    t += 20000; odo += 3 + r.nextInt(5);
+                    if (r.nextInt(6) == 0) soc += r.nextInt(8) == 0 && soc < 200 ? 1 : -1;
+                    l.at(t, driving().set("DISPLAY_SOC", soc).set("ODOMETER", odo));
+                }
+                for (int i = 0; i < 3; i++) l.at(t += 5000, parked(soc).set("ODOMETER", odo));
+                int plugSeen = r.nextInt(5), rate = r.nextInt(4) == 0 ? 20000 : 240000 + r.nextInt(400000);   // ms per half percent
+                int up = r.nextInt(4) == 0 ? 0 : Math.min(200 - soc, 3 + r.nextInt(110));
+                if (r.nextBoolean()) t += r.nextInt(3600000);                    // asleep before it starts
+                long start = t, end = t + (long) up * rate; int from = soc;
+                while (t < end) {
+                    if (r.nextInt(12) == 0) l.restart();
+                    if (r.nextInt(3) == 0) t += 20000 + r.nextInt(3 * 3600000);  // asleep for a while
+                    else for (int i = 0, n = r.nextInt(30); i < n; i++) {
+                        t += 5000; if (t >= end) break;
+                        soc = from + (int) ((t - start) / rate);
+                        Fake f = plugSeen == 0 ? parked(soc) : plugSeen == 1 ? plugged(soc) : charging(soc);
+                        if (plugSeen > 1 && rate == 20000) f.set("FAST_CHARGING", 1);
+                        f.set("ODOMETER", odo);
+                        if (r.nextInt(200) == 0) f = new Fake();
+                        else if (r.nextInt(200) == 0) f.set("DISPLAY_SOC", 0);
+                        l.at(t, f);
+                    }
+                }
+                t = Math.max(t, end); soc = from + up;
+                if (r.nextInt(3) == 0) l.restart();
+                if (r.nextBoolean()) t += r.nextInt(5 * 3600000);
+                for (int i = 0; i < 4; i++) l.at(t += 5000, parked(soc).set("ODOMETER", odo));   // gets in, unplugged
+                for (int i = 0; i < 2; i++) l.at(t += 5000, driving().set("DISPLAY_SOC", soc).set("ODOMETER", odo));
+                float sum = 0; for (Sessions.Session s : l.h()) sum += s.soc1 - s.soc0;
+                real += up / 2f;
+                if (up > 0) charges++;
+                float off = (sum - was) - up / 2f;
+                if (Math.abs(off) > (plugSeen == 0 ? 2.5f : 1f)) {   // no signal at all and awake: under BLIND_RISE isn't believed
+                    bad++; if (bad < 8) System.out.println("  seed " + seed + " day " + day + " charge " + up / 2f + " logged " + (sum - was) + " signals " + plugSeen + " rate " + rate); }
+                was = sum;
+            }
+        }
+        check(bad == 0, "random days: " + charges + " charges, every one logged within 1%, or 2.5% on a car that gives no plug or charging signal (" + bad + " not)");
     }
 
     public static void main(String[] a) {
@@ -905,11 +1050,14 @@ public class CoreTest {
         Sessions t2 = new Sessions(m);
         check(t2.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 134), 32 * min)) == null, "no session from one non-charging look");
 
-        Sessions.Session away = t2.away(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 600 * min));
+        t2.update(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 600 * min));
+        t2.update(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 600 * min + 5000));
+        Sessions.Session away = t2.missed();
         check(away != null && away.estimated && away.soc0 == 67f && away.soc1 == 80f, "battery rose while off -> estimated 'away' session");
         check(t2.history().size() == 2, "away session logged");
         Sessions t3 = new Sessions(new Mem());
-        check(t3.away(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 0)) == null, "no last snapshot -> no away session");
+        t3.update(Decoder.decode(new Fake().set("DISPLAY_SOC", 160), 0));
+        check(t3.missed() == null, "no last snapshot -> no away session");
 
         plans();
         stops();
@@ -917,6 +1065,8 @@ public class CoreTest {
         placeRates();
         timeOfUse();
         pauses();
+        gaps();
+        randomDays();
         recover();
         limitUnits();
         odometer();

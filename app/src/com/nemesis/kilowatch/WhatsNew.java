@@ -18,6 +18,7 @@ final class WhatsNew {
         "Raise your limit and tonight is planned again. If a night ends short, Smart charging pauses there and tells you.",
         "Simpler screens: Settings in six sections, a shorter Plan page, and places with a line each for off-peak hours, departures and cost.",
         "Not charging? Your range is now the big number, with the last session below it.",
+        "Fixed: some charges could be missing from History, mostly ones while the head unit slept.",
         "Fixed: Smart charging could be cut short by the end of your own off-peak hours.",
     };
 

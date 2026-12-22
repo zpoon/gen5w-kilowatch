@@ -48,7 +48,6 @@ final class DashView extends View {
     static final int TEXT = 0xFFE8EDF2, DIM = 0xFFA9B4C0, LINE = 0xFF22303D;
 
     volatile String exportMsg;
-    boolean awayDismissed;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
@@ -247,7 +246,7 @@ final class DashView extends View {
         if (presetIdx >= 0 && presetEdit != null && page == 1 && !editing && s != null) presetSheet();
         if (tonightOpen) tonightSheet(s);
         Sessions.Session a = Monitor.awaySession;
-        if (a != null && !awayDismissed) away(a, s);
+        if (a != null) away(a, s);
         else if (page == 0 && popupTitle == null && newsWanted()) news();
         unshift(E / 2);
         pressed(t);   // tap targets are kept in the view's own coordinates
@@ -2662,7 +2661,7 @@ final class DashView extends View {
 
     private void away(Sessions.Session a, Snapshot s) {
         p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
-        hit(-E / 2, 0, lw - E / 2, H, new Runnable() { public void run() { awayDismissed = true; } });
+        hit(-E / 2, 0, lw - E / 2, H, new Runnable() { public void run() { Monitor.awaySession = null; } });
         r.set(560, 120, 1360, 600); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
         card(560, 120, 1360, 600);
         text("While the car was off", 600, 184, 34, TEXT, light, Paint.Align.LEFT);
@@ -2671,8 +2670,8 @@ final class DashView extends View {
         text("about " + Format.num(a.kwh, 1) + " kWh · about " + Format.money(a.cost), 600, 366, 24, TEXT, regular, Paint.Align.LEFT);
         if (s != null) text("Range now " + Format.dist(s, s.rangeKm) + " " + Format.unit(s), 600, 406, 20, DIM, regular, Paint.Align.LEFT);
         wrap("Worked out from the battery level change, as the head unit was suspended while it charged.", 600, 456, 720, 17, GREY);
-        button("History", 1000, 520, 1160, 572, false, true, new Runnable() { public void run() { awayDismissed = true; page = 2; session = null; } });
-        button("OK", 1180, 520, 1320, 572, true, true, new Runnable() { public void run() { awayDismissed = true; } });
+        button("History", 1000, 520, 1160, 572, false, true, new Runnable() { public void run() { Monitor.awaySession = null; page = 2; session = null; } });
+        button("OK", 1180, 520, 1320, 572, true, true, new Runnable() { public void run() { Monitor.awaySession = null; } });
     }
 
     /** the What's new card: once after an update (WhatsNew), or from Settings > Help */

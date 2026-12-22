@@ -48,6 +48,8 @@
     <receiver android:name=".Monitor$Boot" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <!-- an HMG-API update stops the service: start reading again at once -->
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
   </application>
