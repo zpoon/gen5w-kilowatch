@@ -2764,7 +2764,6 @@ final class DashView extends View {
         text(fitW(exportMsg != null ? exportMsg : "For a problem report. Nothing that identifies the car, and no positions.", 960 + E, 19), 664, 288, 19,
             exportMsg != null ? CYAN : DIM, regular, Paint.Align.LEFT);
         button("Save to USB", 1656 + E, 238, 1856 + E, 286, false, true, new Runnable() { public void run() {
-            exportMsg = "Saving…";
             exportMsg = "Saving\u2026 leave the drive in.";
             new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
         } });

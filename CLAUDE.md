@@ -273,7 +273,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   preuninstall, then `pm uninstall` of its app (deleting the app's data), then installing the
   new one. So `package/scripts/preun.sh` copies the app's `files/` and `shared_prefs/` to
   `/data/nemesis/state/kilowatch/keep` and `post.sh` puts them back (owner from the data
-  folder; only into a fresh install). Test: `tests/test_keep.sh`. Works from the first version
+  folder; never over a history the app has; its settings alone don't count, as an update installed while Android starts
+  lets the new app write them first, which lost the owner's data on 2026-12-22; checked, 3 tries, one copy left in `keep.last`).
+  `tools/rescue-stick` puts a copy left behind back from USB. Tests: `tests/test_keep.sh`, `tests/test_rescue.sh`. Works from the first version
   with preun.sh onward (test13): updating from an older one still loses the data. HMG-API mod
   updates use `pm install -r` and keep it anyway.
 - Build: `tools/build_apk.sh` (d8 crashes on JDK 21 with inner classes: it uses JDK 17),

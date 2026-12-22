@@ -84,6 +84,8 @@ jobs:
         run: |
           sh tests/test_keep.sh
           KWT_SH=mksh sh tests/test_keep.sh
+          sh tests/test_rescue.sh
+          KWT_SH=mksh sh tests/test_rescue.sh
           sh tests/test_star.sh
           KWT_SH=mksh sh tests/test_star.sh
           sh tests/test_wake.sh
