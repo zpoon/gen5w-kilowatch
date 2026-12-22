@@ -47,7 +47,7 @@ final class ClimateTimer {
     static final String ACTION = "com.nemesis.kilowatch.CLIMATE";
     private static final String PLAN = "climatePlan", OWNED = "climateOwned", ARMED = "climateArmed", SAID = "climateSaid";
     private static final int KEEP_MODE = 3;       // the update app's "scheduled download" keep-power mode
-    private static final long REARM_MS = 10 * 60000L;
+    private static final long REARM_MS = 60000L;   // the timer seems to run from the power cut, not from when it was set: keep it fresh
 
     static volatile boolean busy;                 // a run is on, from its first step to its last
     static volatile long until;                   // climate runs until then; 0 while it starts or stops
@@ -111,7 +111,7 @@ final class ClimateTimer {
         }
         if (p.soon(now, tz)) hold(c); else release();
         // the wake is set as the car goes off, after every sleep, when the plan changes, and
-        // every 10 min in between: it counts from when it's sent
+        // every minute in between, so whatever it counts from, it's at most about a minute late
         long next = p.next(now, tz);
         if (next == 0) { disarm(c); wasOn = s.carOn; return; }   // paused
         if (!s.carOn && (wasOn || gap || armedAt == 0 || next != armedFor || now - armedAt > REARM_MS)) arm(c, p, now, tz, next);

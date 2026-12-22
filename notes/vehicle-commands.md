@@ -497,5 +497,19 @@ didn't wake up". Everything was taken back at 5:40:21; climate itself was never 
   after switch-off; the owner may also have been in the car, or the car not locked.
 - Since then `wake.log` has the head unit's lines about it ("network: ..."), for a phone app's start too, and
   `commands.log` the status and relay mode as they change.
-- The next start's reason was 3 (`BALARM_STATUS`): TO CHECK with the owner.
-- The MICOM timer isn't proven by this run: the unit never went down before it.
+- The next start's reason was 3 (`BALARM_STATUS`), and the alarm had gone off (owner): the reasons are right. He was in the locked car.
+- The MICOM timer wasn't proven by this run (the unit never went down before it): the second one did.
+
+## Second run (2026-12-22, 6:10 PM)
+
+- **The timer works:** car off 5:59:08, the head unit went down, and the MICOM cold booted it at 6:10:19 with start
+  reason 18. It was set for 7 minutes, so about 4 minutes late: as if it counted from the power cut (last seen up
+  6:02:14), not from when it was set. Since then it's set again every minute while the unit is still up.
+- **The network still didn't come on.** The request reached the MICOM (`TMU requested IG3 Control : true`), which
+  answered `IG3TMUControlPin: 0` each time, the same as to every "off": it doesn't act on that request here. Relay mode
+  (from the VCU) read 0. So a cold boot by itself doesn't make the difference.
+- Not known: whether this car has that pin at all (then the network comes from the CAN message, `sendIG3RlyMode`,
+  and the bus may be asleep), or whether the MICOM only allows it on a start by SMS or with an active subscription
+  (the owner has none). A phone app's start on a subscribed car would show it: `wake.log`.
+- Other commands seen that wake a bus: `FindMyVehicle.requestBcanWakeUp` (body bus, request `C_PreCrankReq`).
+  NOT reviewed: the name says more than waking, so not to be tried before it's understood.
