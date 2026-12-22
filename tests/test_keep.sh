@@ -27,7 +27,7 @@ cmp -s "$T/data/files/sessions.csv" - <<X || fail "history put back"
 1,2,ac,50.0,60.0,7.74,1.32,,0,Daily
 X
 [ -f "$T/data/files/samples-1.csv" ] && [ -f "$T/data/shared_prefs/settings.xml" ] && [ -f "$T/data/shared_prefs/plans.xml" ] || fail "every file put back"
-[ ! -d "$T/state/keep" ] || fail "kept copy removed after the restore"
+[ ! -d "$T/state/keep" ] && [ -f "$T/state/keep.last/files/sessions.csv" ] || fail "kept copy set aside after the restore"
 grep -q "sessions.csv" "$T/chown.log" || fail "owner set on the restored files"
 echo "ok   postinstall puts history, places and settings back, owned by the app"
 
@@ -47,6 +47,28 @@ grep -q "^u0_a45:u0_a45 " "$T/chown.log" || { cat "$T/chown.log"; fail "toolbox 
 rm -f "$T/bin/ls"
 echo "ok   the unit's ls (no link count): the owner read right"
 $SH "$ROOT/package/scripts/preun.sh"
+
+# installed while Android starts: the new app ran first and wrote its own settings
+rm -rf "$T/data" "$T/state/keep"; mkdir -p "$T/data/files" "$T/data/shared_prefs"
+echo "1,2,ac,50.0,60.0,7.74,1.32,,0,Daily" > "$T/data/files/sessions.csv"; echo "<map>mine</map>" > "$T/data/shared_prefs/settings.xml"
+$SH "$ROOT/package/scripts/preun.sh"
+rm -rf "$T/data"; mkdir -p "$T/data/files" "$T/data/shared_prefs"; echo "<map/>" > "$T/data/shared_prefs/settings.xml"; echo x > "$T/data/files/power.log"
+$SH "$ROOT/package/scripts/post.sh" >/dev/null
+[ -s "$T/data/files/sessions.csv" ] && grep -q mine "$T/data/shared_prefs/settings.xml" || fail "the new app's empty settings don't stop the restore"
+echo "ok   put back though the new app had started first"
+# it starts again in the middle once and writes over them: tried again
+$SH "$ROOT/package/scripts/preun.sh"
+rm -rf "$T/data"; mkdir -p "$T/data/shared_prefs"
+printf '#!/bin/sh\nn=$(cat "%s/n" 2>/dev/null); n=$((n + 1)); echo $n > "%s/n"\n[ "$n" = 2 ] && echo "<map/>" > "%s/data/shared_prefs/settings.xml"\nexit 0\n' "$T" "$T" "$T" > "$T/bin/am"
+$SH "$ROOT/package/scripts/post.sh" >/dev/null
+grep -q mine "$T/data/shared_prefs/settings.xml" || fail "tried again when the app wrote over it"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/am"
+echo "ok   put back again when the app wrote over it meanwhile"
+# a history left behind by an update before this fix goes along with the next one
+mkdir -p "$T/state/keep/files"; echo "old history" > "$T/state/keep/files/sessions.csv"; rm -f "$T/data/files/sessions.csv"
+$SH "$ROOT/package/scripts/preun.sh"
+grep -q "old history" "$T/state/keep/files/sessions.csv" || fail "a history left behind is kept"
+echo "ok   a history left behind isn't thrown away by the next update"
 
 # no data to keep: an older copy stays
 rm -rf "$T/data"
