@@ -95,15 +95,15 @@ final class ClimateTimer {
 
         long missed = p.missed(now, tz);
         if (missed > 0) {
-            p.finished(missed, false);
+            p.finished(missed, false, tz);
             save(c, p);
             if (!s.carOn) say(c, "Missed: the head unit wasn't awake at " + Format.clock(missed) + ".");
-            if (!p.on) return;   // it was the only one
+            if (!p.on) return;   // nothing left on
         }
         final long due = p.due(now, tz);
         if (due > 0) {
             if (s.carOn) {   // being driven at that time: nothing to do
-                p.finished(due, false);
+                p.finished(due, false, tz);
                 save(c, p);
                 say(c, "Skipped: the car was already on.");
             } else start(c, p, due);
@@ -218,7 +218,7 @@ final class ClimateTimer {
         hold(c);
         // before anything is sent: a restart in the middle must not start it a second time
         SharedPreferences.Editor e = prefs(c).edit().putBoolean(OWNED, true);
-        if (due > 0) { p.finished(due, true); e.putString(PLAN, p.encode()); }
+        if (due > 0) { p.finished(due, true, TimeZone.getDefault()); e.putString(PLAN, p.encode()); }
         e.commit();
         final int temp = p.temp, run = p.run;
         final boolean defrost = p.defrost;

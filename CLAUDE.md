@@ -236,7 +236,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
 - Timed climate (2026-12-22, Settings > Timed climate, `section` 6, third in the list by `SECTION_ORDER`; not yet on
-  a car): `core/ClimatePlan` (one time, days or once, next/due/missed, `wakeIn`), `core/ClimateRun` (the run against
+  a car): `core/ClimatePlan` (up to 6 `Start`s, each a time with its days or once, one climate for all; next/due/missed, `wakeIn`; pauses after `pauseAfter` starts tried without the car on, 3 by default, 1-14, or `pause` off), `core/ClimateRun` (the run against
   a `Car` interface, everything put back on every way out; tests `climatePlan`/`climateRun` in CoreTest),
   `ClimateTimer` (the calls, the wake, `climateOwned` recovery, `climateSaid`). The plan is one line in the settings
   (`climatePlan`). `package/svc/climate-wake.sh` (root, NEMESIS package only; `tests/test_wake.sh`) pokes the app at

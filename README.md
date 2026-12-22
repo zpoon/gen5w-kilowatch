@@ -59,12 +59,12 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 ![Settings > Smart charging: ready just in time, just enough for tomorrow, warm the car before I leave, and what Kilowatch has learned](docs/mockups/smart-charging.png)
 
 ### Climate at a set time
-- **Timed climate** (Settings > Timed climate, off until you switch it on) warms or cools the parked car at a time you choose, on the days you choose or just once, **plugged in or not**. It works from the car alone: no phone, no Bluelink, no connection.
+- **Timed climate** (Settings > Timed climate, off until you switch it on) warms or cools the parked car at the times you choose (up to six, each on its own days of the week, or just once), **plugged in or not**. It works from the car alone: no phone, no Bluelink, no connection.
 - Choose the temperature (62-82°F, 17-27°C), defrost, and 10, 20 or 30 minutes. *Start now* tries it straight away. Unplugged, it uses the main battery.
-- **It only starts with the car off, in Park and at 20% or more**, stops by itself below that, leaves climate alone once you switch the car on, and pauses after three runs without a drive, so it can't run every morning while you're away.
+- **It only starts with the car off, in Park and at 20% or more**, stops by itself below that, leaves climate alone once you switch the car on, and pauses after three starts without the car being used (change the number, 1 to 14, or switch the pause off), so it can't run every morning while you're away.
 - New in 0.1.2 and not confirmed on a car yet: [how it works, and what to check](notes/vehicle-commands.md#timed-climate-2026-12-22).
 
-![Settings > Timed climate: weekdays at 7:30 AM, 72°F for 10 minutes](docs/mockups/timed-climate.png)
+![Settings > Timed climate: weekdays at 7:30 AM and three evenings at 5:10 PM, 72°F for 10 minutes](docs/mockups/timed-climate.png)
 
 ### Warm the battery before a fast charge
 - **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, choose *Precondition* for the head unit or steering wheel star key in Settings > Keys and pop-ups. A star key can open and close the charge port instead (*Kilowatch: Charge port*).

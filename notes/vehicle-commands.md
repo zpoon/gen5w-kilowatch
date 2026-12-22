@@ -430,7 +430,7 @@ the wake time. It can only help while the head unit is still up after switching 
 section. `files/wake.log` shows it for each car.
 
 **Two weeks off:** the head unit's power is cut completely after about 2 weeks with the car off
-(owner, 2026-12-22), so nothing can wake after that. Timed climate has paused by then (3 runs).
+(owner, 2026-12-22), so nothing can wake after that. Timed climate has paused by then (3 starts by default), unless the owner switched the pause off.
 
 **Staying awake:** `requestPwrKeepStart(3)` / `Stop(3)` (`IMicomPowerService`), the update app's
 mode for that wake, and a wake lock (40 min at most).
@@ -440,7 +440,8 @@ mode for that wake, and a wake lock (40 min at most).
   and lets the network go. Until then the car decides how long it runs: TO CHECK.
 - The telematics app switches IG3 off 2 s after one of its own remote requests ends: a phone request
   during a run may end it ("The car ended climate early").
-- Car left for weeks: paused after 3 runs without a drive.
+- Car left for weeks: paused after 3 starts (tried, whether or not the car took them) without the car on in
+  between. The owner can set 1-14 or switch the pause off (2026-12-22); the 20 % floor always applies.
 - 12 V: one wake per run (or per 15 h). The main battery feeds the 12 V while IG3 is on: TO CHECK.
 
 **To check on a car, in this order:** Start now, unplugged (does it start, is the temperature right,

@@ -696,7 +696,7 @@ public class CoreTest {
         ClimatePlan p = new ClimatePlan();
         check(p.next(tue5pm, tz) == 0 && p.wakeIn(tue5pm, tz) == 0, "off: nothing next, no wake");
         p.on = true; p.changed(tue5pm);
-        for (int i = 0; i < 5; i++) p.days[i] = true;
+        for (int i = 0; i < 5; i++) p.starts.get(0).days[i] = true;
         long wed = tue5pm + 14 * h + 30 * min;
         check(p.next(tue5pm, tz) == wed, "weekdays 7:30 AM: tomorrow");
         check(p.wakeIn(tue5pm, tz) == 14 * 60 + 27, "wakes 3 min before");
@@ -704,35 +704,82 @@ public class CoreTest {
         check(p.due(wed - min, tz) == 0 && p.soon(wed - min, tz), "a minute before: awake, not started");
         check(p.due(wed + 5000, tz) == wed && p.due(wed + 19 * min, tz) == wed, "due at its time, and up to 20 min late");
         check(p.missed(wed + 19 * min, tz) == 0 && p.missed(wed + 21 * min, tz) == wed, "later than that: missed");
-        p.finished(wed, true);
+        p.finished(wed, true, tz);
         check(p.on && p.due(wed + min, tz) == 0 && p.next(wed + min, tz) == wed + 24 * h, "runs once a day");
         long fri = wed + 48 * h;
-        p.idleRuns = 0; p.finished(fri, true);
+        p.idleRuns = 0; p.finished(fri, true, tz);
         check(p.next(fri + h, tz) == fri + 72 * h, "Friday to Monday");
-        p.finished(fri + 72 * h, true); p.finished(fri + 96 * h, true);
+        p.finished(fri + 72 * h, true, tz); p.finished(fri + 96 * h, true, tz);
         check(p.paused() && p.next(fri + 97 * h, tz) == 0 && p.missed(fri + 200 * h, tz) == 0, "three runs without a drive: paused");
+        p.pause = false;
+        check(!p.paused() && p.next(fri + 97 * h, tz) > 0, "pausing switched off: goes on");
+        ClimatePlan pq = ClimatePlan.decode(p.encode());
+        check(!pq.pause && pq.pauseAfter == 3 && pq.idleRuns == p.idleRuns, "pause choice kept");
+        pq.pause = true; pq.pauseAfter = pq.idleRuns + 1;
+        check(!pq.paused(), "a higher number: not yet");
+        pq.idleRuns++;
+        check(pq.paused() && ClimatePlan.decode(pq.encode()).paused(), "then paused");
+        pq = ClimatePlan.decode("1,450,1111100,16,0,10,0,3");
+        check(pq.on && pq.pause && pq.pauseAfter == 3 && pq.paused(), "a plan from before the choice");
+        check(ClimatePlan.clampPause(0) == 1 && ClimatePlan.clampPause(99) == ClimatePlan.PAUSE_MAX, "pause number kept in range");
         p.changed(fri + 97 * h);
         check(p.next(fri + 97 * h, tz) == fri + 120 * h, "going on after a pause");
 
         ClimatePlan o = new ClimatePlan();
-        o.on = true; o.minutes = 17 * 60 + 30; o.changed(tue5pm);
+        o.on = true; o.starts.get(0).minutes = 17 * 60 + 30; o.changed(tue5pm);
         long at = tue5pm + 30 * min;
-        check(o.once() && o.next(tue5pm, tz) == at, "no day: once, today");
+        check(o.starts.get(0).once() && o.next(tue5pm, tz) == at, "no day: once, today");
         check(o.next(at + h, tz) == 0 && o.missed(at + h, tz) == at, "missed once doesn't move to tomorrow");
-        o.finished(at, true);
+        o.finished(at, true, tz);
         check(!o.on, "once: off after it");
-        o.on = true; o.changed(at + min);
+        o.turn(true); o.changed(at + min);
         check(o.next(at + min, tz) == at + 24 * h, "set after today's time: tomorrow");
 
         ClimatePlan n = new ClimatePlan();   // just before midnight
-        n.on = true; n.minutes = 23 * 60 + 50; n.days[1] = true; n.changed(tue5pm);
+        n.on = true; n.starts.get(0).minutes = 23 * 60 + 50; n.starts.get(0).days[1] = true; n.changed(tue5pm);
         long late = tue5pm + 6 * h + 50 * min;
         check(n.due(late + 15 * min, tz) == late, "11:50 PM Tuesday still due after midnight");
+
+        // several times, each with its own days
+        ClimatePlan m = new ClimatePlan();
+        m.on = true; m.pause = false;
+        for (int i = 0; i < 5; i++) m.starts.get(0).days[i] = true;             // weekdays 7:30 AM
+        ClimatePlan.Start pm = new ClimatePlan.Start(), sat = new ClimatePlan.Start(), one = new ClimatePlan.Start();
+        pm.minutes = 17 * 60 + 20; pm.days[1] = pm.days[3] = true;               // Tue, Thu 5:20 PM
+        sat.minutes = 10 * 60; sat.days[5] = true;                               // Sat 10 AM
+        one.minutes = 21 * 60;                                                   // once, 9 PM
+        m.starts.add(pm); m.starts.add(sat); m.starts.add(one);
+        m.changed(tue5pm);
+        long t0 = tue5pm;
+        long[] want = { tue5pm + 20 * min, tue5pm + 4 * h, wed, wed + 24 * h, wed + 33 * h + 50 * min, wed + 48 * h, wed + 74 * h + 30 * min, wed + 120 * h };
+        boolean all = true;
+        for (long w : want) {
+            long x = m.next(t0, tz);
+            all &= x == w && m.due(w, tz) == w;
+            m.finished(w, true, tz);
+            t0 = w + min;
+        }
+        check(all, "four times: Tue 5:20 PM, 9 PM once, Wed, Thu twice, Fri, Sat 10, Mon");
+        check(m.on && !one.on && pm.on, "the once is over, the rest go on");
+        check(ClimatePlan.decode(m.encode()).encode().equals(m.encode()) && ClimatePlan.decode(m.encode()).starts.size() == 4, "all of them kept");
+        ClimatePlan v = new ClimatePlan();   // 7:30 and once at 7:35, a 10 min run: one start
+        v.on = true; v.starts.get(0).days[2] = true;
+        ClimatePlan.Start in = new ClimatePlan.Start(); in.minutes = 7 * 60 + 35; v.starts.add(in);
+        v.changed(tue5pm); v.finished(wed, true, tz);
+        check(!in.on && v.on && v.next(wed + 11 * min, tz) == wed + 7 * 24 * h, "a time inside another's run is covered by it");
+        ClimatePlan u = new ClimatePlan();   // asleep through a once and a later weekday: neither comes back tomorrow
+        u.on = true; u.starts.get(0).days[2] = true; u.starts.get(0).minutes = 9 * 60;
+        ClimatePlan.Start early = new ClimatePlan.Start(); u.starts.add(early);
+        u.changed(tue5pm);
+        long miss = u.missed(wed + 5 * h, tz);
+        u.finished(miss, false, tz);
+        check(miss == wed + 90 * min && !early.on && u.missed(wed + 5 * h, tz) == 0, "two missed: both dealt with");
+        check("Weekdays".equals(m.starts.get(0).daysText()) && "Tu Th".equals(pm.daysText()) && "Once".equals(one.daysText()), "days as text");
 
         // daylight saving: 7:30 AM stays 7:30 AM
         k.set(2027, java.util.Calendar.MARCH, 13, 20, 0, 0);
         ClimatePlan d = new ClimatePlan();
-        d.on = true; d.days[6] = true; d.changed(k.getTimeInMillis());
+        d.on = true; d.starts.get(0).days[6] = true; d.changed(k.getTimeInMillis());
         k.set(2027, java.util.Calendar.MARCH, 14, 7, 30, 0);
         check(d.next(k.getTimeInMillis() - 10 * h, tz) == k.getTimeInMillis(), "clocks go forward: same time on the clock");
 
