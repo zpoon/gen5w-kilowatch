@@ -1,4 +1,4 @@
-# Kilowatch Cloud: the same image self-hosted and on Fly.io. Python standard library only.
+# Kilowatch server: the same image self-hosted and on Fly.io. Python standard library only.
 FROM python:3.12-slim
 RUN useradd --create-home --uid 10001 kilowatch && mkdir /data && chown kilowatch /data
 COPY kilowatch_cloud.py /app/kilowatch_cloud.py

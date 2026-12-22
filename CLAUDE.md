@@ -233,7 +233,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   switched on and ISRG roots bundled for Android 4.4).
 - `server/kilowatch_cloud.py`: Python standard library only (sqlite, scrypt); `KW_MODE=self`
   (one owner, no billing) or `hosted` (sign-up, Lemon Squeezy webhook); `Dockerfile`,
-  `fly.toml`, `docker-compose.yml`; tests `python3 -I server/test_cloud.py`.
+  `fly.toml`, `docker-compose.yml`; tests `python3 -I server/test_cloud.py`. Guides for owners:
+  `server/README.md` and `docs/home-assistant.md`; keep them, the server's page and the app's menu
+  names in step. The head unit's TLS offers only older ciphers (CBC), so a proxy with modern
+  defaults (Caddy) refuses it: the guide's Caddyfile adds two (checked off-car with openssl).
+  `HomeAssistant` sends nothing before the first reading (it replaced the kept values with
+  "unknown", and miles read as km) and connects again when its settings change.
 - `tools/preview/run.sh`: draws every screen off-car to PNGs (Java2D stand-ins for
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
   README images: `KW_HW=1 KW_ANIM=1 tools/preview/run.sh`, then copy into `docs/mockups/`

@@ -1,55 +1,181 @@
-# Kilowatch Cloud
+# Your own Kilowatch server
 
-Keeps your car's charging status, its sessions and any stop/resume you ask for, so your
-phone can see the car while its head unit is asleep. One Python file, standard library
-only, sqlite. Run it on your own machine (Docker, a Raspberry Pi, a NAS): one owner
-account, no payments.
+See your car's charging from anywhere, even while the head unit is asleep, and ask it to stop or resume a charge. You run it yourself on a computer at home: a Raspberry Pi, a NAS, or anything with Docker or Python. It's free, and your data stays on your machine.
 
-A paid hosted service may come later. Its code (`KW_MODE=hosted`, Lemon Squeezy, the
-"Hosted" section below,) stays here and is tested, but isn't offered and the app doesn't
-point at it.
+<img src="../docs/mockups/server-page.png" alt="The server's page: battery level, last heard from, range, limits and recent sessions" width="320">
 
-## What it can and can't do
+**Is this the one you need?**
 
-- The car sends its status while the head unit is awake and online (the head unit's Wi-Fi
-  client on a network with internet). The page then shows those values with "last heard
-  from ...", also once the car is asleep.
-- **Stop / Resume charging** from the page waits for the car's next check-in: it can't reach
-  a sleeping head unit. It runs only if the owner allowed it on the car (Kilowatch › Remote).
-  Stopping lowers the charge limit (the car then ends the charge); Resume puts it back.
-- The server never gets the car's location (places and geofences stay on the car), its VIN,
-  or its raw signals: only the decoded charging values the page shows.
+| | What it's for | Works when the head unit is asleep |
+|---|---|---|
+| **Page for your phone** (in the app) | A look at the car on your home Wi-Fi. Nothing to install | No |
+| **Home Assistant** ([guide](../docs/home-assistant.md)) | Sensors, graphs and automations | Shows the last values |
+| **Your own server** (this page) | A page for any phone, anywhere, with sessions and stop/resume | Shows the last values |
 
-## Self-hosted
+You can use all three at once.
 
+## What to expect
+
+- **The car sends, the server waits.** While the head unit is awake and on Wi-Fi, it sends the status every minute, or every 20 seconds while charging. Nothing can wake a sleeping head unit, so the page then shows the last values and how old they are.
+- **Stop and Resume wait for the car.** They run the next time the car checks in, and are dropped after 12 hours. If the head unit sleeps all night, so does your request.
+- **What the server gets:** charging values, limits, range, odometer, temperatures, sessions with their cost, and the *name* of the place the car is at. Never your position, VIN or raw car data.
+
+## Before you start
+
+- A computer at home that stays on, with [Docker](https://docs.docker.com/get-docker/) (or Python 3.8 or newer).
+- Its address on your network, for example `192.168.1.20`. Reserve it in your router so it doesn't change.
+- The head unit connected to your home Wi-Fi.
+
+> [!NOTE]
+> While the head unit is connected to Wi-Fi, wireless CarPlay and Android Auto can drop every minute or two. You may want to connect it only at home. Don't use NEMESIS's *Use Telematics Internet* for this: the car's SIM is only for the manufacturer's own services.
+
+## 1. Start the server
+
+**With Docker:**
+
+```sh
+git clone https://github.com/zpoon/gen5w-kilowatch
+cd gen5w-kilowatch/server
+mkdir -p data && sudo chown 10001 data    # Linux only: the server doesn't run as root
+docker compose up -d --build
 ```
-cd server && docker compose up -d        # or: KW_MODE=self python3 kilowatch_cloud.py
+
+**Or with Python,** nothing else to install:
+
+```sh
+git clone https://github.com/zpoon/gen5w-kilowatch
+cd gen5w-kilowatch/server
+python3 kilowatch_cloud.py
 ```
 
-Open `http://<machine>:8080`, create the owner account, press **Link a car** and type the
-code on the car (Kilowatch › Remote › Your server › Link, server address `http://<machine>:8080`).
-Data is in `./data/kilowatch.db`. Reaching it from outside your home: put it behind HTTPS
-(Caddy, Tailscale Funnel, a reverse proxy); the car accepts `https://` and `http://`.
+To check it's running, open `http://192.168.1.20:8080/healthz` (with your computer's address). It should say `ok`.
 
-## Hosted (maintainer; shelved, not deployed)
+## 2. Create your account
 
-1. Lemon Squeezy: a product "Kilowatch Cloud" with a yearly subscription variant ($15).
-   Copy its checkout link (Share › Checkout URL) to `LS_CHECKOUT_URL`.
-2. Lemon Squeezy › Settings › Webhooks: URL `https://<app>.fly.dev/webhooks/lemonsqueezy`,
-   a signing secret (also `LS_WEBHOOK_SECRET`), events `subscription_created`,
-   `subscription_updated`, `subscription_cancelled`, `subscription_resumed`,
-   `subscription_expired`, `subscription_payment_success`.
-3. Fly.io: `fly launch --no-deploy --copy-config`, `fly volumes create kw_data --size 1`,
-   `fly secrets set LS_WEBHOOK_SECRET=... LS_CHECKOUT_URL=...`, `fly deploy`.
-4. If the app name isn't `kilowatch-cloud`, change `Cloud.HOSTED` in the app.
+Open `http://192.168.1.20:8080` and choose an email and a password of 10 characters or more. The email is only your user name: nothing is sent to it. There is one account, so do this right away; after that, nobody else can sign up.
 
-The account is matched to the payment by `checkout[custom][account_id]` (the Subscribe
-button adds it), or by email. A cancelled subscription keeps working to the end of the
-paid year.
+## 3. Link the car
 
-## Test
+1. On the server's page, tap **Link a car**. It shows a 6-digit code, valid for 15 minutes.
+2. In the car, open Kilowatch > **Settings > Remote access > Your server** and tap **Link**.
+3. Type the server's address, `192.168.1.20:8080`, then the code. Use the numbers: names ending in `.local` don't work on the head unit.
 
-`python3 -I server/test_cloud.py` runs a real server on a free port, self-hosted and hosted
-(with signed webhooks).
+The car says **connected**, and the page shows your battery level within a minute. Your past sessions are sent too.
+
+![Settings > Remote access > Your server, linked and connected](../docs/mockups/settings-server.png)
+
+## 4. Allow Stop and Resume (optional)
+
+It's off until you switch on both of these in the car:
+
+- **Settings > Remote access > Page for your phone > Let the page stop a charge**
+- **Settings > Changing settings > Let Kilowatch change charge settings**
+
+Stop lowers the charge limit so the car ends the charge itself. That works above 50%, the car's lowest limit. Resume puts your limits back.
+
+## Reach it away from home
+
+**Recommended: [Tailscale](https://tailscale.com/)**, a free private network between your own devices. Install it on the server's computer and on your phone, then open `http://<the computer's Tailscale name>:8080` on your phone from anywhere. The car keeps using the home address, and nothing is open to the internet.
+
+Don't forward port 8080 in your router: without HTTPS, your password would travel in the open.
+
+<details>
+<summary><b>With your own domain and HTTPS</b></summary>
+
+Put a reverse proxy in front, and set `KW_SECURE: "1"` under `environment:` in `docker-compose.yml` so the login cookie is only sent over HTTPS. With that on, sign in at the `https://` address only.
+
+If the car also uses the `https://` address, for example to send from other Wi-Fi networks, there's a catch: the head unit runs Android 4.4, which only knows older ciphers. Many modern setups refuse those, Caddy's defaults included. This Caddyfile lets both in:
+
+```caddyfile
+kilowatch.example.com {
+    reverse_proxy 192.168.1.20:8080
+    tls {
+        ciphers TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA
+    }
+}
+```
+
+Phones and computers still use TLS 1.3. Kilowatch brings Let's Encrypt's root certificates itself, as the head unit doesn't have them. The ciphers were tested off-car against Caddy 2.10; HTTPS from a real head unit hasn't been confirmed yet. If it doesn't connect, link the car with the home address instead.
+
+With another proxy, pass the original `Host` header on (nginx: `proxy_set_header Host $http_host;`), or signing in is refused.
+</details>
+
+## Looking after it
+
+**Update:** in the `gen5w-kilowatch/server` folder, run `git pull && docker compose up -d --build`. Your data and the link to the car are kept.
+
+**Back up:** everything is in the `data` folder. Stop the server first so the copy is complete:
+
+```sh
+docker compose stop
+sudo cp -r data data-backup
+docker compose start
+```
+
+**Forgot the password?** This removes only the login. Then open the page and create the account again; the car stays linked.
+
+```sh
+docker compose exec kilowatch python3 -c "import sqlite3; d = sqlite3.connect('/data/kilowatch.db'); d.execute('DELETE FROM accounts'); d.execute('DELETE FROM logins'); d.commit()"
+```
+
+**Unlink the car:** Settings > Remote access > Your server > **Unlink**. If the server is reachable, this also deletes the car and its sessions there. The car keeps its own history.
+
+## If something doesn't work
+
+| What you see | What to do |
+|---|---|
+| The page doesn't open | Check `docker compose ps` and `docker compose logs`. Use the computer's address, not `localhost`, from other devices, and allow port 8080 in its firewall |
+| `unable to open database file` in the logs | The server can't write to `data`: run `sudo chown -R 10001 data`, then `docker compose restart` |
+| Port 8080 is already used | Change `"8080:8080"` to `"8090:8080"` in `docker-compose.yml`, run `docker compose up -d`, and use port 8090 everywhere |
+| **Couldn't reach ...** in the car | The head unit isn't on the same network. Open the address on a phone on that Wi-Fi to check. Guest networks often keep devices apart |
+| **That code is wrong or has expired** | Tap **Link a car** again for a new code |
+| **this car isn't linked any more** | The car was removed from the server, or the server's data is new. Link it again |
+| **offline: ...** in the car | No connection right now. It tries again by itself every minute |
+| The values are old | The head unit is asleep or off Wi-Fi. They update when it's next awake and connected |
+| Stop does nothing | Check both switches in step 4. The page shows the car's answer once it has checked in |
+
+Still stuck? [Open an issue](https://github.com/zpoon/gen5w-kilowatch/issues) with the message you see.
+
+## Settings
+
+Under `environment:` in `docker-compose.yml`, or as environment variables with Python:
+
+| Name | Default | What it does |
+|---|---|---|
+| `KW_PORT` | `8080` | The port. With Docker, change `ports:` instead |
+| `KW_DB` | `/data/kilowatch.db` in Docker, else `./kilowatch.db` | Where the data is |
+| `KW_SECURE` | `0` | `1` when you only sign in over HTTPS |
+
+<details>
+<summary><b>Start it at boot without Docker</b> (Raspberry Pi and other Linux)</summary>
+
+As `/etc/systemd/system/kilowatch.service`, with your own user name and folder:
+
+```ini
+[Unit]
+Description=Kilowatch server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/gen5w-kilowatch/server
+ExecStart=/usr/bin/python3 kilowatch_cloud.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then `sudo systemctl enable --now kilowatch`. The data is in `kilowatch.db` (and `kilowatch.db-wal`) in that folder.
+</details>
+
+<details>
+<summary><b>For developers</b></summary>
+
+One Python file, standard library and SQLite only. `python3 -I server/test_cloud.py` runs a real server on a free port and tests it.
+
+`KW_MODE=hosted` is code for a paid hosted service (Lemon Squeezy, Fly.io, `fly.toml`). It's tested but shelved: it isn't deployed or offered, and the app doesn't point at it. Its settings are described at the top of `kilowatch_cloud.py`. The account is matched to the payment by `checkout[custom][account_id]`, or by email.
+</details>
 
 AGPL-3.0, as the rest of Kilowatch.

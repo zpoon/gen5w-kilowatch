@@ -2589,8 +2589,8 @@ final class DashView extends View {
             text("Not linked", 664, 166, 24, TEXT, regular, Paint.Align.LEFT);
             button("Link", 1696 + E, 140, 1856 + E, 188, true, true, new Runnable() { public void run() { linkCloud(); } });
         }
-        wrap("Status, sessions, and stop/resume while you're away, through a Kilowatch server you run yourself (Docker; see the "
-            + "README). Stop and resume from there need “Let the page stop a charge” (Page for your phone) and changing settings on.",
+        wrap("Status, sessions, and stop/resume while you're away, through a Kilowatch server you run yourself (guide: "
+            + "server/README.md on GitHub). Stop and resume from there need “Let the page stop a charge” (Page for your phone) and changing settings on.",
             664, 260, 1100 + E, 20, DIM);
     }
 

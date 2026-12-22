@@ -203,7 +203,7 @@ public final class Preview {
         }
         v.page = 3;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).putBoolean("remote", true).putString("pin", "482193")
-            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8090").apply();
+            .putBoolean("mqtt", true).putString("mqttHost", "192.168.1.20").putString("cloudToken", "t").putString("cloudUrl", "http://192.168.1.20:8080").apply();
         // Stop charging, with changes allowed: the button, then the popup after it
         {
             int savedPage = v.page;
@@ -223,6 +223,8 @@ public final class Preview {
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
         String[] rem = { "phone", "home-assistant", "server" };
         v.section = 4;
+        ctx.getSharedPreferences("settings", 0).edit().putString("mqttUser", "kilowatch").putString("mqttPass", "x").apply();
+        HomeAssistant.state = "connected"; HomeAssistant.lastSent = now; HomeAssistant.lastCount = com.nemesis.kilowatch.core.Mqtt.SENSORS.length;
         for (int i = 0; i < rem.length; i++) { v.remotePage = i + 1; shot(v, out, "8e" + (i + 1) + "-remote-" + rem[i]); }
         v.remotePage = 0;
         ctx.getSharedPreferences("settings", 0).edit().putBoolean("plugReminder", true).apply();
