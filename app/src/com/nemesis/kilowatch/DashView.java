@@ -2765,6 +2765,7 @@ final class DashView extends View {
             exportMsg != null ? CYAN : DIM, regular, Paint.Align.LEFT);
         button("Save to USB", 1656 + E, 238, 1856 + E, 286, false, true, new Runnable() { public void run() {
             exportMsg = "Saving…";
+            exportMsg = "Saving\u2026 leave the drive in.";
             new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
         } });
         p.setColor(0xFF1E2731); c.drawRect(664, 320, 1856 + E, 321, p);
