@@ -846,6 +846,47 @@ public class CoreTest {
             "time of use: charged while off, split by the time in the free hours");
     }
 
+    /** #47: only the first charge was logged when the head unit slept instead of restarting */
+    static void gaps() {
+        long min = 60000L, t0 = at(2, 20, 0);
+        Mem m = new Mem();
+        Sessions x = new Sessions(m);
+        x.recover(); x.started();
+        for (int day = 0; day < 3; day++) {   // the same app the whole time: drive, sleep while charging, wake
+            long d = t0 + day * 24 * 60 * min;
+            x.update(Decoder.decode(driving().set("DISPLAY_SOC", 100), d));
+            x.update(Decoder.decode(driving().set("DISPLAY_SOC", 100), d + 5000));
+            check(x.missed() == null, "gaps: nothing missed while driving");
+            x.update(Decoder.decode(driving().set("DISPLAY_SOC", 100), d + 11 * 60 * min));       // an old reading first
+            x.update(Decoder.decode(driving().set("DISPLAY_SOC", 160), d + 11 * 60 * min + 5000));
+            Sessions.Session s = x.missed();
+            check(s != null && s.soc0 == 50f && s.soc1 == 80f && x.missed() == null, "gaps: charge " + (day + 1) + " while asleep is found, once");
+        }
+        check(x.history().size() == 3, "gaps: all three in the log (" + x.history().size() + ")");
+
+        x = new Sessions(new Mem());   // wakes while still charging: one session, from before the gap
+        x.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 100), t0));
+        x.update(Decoder.decode(ac().set("DISPLAY_SOC", 120), t0 + 60 * min));
+        x.update(Decoder.decode(ac().set("DISPLAY_SOC", 122), t0 + 65 * min));
+        x.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 122), t0 + 66 * min));
+        check(x.history().size() == 1 && x.history().get(0).soc0 == 50f && x.history().get(0).soc1 == 61f && x.history().get(0).kind.equals("ac")
+            && Math.abs(x.history().get(0).cost - x.history().get(0).kwh * 0.17f) < 0.05, "gaps: waking mid-charge is one session, priced whole");
+
+        x = new Sessions(new Mem());   // seen starting, then asleep until it's over and unplugged
+        x.update(Decoder.decode(ac().set("DISPLAY_SOC", 100), t0));
+        x.update(Decoder.decode(ac().set("DISPLAY_SOC", 101), t0 + 5 * min));
+        x.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 160), t0 + 9 * 60 * min));
+        check(x.history().size() == 1 && x.history().get(0).soc1 == 80f, "gaps: seen starting, asleep until the end: the whole charge");
+
+        x = new Sessions(new Mem());   // a long descent isn't a charge
+        for (int i = 0; i < 60; i++) x.update(Decoder.decode(driving().set("DISPLAY_SOC", 100 + i / 6).set("ODOMETER", 100000 + i * 10), t0 + i * min));
+        x.update(Decoder.decode(driving().set("DISPLAY_SOC", 100).set("ODOMETER", 200000), t0 + 100 * min));
+        x.update(Decoder.decode(driving().set("DISPLAY_SOC", 109).set("ODOMETER", 200010), t0 + 101 * min));
+        x.update(Decoder.decode(driving().set("DISPLAY_SOC", 114).set("ODOMETER", 200020), t0 + 102 * min));
+        check(x.history().isEmpty(), "gaps: regen, also soon after waking, isn't a charge");
+        check(!Sessions.clockSet(1420000000000L) && Sessions.clockSet(t0), "gaps: a clock in 2015 isn't set");
+    }
+
     public static void main(String[] a) {
         // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
@@ -917,6 +958,7 @@ public class CoreTest {
         placeRates();
         timeOfUse();
         pauses();
+        gaps();
         recover();
         limitUnits();
         odometer();

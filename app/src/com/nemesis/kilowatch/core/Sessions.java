@@ -9,8 +9,9 @@ import java.util.Locale;
  * "while the car was off" summary worked out from the battery level before and after.
  *
  * The head unit is suspended once the ignition is off, so a session that runs with the
- * car off is never seen live: on the next start, a battery rise of at least 1 % since
- * the last snapshot becomes an "away" session, its energy estimated from the change.
+ * car off is never seen live. Whenever the readings come back after a gap, whether the head
+ * unit started again or only slept with the app still in memory, a battery rise of at least
+ * 1 % since the last snapshot becomes an "away" session, its energy estimated from the change.
  */
 public final class Sessions {
 
@@ -105,6 +106,70 @@ public final class Sessions {
 
     private boolean save;
 
+    /** readings further apart than this: the head unit was off or asleep in between */
+    static final long GAP_MS = 10 * 60000L;
+    /** after a gap, how long the level may still catch up (the first readings can be old ones) */
+    static final long SETTLE_MS = 3 * 60000L;
+    /** 2020-01-01: before it the head unit's clock isn't set yet (it starts in 2015) */
+    static final long CLOCK_SET = 1577836800000L;
+    private long lastTime = Long.MIN_VALUE;   // of the last snapshot with a level
+    private String before;                    // the last snapshot before a gap, until settled
+    private long backAt;                      // when the readings came back
+    private float backOdo = Float.NaN;
+    private Session missed;
+
+    /** false while the head unit's clock isn't set: nothing can be logged with a right time yet */
+    public static boolean clockSet(long now) {
+        return now >= CLOCK_SET;
+    }
+
+    /** On start-up, after recover(): what charged since the last snapshot is looked for as after any gap. */
+    public void started() {
+        before = store.read(LAST);
+        backAt = Long.MIN_VALUE;
+    }
+
+    /** a session that charged while nobody was looking, found by the last update(); once */
+    public Session missed() {
+        Session s = missed;
+        missed = null;
+        return s;
+    }
+
+    /**
+     * After a gap: finds a rise in the level since before it. Charging now: the session being
+     * watched goes back to before the gap. A session still open: takes the rise. Else an "away" one.
+     */
+    private void afterGap(Snapshot s, boolean live) {
+        if (Float.isNaN(s.soc)) return;
+        if (lastTime != Long.MIN_VALUE && s.time - lastTime >= GAP_MS) {
+            before = store.read(LAST);
+            backAt = Long.MIN_VALUE;
+        }
+        lastTime = s.time;
+        if (before == null) return;
+        if (backAt == Long.MIN_VALUE) { backAt = s.time; backOdo = s.odoKm; }
+        if (s.time - backAt > SETTLE_MS || Math.abs(s.odoKm - backOdo) > 0.3f) { before = null; return; }   // or driving: could be regen
+        Session a = since(before, s);
+        if (a == null) return;
+        before = null;
+        if (open == null && live) {
+            a.kind = s.state == Snapshot.State.DC ? "dc" : "ac";
+            a.place = place;
+            a.lastSoc = s.soc;
+            open = a;
+            lastSample = Long.MIN_VALUE / 2;
+        } else if (open == null) {
+            store.append(LOG, a.csv());
+            missed = a;
+        } else if (!live) {   // it went on charging while the head unit slept, and is over
+            open.end = s.time;
+            open.soc1 = s.soc;
+            open.estimated = true;
+            price(open, s.time, capacity(s));
+        }   // still charging: update() carries on with it
+    }
+
     /**
      * On start-up, before away(): a session that was still open when the app last stopped
      * (the head unit went off while charging, or within PAUSE_MS of charging stopping) is
@@ -138,6 +203,7 @@ public final class Sessions {
     public Session update(Snapshot s) {
         Session ended = null;
         boolean live = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC;
+        afterGap(s, live);
         if (live && open != null && !open.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac")) ended = close();   // AC to DC: a new one
         if (live && !Float.isNaN(s.soc)) {
             if (open == null) {
@@ -194,7 +260,13 @@ public final class Sessions {
      * session. Otherwise null.
      */
     public Session away(Snapshot now) {
-        String last = store.read(LAST);
+        Session s = since(store.read(LAST), now);
+        if (s != null) store.append(LOG, s.csv());
+        return s;
+    }
+
+    /** what charged between a stored snapshot and now, or null: not logged */
+    private Session since(String last, Snapshot now) {
         if (last == null || Float.isNaN(now.soc)) return null;
         String[] p = last.trim().split(",");
         if (p.length < 4) return null;
@@ -202,7 +274,7 @@ public final class Sessions {
             long t = Long.parseLong(p[0]);
             float soc = Float.parseFloat(p[1]);
             float cap = Float.parseFloat(p[3]);
-            if (now.soc - soc < 1f || now.time - t < 10 * 60 * 1000L) return null;
+            if (now.soc - soc < 1f || now.time - t < GAP_MS) return null;
             Session s = new Session();
             s.start = t; s.end = now.time; s.kind = "away"; s.estimated = true;
             s.soc0 = soc; s.soc1 = now.soc;
@@ -211,7 +283,6 @@ public final class Sessions {
             s.where = where; s.rate = whereRate;   // where the car is parked now: where it charged
             if (whereTou != null && whereTou.on) { s.tou = whereTou.copy(); s.touRate = whereTou.rate; }
             finish(s, Float.isNaN(cap) ? Decoder.DEFAULT_CAPACITY_KWH : cap);
-            store.append(LOG, s.csv());
             return s;
         } catch (NumberFormatException e) {
             return null;

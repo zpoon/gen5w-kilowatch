@@ -351,7 +351,7 @@ public final class Preview {
         v.remotePage = 0; shot(v, out, "tb-remote-access");
         v.section = 0; v.height = 720; Monitor.awaySession = awayWas;
         // a screen change half way through its slide and fade, and the press shade
-        Monitor.awaySession = null; v.awayDismissed = true;
+        Monitor.awaySession = null;
         DashView.animations = true;
         v.page = 0; shot(v, null, null);
         android.os.SystemClock.now += 10000;

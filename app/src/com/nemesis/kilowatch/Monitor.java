@@ -112,11 +112,11 @@ public final class Monitor extends Service {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
         whereForSessions();
-        if (first && !Float.isNaN(s.soc)) {
+        boolean clock = Sessions.clockSet(s.time);   // not yet right after a restart, sometimes
+        if (first && clock && !Float.isNaN(s.soc)) {
             first = false;
             sessions.recover();   // left open when the head unit went off
-            Sessions.Session a = sessions.away(s);
-            if (a != null) awaySession = a;
+            sessions.started();
         }
         if (!odoChecked) fixOdometer(s);   // before anything new is logged
         if (Float.isNaN(s.powerKw)) {   // DC: estimated from how fast the level rises
@@ -126,7 +126,11 @@ public final class Monitor extends Service {
         } else {
             dcRate.kw(s, 0);   // forgets
         }
-        sessions.update(s);
+        if (clock) {
+            sessions.update(s);
+            Sessions.Session a = sessions.missed();   // charged while the head unit was off or asleep
+            if (a != null) awaySession = a;
+        }
         latest = s;
         Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample

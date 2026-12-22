@@ -62,7 +62,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `core/Changes` (what a plan would change, which setters), `core/StatusJson`, `core/Mqtt`
   (publish-only client, Home Assistant discovery), `core/Qr` (QR maker for the remote URL).
 - `Monitor`: service, polls every 5 s (1 s while the screen is open), logs sessions (with
-  30 s samples for the graph) and raw signal and group changes (`signals.csv`); starts
+  30 s samples for the graph; after any gap of 10 min or more in the readings, a restart or
+  only sleep, `Sessions.afterGap` looks for a rise since before it, for 3 min and while parked:
+  #47, where this ran at start-up only; nothing is logged while the clock is still in 2015) and raw signal and group changes (`signals.csv`); starts
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
   writer. `Plans`: four quick presets (limits and current only; the Plan page's Edit button turns on edit mode, `planEdit`, where a tap on a preset opens its sheet, `presetSheet`, and on a place the places editor, instead of sending it; "+ Add place" there; per-card Edit buttons were too small to hit on a car; sheet: name, AC/DC limit, current, Reset to the one it came with; saved as `preset<i>`, removed when back as it came) and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
   own, then "Anywhere else" always last; each with an optional cost per kWh, `ChargePlan.rate`,
