@@ -33,8 +33,9 @@ star_setup() {
 mkdir -p "$STATE" 2>/dev/null
 star_setup
 
-# Whether two files hold the same (the unit's toolbox has cmp; else by content).
-same() { if type cmp >/dev/null 2>&1; then cmp -s "$1" "$2"; else [ "$(cat "$1" 2>/dev/null)" = "$(cat "$2" 2>/dev/null)" ]; fi; }
+# Whether two files hold the same, by the shell itself: the unit's own cmp has no -s, so a check
+# with it failed on every file (seen on a car, 2026-12-22). All of them are text.
+same() { [ "$(cat "$1" 2>/dev/null; echo .)" = "$(cat "$2" 2>/dev/null; echo .)" ]; }
 
 # one pass: stop the app, copy everything back, stop it again (it may have started meanwhile and
 # would write its own empty settings over ours), then compare. 0 only when all of it is there.

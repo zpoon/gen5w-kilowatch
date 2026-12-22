@@ -8,6 +8,7 @@ SH=${KWT_SH:-sh}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/data/files" "$T/data/shared_prefs" "$T/state"
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/am"; chmod +x "$T/bin/am"
+printf '#!/bin/sh\necho "cmp: unknown option -- s"; exit 1\n' > "$T/bin/cmp"; chmod +x "$T/bin/cmp"   # as the unit's: nothing may rely on it
 printf '#!/bin/sh\necho "$*" >> "%s/chown.log"\n' "$T" > "$T/bin/chown"; chmod +x "$T/bin/chown"
 export KWT_PATH="$T/bin" KWT_DATA="$T/data" KWT_STATE="$T/state" KWT_TEST=1
 fail() { echo "FAIL $*"; exit 1; }

@@ -18,7 +18,7 @@ mkdir -p "$SHARE" "$MINE" || { echo "FAIL: can't write to the stick"; exit 1; }
 RES=$SHARE/result.txt
 say() { echo "$*"; echo "$*" >> "$RES"; }
 toast() { am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE "$1" --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1; }
-same() { if type cmp >/dev/null 2>&1; then cmp -s "$1" "$2"; else [ "$(cat "$1" 2>/dev/null)" = "$(cat "$2" 2>/dev/null)" ]; fi; }
+same() { [ "$(cat "$1" 2>/dev/null; echo .)" = "$(cat "$2" 2>/dev/null; echo .)" ]; }
 
 # copies one folder's files and shared_prefs, checking each
 copy() {   # from, to
