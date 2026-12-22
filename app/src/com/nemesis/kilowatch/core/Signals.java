@@ -51,7 +51,7 @@ public final class Signals {
         // number, unit TO CHECK), battery energy total (x10), charging alarm; and the body control
         // service's charging power derating (0 normal) and power difference flag
         "HS_VCMS_EVSEPWRDIS", "HS_CCM_EVSEMAINSPWR", "HS_OBC_ACPWRDIS", "HS_XEV_BATPWRSUM_KWH",
-        "HS_VCMS_CHGALARM_STAT", "HS_VCMS_CHGALARM_SUBCODE", "BCM_VCMS_CHGPWRDERATING", "BCM_CHRG_CHGPWRDIFFFLAG",
+        "HS_VCMS_CHGALARM_STAT", "HS_VCMS_CHGALARM_SUBCODE", "HS_BMS_SOH", "BCM_VCMS_CHGPWRDERATING", "BCM_CHRG_CHGPWRDIFFFLAG",
         // efficiency
         "AVG_FCI", "TERM_AVG_FCI",
     };

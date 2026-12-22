@@ -86,6 +86,7 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 ### History and costs
 - **Every charging session** with energy, cost and where it charged; tap one for its power and battery graph.
 - **This month at a glance:** energy, cost, and how much was AC and DC, plus the last six months.
+- **kWh that fit your battery:** the car's battery health is counted in when the car gives it, or set your own usable size (Settings > Rates and battery).
 - **Your rates:** one for AC at home, one for DC, and any place's own.
 - **Battery care:** hours each month the battery sat plugged in at 90% or more, and its average level while plugged in, so you can see Smart charging's effect.
 - **Driving efficiency** from the odometer: mi/kWh (or kWh/100 km) over your recent driving, a monthly chart with the outside temperature to show the winter drop, and the drive before each charge on its session page.
@@ -106,7 +107,7 @@ All three are off by default. The phone page and Home Assistant need the head un
 | ![Remote page](docs/mockups/remote-page.png) |
 
 ### Made for the car's screen
-- **Everything in Settings,** in six sections: changing settings, smart charging, keys and pop-ups, rates, remote access (phone page, Home Assistant, your server) and help.
+- **Everything in Settings,** in six sections: changing settings, smart charging, keys and pop-ups, rates and battery, remote access (phone page, Home Assistant, your server) and help.
 - **Feels like the car's own apps:** taps click like the stock buttons (following the car's touch-sound setting), what you touch lights up straight away, screens slide in, and the car's top bar (time, back, home) stays visible.
 - **Smooth drawing** on the head unit's graphics chip. If anything looks wrong, switch off *Hardware drawing* in Settings > Help.
 

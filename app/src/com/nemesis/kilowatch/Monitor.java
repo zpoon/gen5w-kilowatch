@@ -64,9 +64,13 @@ public final class Monitor extends Service {
         }
     }
 
+    private static int savedHealth;   // the battery health kept in the settings, for when the car is off
+
     static Sessions sessions(Context c) {
         if (sessions == null) sessions = new Sessions(new FileStore(c.getFilesDir()));
         SharedPreferences p = c.getSharedPreferences("settings", MODE_PRIVATE);
+        com.nemesis.kilowatch.core.PackSize.own = p.getFloat("packOwn", Float.NaN);
+        if (com.nemesis.kilowatch.core.PackSize.health == 0) com.nemesis.kilowatch.core.PackSize.health = savedHealth = p.getInt("packHealth", 0);
         sessions.homeRate = p.getFloat("homeRate", 0.17f);
         sessions.publicRate = p.getFloat("publicRate", 0.48f);
         sessions.place = p.getString("lastPlan", "");
@@ -111,6 +115,11 @@ public final class Monitor extends Service {
     private void sample() {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        int soh = com.nemesis.kilowatch.core.PackSize.health;
+        if (soh != savedHealth) {
+            savedHealth = soh;
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("packHealth", soh).apply();
+        }
         // the session log comes first: nothing before it may stop it
         try { whereForSessions(); } catch (RuntimeException e) { status = "places: " + HevSource.root(e); }
         boolean clock = Sessions.clockSet(s.time);   // not yet right after a restart, sometimes

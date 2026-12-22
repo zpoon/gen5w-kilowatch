@@ -82,7 +82,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   charged-while-off session splits by the share of its time in the window; `Session.touKwh`/
   `touRate`; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
   Charging, Plan + places editor, History + session, Settings: six sections on the left,
-  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates, Remote access with its three pages in `remotePage`, Help), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
+  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates and battery, Remote access with its three pages in `remotePage`, Help), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
   Settings > Keys and pop-ups, `chargeEndPopup`, on by default). `core/PlugReminder` +
@@ -156,6 +156,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`tonightOpen`, `tonightSheet`: each night as the battery level, waiting flat, an eased rise while charging, flat at the end level; the night 9 PM-6 AM shaded; figures: time less waiting charged, tonight's limit, warm-up; gradients kept in `sheetShaders`) from the Charging page's headline chip and Settings > Smart
   charging. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
   `tests/smart`; CI).
+- Battery size (`core/PackSize`, 2026-12-22, an EV6 owner's report: 43.3 kWh shown, 35.4 on OBD): `BMS_EVENERGYCAPA`
+  is the size when new (77.4 whatever the wear). Every kWh uses `Snapshot.capacityKwh`: the owner's own size
+  (`packOwn`, Settings > Rates and battery), else new x the car's battery health (`HS_BMS_SOH`, the telematics CAN
+  service's `getXEV_Bms_GDS_SOH`, whole %, only while on, the last kept in `packHealth`; 0 on a 2022 EV6, Battery
+  Watchdog #31), else new. Logged sessions keep their kWh; Smart charging's learned speed is worked out from the
+  level's rise at the size now, so a new size doesn't make it start late.
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
   plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at

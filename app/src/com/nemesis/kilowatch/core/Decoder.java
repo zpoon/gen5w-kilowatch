@@ -40,6 +40,10 @@ public final class Decoder {
         int cap = get(s, "BMS_EVENERGYCAPA");
         s.capacityKwh = sane(cap, 30, 130) ? cap : sane(cap, 300, 1300) ? cap / 10f
             : sane(cap, 15000, 65000) ? cap / 500f : Float.NaN;
+        // that's the size when new: 77.4 on an EV6 whose OBD app says about 65 (owner report, 2026-12-22)
+        s.capacityNewKwh = s.capacityKwh;
+        PackSize.seen(get(s, "HS_BMS_SOH"));
+        s.capacityKwh = PackSize.usable(s.capacityNewKwh);
 
         // Plugged in and charging, from an Ioniq 5 US 260903 log (Level 2 AC, 2026-12-07):
         // at plug-in STD_CHA 0 -> 1, then CHG_STS 0 -> 1 and OBC_ACPWRDIS ramping to 66.

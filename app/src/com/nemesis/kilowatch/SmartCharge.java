@@ -207,7 +207,8 @@ final class SmartCharge {
 
     static float rate(Context c, String where) {
         try {
-            return Habits.rateKw(Monitor.sessions(c).history(), where);
+            Snapshot s = Monitor.latest;
+            return Habits.rateKw(Monitor.sessions(c).history(), where, s == null || Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh);
         } catch (Throwable t) {
             return Float.NaN;
         }

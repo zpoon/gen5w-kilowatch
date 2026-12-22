@@ -561,11 +561,11 @@ public class CoreTest {
         java.util.List<Sessions.Session> h = new java.util.ArrayList<Sessions.Session>();
         for (int k = 0; k < 3; k++) {
             Sessions.Session x = new Sessions.Session();
-            x.kind = "ac"; x.where = "Home"; x.start = jt(k, 19, 0); x.end = jt(k, 22, 0); x.kwh = 21 + k * 0.3f;
+            x.kind = "ac"; x.where = "Home"; x.start = jt(k, 19, 0); x.end = jt(k, 22, 0); x.kwh = 21 + k * 0.3f; x.soc0 = 40; x.soc1 = 40 + x.kwh / 77.4f * 100;
             h.add(x);
         }
-        check(Math.abs(Habits.rateKw(h, "Home") - 7.1f) < 0.01f, "habits: charging speed at Home: " + Habits.rateKw(h, "Home"));
-        check(Float.isNaN(Habits.rateKw(h, "Work")), "habits: no speed for a place with no sessions");
+        check(Math.abs(Habits.rateKw(h, "Home", 77.4f) - 7.1f) < 0.01f, "habits: charging speed at Home: " + Habits.rateKw(h, "Home", 77.4f));
+        check(Float.isNaN(Habits.rateKw(h, "Work", 77.4f)), "habits: no speed for a place with no sessions");
     }
 
     static void justInTime() {
@@ -593,6 +593,24 @@ public class CoreTest {
         check(p != null && p.startMin == 5 * 60 + 40, "just in time: prefer off-peak: ready by the departure");
         check(JustInTime.plan(now, 5, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC) == null,
             "just in time: never earlier than the owner's off-peak start");
+    }
+
+    static void packSize() {
+        check(!PackSize.seen(0) && !PackSize.seen(255) && !PackSize.seen(255) && PackSize.health == 0, "battery health: 0 and 255 are no value");
+        check(PackSize.usable(77.4f) == 77.4f && Float.isNaN(PackSize.usable(Float.NaN)), "no health: the size when new");
+        Snapshot s = Decoder.decode(driving().set("HS_BMS_SOH", 90), 0);
+        check(PackSize.health == 0 && s.capacityKwh == s.capacityNewKwh, "one odd reading isn't enough");
+        s = Decoder.decode(driving().set("HS_BMS_SOH", 90), 0);
+        check(PackSize.health == 90 && Math.abs(s.capacityKwh - 69.66f) < 0.01f && Math.abs(s.capacityNewKwh - 77.4f) < 0.01f, "health 90%: 69.7 of 77.4 kWh");
+        s = Decoder.decode(driving().set("HS_BMS_SOH", 0), 0);
+        check(Math.abs(s.capacityKwh - 69.66f) < 0.01f, "kept while the car doesn't give it");
+        PackSize.own = 65;
+        s = Decoder.decode(driving(), 0);
+        check(s.capacityKwh == 65 && Energy.line(56, 100, s.capacityKwh).startsWith("\u2248 36.4 kWh \u00b7 28.6 kWh"), "the owner's size wins: 56% of 65 kWh");
+        PackSize.own = 5;
+        check(Math.abs(PackSize.usable(77.4f) - 69.66f) < 0.01f, "an impossible size isn't used");
+        check(PackSize.parse("65,5") == 65.5f && PackSize.parse("").isNaN() && PackSize.parse("0").isNaN() && PackSize.parse("650") == null && PackSize.parse("x") == null, "typed sizes");
+        PackSize.own = Float.NaN; PackSize.health = 0;
     }
 
     static void climateTemp() {
@@ -1000,6 +1018,7 @@ public class CoreTest {
         check(s.miles && Math.abs(s.rangeKm - 270 * 1.609344f) < 0.01, "real log: TRIP_UNIT 2 -> miles, 270 mi");
         check(Math.abs(s.rangeAtTargetKm - 460) < 0.01, "real log: range at the limit 460 km");
         check(Math.abs(s.capacityKwh - 77.4f) < 0.01, "real log: capacity 38700 -> 77.4 kWh");
+        packSize();
         check(s.v2lStopSoc == 20, "real log: V2L stop 40 -> 20 %");
         check(Float.isNaN(s.powerKw) && s.minutesLeft == -1 && s.carOn, "real log, driving: no power, no time left, car on");
         s = Decoder.decode(driving().set("STD_CHA", 1).set("VCMS_CHGALARM_STA", 2).set("EV_RDY", 0), 0);

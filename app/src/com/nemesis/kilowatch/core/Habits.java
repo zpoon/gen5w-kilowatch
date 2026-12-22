@@ -160,15 +160,19 @@ public final class Habits {
         return -1;
     }
 
-    /** a place's AC charging speed in kW from its sessions (median of the last 10 of an hour or more), NaN until 2 */
-    public static float rateKw(List<Sessions.Session> history, String where) {
+    /**
+     * a place's AC charging speed in kW from its sessions (median of the last 10 of an hour or more), NaN until 2.
+     * From the level's rise and the pack size used now, not the kWh logged: those may be from another size,
+     * and planning divides by this speed what it needs at the size now.
+     */
+    public static float rateKw(List<Sessions.Session> history, String where, float capKwh) {
         List<Float> r = new ArrayList<Float>();
         for (int i = history.size() - 1; i >= 0 && r.size() < 10; i--) {
             Sessions.Session s = history.get(i);
             if (!"ac".equals(s.kind) || !where.equals(s.where) || s.estimated) continue;
             float h = (s.end - s.start) / 3600000f;
             if (h < 1 || s.kwh < 3) continue;
-            float kw = s.kwh / h;
+            float kw = (s.soc1 - s.soc0) / 100f * capKwh / h;
             if (kw > 0.5f && kw < 25) r.add(kw);
         }
         if (r.size() < 2) return Float.NaN;

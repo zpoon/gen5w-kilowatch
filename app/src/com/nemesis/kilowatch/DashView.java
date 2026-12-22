@@ -28,6 +28,7 @@ import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Qr;
 import com.nemesis.kilowatch.core.Decoder;
 import com.nemesis.kilowatch.core.Sessions;
+import com.nemesis.kilowatch.core.PackSize;
 import com.nemesis.kilowatch.core.Precondition;
 import com.nemesis.kilowatch.core.Snapshot;
 
@@ -2144,7 +2145,7 @@ final class DashView extends View {
     // ---------------------------------------------------------------- settings
 
     /** the settings sections, in the list on the left */
-    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates", "Remote access", "Help" };
+    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates and battery", "Remote access", "Help" };
     int section;   // package-visible for the preview
     int remotePage;   // Remote access: 0 its three choices, 1 phone page, 2 Home Assistant, 3 your server
 
@@ -2492,6 +2493,28 @@ final class DashView extends View {
         } });
         wrap("Tap a rate to change it. These price every session; a place can have its own rate and free or cheap hours "
             + "(Plan, Edit, then the place).", 664, 300, 1100 + E, 20, DIM);
+
+        final float own = sp.getFloat("packOwn", Float.NaN);
+        final boolean mine = PackSize.valid(own);
+        Snapshot s = Monitor.latest;
+        float whenNew = s == null || Float.isNaN(s.capacityNewKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityNewKwh;
+        int soh = PackSize.health;
+        label("Battery size", 664, 410);
+        row("Usable size", String.format(java.util.Locale.US, "%.1f kWh", mine ? own : PackSize.usable(whenNew)) + (mine ? " \u00b7 yours" : ""),
+            664, 1856 + E, 456, TEXT, new Runnable() { public void run() {
+            ask("Usable battery size in kWh (empty: from the car)", mine ? String.valueOf(own) : "", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
+                new Answer() { public void got(String v) {
+                    Float f = PackSize.parse(v);
+                    if (f == null) return;
+                    if (f.isNaN()) sp.edit().remove("packOwn").apply(); else sp.edit().putFloat("packOwn", f).apply();
+                    Monitor.sessions(getContext());
+                } });
+        } });
+        String car = String.format(java.util.Locale.US, "%.1f kWh when new", whenNew) + (soh > 0 ? ", battery health " + soh + "%" : "; this car hasn't given its battery health");
+        float y = wrap("The car says: " + car + ".", 664, 512, 1100 + E, 20, DIM);
+        wrap(mine ? "Your size is used for every kWh, cost and efficiency from now on. Sessions already in History keep their kWh. Tap and clear it to use the car's."
+            : "Every kWh here is the level times this size. If an OBD app shows less at 100%, tap to set that. Sessions already in History keep their kWh.",
+            664, y + 8, 1100 + E, 18, GREY);
     }
 
     private void secRemote(final SharedPreferences sp, final Context ctx, boolean allow) {
