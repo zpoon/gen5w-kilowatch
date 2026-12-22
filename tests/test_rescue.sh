@@ -14,6 +14,11 @@ new; kept; run || fail "a kept copy goes back"
 grep -q hist "$T/data/files/sessions.csv" && grep -q mine "$T/data/shared_prefs/settings.xml" || fail "history and settings back"
 grep -q hist "$O/private-do-not-share/kept/files/sessions.csv" && grep -q now "$O/private-do-not-share/now/files/power.log" || fail "both backed up first"
 [ -f "$T/state/keep/files/sessions.csv" ] && grep -q wake "$O/share/wake.log" && [ ! -f "$O/share/settings.xml" ] || fail "copy stays; the share folder has logs, no settings"
+# the app's own log changes while it's copied
+printf '#!/bin/sh\ncase "$*" in */now/files/power.log*) exit 1;; esac\nshift\n[ "$(cat "$1")" = "$(cat "$2")" ]\n' > "$T/bin/cmp"; chmod +x "$T/bin/cmp"
+new; kept; run || fail "a log that changes doesn't stop it"
+grep -q hist "$T/data/files/sessions.csv" || fail "put back though a log changed"
+rm "$T/bin/cmp"
 new; if run; then fail "no copy is said"; fi
 grep -q "No kept copy" "$O/share/result.txt" && grep -q "<map/>" "$T/data/shared_prefs/settings.xml" || fail "no copy: nothing changed"
 new; kept; echo newer > "$T/data/files/sessions.csv"; run || fail "a history now"
