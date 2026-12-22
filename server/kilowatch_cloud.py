@@ -7,7 +7,7 @@ server runs self-hosted (Docker, a Raspberry Pi, a NAS) and as the hosted servic
 
 How it fits together
 - People sign in on the web page. The car is linked with a 6-digit code from that page,
-  typed on the car (Kilowatch > Remote > Cloud); the car then holds its own token.
+  typed on the car (Kilowatch > Settings > Remote access > Your server); the car then holds its own token.
 - The car posts its status while the head unit is awake (and online). Each answer carries
   any stop/resume requests queued from the web page; the car runs them (only if the owner
   allowed it on the car) and reports back. A request waits until the car next checks in.
@@ -285,7 +285,7 @@ def car_card(car, csrf):
         out.append("<p class=m>Stopping lowers the charge limit so the car ends the charge. "
                    "It's sent when the car next checks in.</p>")
     else:
-        out.append("<p class=m>Stopping from here is switched off in the car (Kilowatch &rsaquo; Remote).</p>")
+        out.append("<p class=m>Stopping from here is switched off in the car (Kilowatch &rsaquo; Settings &rsaquo; Remote access &rsaquo; Page for your phone &rsaquo; Let the page stop a charge).</p>")
     sess = q("SELECT data FROM sessions WHERE car=? ORDER BY start DESC LIMIT 5", car["id"])
     if sess:
         out.append("<div class=l style='margin-top:16px'>Recent sessions</div>")
@@ -465,8 +465,8 @@ class Handler(BaseHTTPRequestHandler):
             out.append(car_card(car, csrf))
         code = qs.get("code", [""])[0]
         if code.isdigit() and q1("SELECT code FROM links WHERE code=? AND account=? AND expires>?", code, a["id"], now()):
-            out.append("<div class=c><div class=l>Link a car</div><p>On the car: Kilowatch &rsaquo; Remote &rsaquo; "
-                       "Cloud &rsaquo; Link, then type:</p><div class=code>%s</div>"
+            out.append("<div class=c><div class=l>Link a car</div><p>On the car: Kilowatch &rsaquo; Settings &rsaquo; "
+                       "Remote access &rsaquo; Your server &rsaquo; Link. Type this server's address, then:</p><div class=code>%s</div>"
                        "<p class=m>Valid for 15 minutes.</p></div>" % e(code))
         elif active(a):
             out.append("<form method=post action=/link><input type=hidden name=csrf value='%s'>"

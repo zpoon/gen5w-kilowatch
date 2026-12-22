@@ -96,8 +96,8 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 
 ### From your phone and Home Assistant
 - **A status page for your phone** on the same Wi-Fi as the car, behind a PIN (scan the QR code). It can also stop and resume a charge if you allow it.
-- **Home Assistant over MQTT:** every value as a sensor, set up automatically (publish only), including the odometer, outside temperature and driving efficiency.
-- **Your own server** (optional, free, Docker or a Raspberry Pi): see the last charging status from anywhere, and stop or resume a charge at the car's next check-in. See [server/README.md](server/README.md).
+- **Home Assistant over MQTT:** every value as a sensor, set up automatically (publish only), including the odometer, outside temperature and driving efficiency. **[Set it up](docs/home-assistant.md)**
+- **Your own server** (optional, free, Docker or a Raspberry Pi): see the last charging status from anywhere, and stop or resume a charge at the car's next check-in. **[Set it up](server/README.md)**
 
 All three are off by default. The phone page and Home Assistant need the head unit's Wi-Fi to be connected (see the tips below).
 

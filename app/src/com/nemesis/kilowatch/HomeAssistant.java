@@ -42,12 +42,17 @@ final class HomeAssistant implements Runnable {
         String sent = null;
         long sentAt = 0;
         boolean discovered = false;
+        String with = null;   // the settings this connection was made with
         while (!stop) {
             SharedPreferences p = app.getSharedPreferences("settings", Context.MODE_PRIVATE);
             String base = p.getString("mqttTopic", "kilowatch");
             try {
+                String set = p.getString("mqttHost", "") + "\n" + p.getInt("mqttPort", 1883) + "\n" + p.getString("mqttUser", "")
+                    + "\n" + p.getString("mqttPass", "") + "\n" + base;
+                if (m != null && !set.equals(with)) { m.close(); m = null; sent = null; sentAt = 0; }
                 if (m == null) {
                     state = "connecting";
+                    with = set;
                     m = new Mqtt();
                     m.connect(p.getString("mqttHost", ""), p.getInt("mqttPort", 1883), "kilowatch",
                         p.getString("mqttUser", ""), p.getString("mqttPass", ""));
@@ -55,15 +60,18 @@ final class HomeAssistant implements Runnable {
                     state = "connected";
                 }
                 Snapshot s = Monitor.latest;
+                // nothing before the car's first reading: it would replace the values Home Assistant
+                // kept with "unknown", and miles or km isn't known yet
+                if (s == null || Float.isNaN(s.soc)) { Thread.sleep(2000); continue; }
                 if (!discovered) {
-                    String unit = s != null && s.miles ? "mi" : "km";
+                    String unit = s.miles ? "mi" : "km";
                     for (String[] x : Mqtt.SENSORS) m.publish("homeassistant/sensor/kilowatch_" + x[0] + "/config", Mqtt.discovery(base, x, unit), true);
                     discovered = true;
                 }
                 String now = Remote.status();
                 boolean changed = sent == null || !now.replaceAll("\"time\":\\d+,", "").equals(sent.replaceAll("\"time\":\\d+,", ""));
                 long every = p.getInt("mqttEvery", 60) * 1000L;
-                if (testNow || (s != null && changed && System.currentTimeMillis() - sentAt >= Math.min(every, 10000)) || System.currentTimeMillis() - sentAt >= every) {
+                if (testNow || (changed && System.currentTimeMillis() - sentAt >= Math.min(every, 10000)) || System.currentTimeMillis() - sentAt >= every) {
                     m.publish(base + "/status", now, true);
                     sent = now;
                     sentAt = lastSent = System.currentTimeMillis();

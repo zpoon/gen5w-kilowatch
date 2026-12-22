@@ -346,6 +346,7 @@ public class CoreTest {
         check(big[0] == 0x30 && (big[1] & 0xff) == (203 % 128 | 0x80) && big[2] == 1, "mqtt: length over 127 in two bytes");
         String d = Mqtt.discovery("kilowatch", Mqtt.SENSORS[0], "mi");
         check(d.contains("\"unique_id\":\"kilowatch_battery\"") && d.contains("value_json.battery"), "mqtt: Home Assistant discovery");
+        for (String[] x : Mqtt.SENSORS) if (x[0].equals("month_kwh")) check(Mqtt.discovery("kilowatch", x, "mi").contains("\"state_class\":\"total_increasing\""), "mqtt: this month's energy for the Energy dashboard");
     }
 
     static void samples() {

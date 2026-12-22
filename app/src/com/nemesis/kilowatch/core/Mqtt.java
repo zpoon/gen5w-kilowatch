@@ -90,25 +90,26 @@ public final class Mqtt {
 
     // ---------------------------------------------------------------- Home Assistant discovery
 
-    /** sensors Home Assistant makes from the status topic: { key, name, unit, device class } */
+    /** sensors Home Assistant makes from the status topic: { key, name, unit, device class, state class (for its
+     *  history graphs; this month's energy also fits its Energy dashboard) } */
     public static final String[][] SENSORS = {
-        { "battery", "Battery", "%", "battery" },
+        { "battery", "Battery", "%", "battery", "measurement" },
         { "state", "Charging state", "", "" },
-        { "power_kw", "Charging power", "kW", "power" },
+        { "power_kw", "Charging power", "kW", "power", "measurement" },
         { "minutes_left", "Time to limit", "min", "duration" },
         { "limit_ac", "AC charge limit", "%", "" },
         { "limit_dc", "DC charge limit", "%", "" },
-        { "range", "Range", "", "distance" },
+        { "range", "Range", "", "distance", "measurement" },
         { "session_kwh", "Energy this session", "kWh", "energy" },
-        { "battery_temp_c", "Battery temperature (lowest cell)", "°C", "temperature" },
+        { "battery_temp_c", "Battery temperature (lowest cell)", "°C", "temperature", "measurement" },
         { "place", "Place", "", "" },
         { "precondition", "Preconditioning", "", "" },
         { "full_charge", "Full charge", "", "" },
-        { "month_kwh", "Energy this month", "kWh", "energy" },
+        { "month_kwh", "Energy this month", "kWh", "energy", "total_increasing" },
         { "month_cost", "Charging cost this month", "", "" },
         { "month_free_kwh", "Energy in free hours this month", "kWh", "energy" },
-        { "odometer", "Odometer", "", "distance" },
-        { "outside_temp_c", "Outside temperature", "°C", "temperature" },
+        { "odometer", "Odometer", "", "distance", "total_increasing" },
+        { "outside_temp_c", "Outside temperature", "°C", "temperature", "measurement" },
         { "efficiency", "Driving efficiency", "", "" },
     };
 
@@ -123,6 +124,7 @@ public final class Mqtt {
         b.append("\"value_template\":\"{{ value_json.").append(s[0]).append(" }}\",");
         if (!unit.isEmpty()) b.append("\"unit_of_measurement\":\"").append(unit).append("\",");
         if (!s[3].isEmpty()) b.append("\"device_class\":\"").append(s[3]).append("\",");
+        if (s.length > 4) b.append("\"state_class\":\"").append(s[4]).append("\",");
         b.append("\"device\":{\"identifiers\":[\"kilowatch\"],\"name\":\"Kilowatch\",\"manufacturer\":\"Kilowatch\"}");
         return b.append('}').toString();
     }
