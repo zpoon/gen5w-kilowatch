@@ -16,6 +16,8 @@ package com.nemesis.kilowatch.core;
 public final class ClimateRun {
     public interface Car {
         void keepPower(boolean on) throws Exception;
+        /** wakes the car's body bus, as the telematics app does before it asks for the network */
+        void wakeBus() throws Exception;
         /** the car's network with the car off (IG3), as the telematics app asks for it */
         void network(boolean on) throws Exception;
         boolean networkOn() throws Exception;
@@ -109,6 +111,12 @@ public final class ClimateRun {
 
     /** asks for the car's network, three times over 20 s as the telematics app does */
     private static String open(Car car, Control ctl) throws Exception {
+        try {
+            car.wakeBus();
+        } catch (Exception e) {   // the network may come on without it
+            car.log("waking the bus: " + why(e));
+        }
+        car.sleep(1000);   // what the car's own remote lock leaves between the two
         for (int i = 0; i < 20; i++) {
             if (i % 3 == 0 && i < 9) car.network(true);
             car.sleep(1000);

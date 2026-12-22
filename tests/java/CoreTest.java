@@ -606,6 +606,8 @@ public class CoreTest {
         void d(String x) { did.append(x).append(' '); }
         int mins() { return air ? (int) ((t - airSince) / 60000) : -1; }
         public void keepPower(boolean on) { keep = on; d(on ? "keep" : "letgo"); }
+        boolean wakeThrows;
+        public void wakeBus() { d("wake"); if (wakeThrows) throw new IllegalStateException("no such call"); }
         public void network(boolean on) { if (!on || netWorks) net = on; d(on ? "net" : "netoff"); }
         public boolean networkOn() { return net; }
         public int ready() { return readyAt >= 0 && mins() >= readyAt ? 1 : ready; }
@@ -636,7 +638,7 @@ public class CoreTest {
         ClimateCar c = new ClimateCar();
         ClimateRun.Result r = ClimateRun.run(c, go, 16, true, 10);
         check(r.ran && r.text.equals("Climate ran for 10 min."), "a normal run: " + r.text);
-        check(c.did.toString().equals("keep net start16d " + back), "asked in the car's own order, all put back: " + c.did);
+        check(c.did.toString().equals("keep wake net start16d " + back), "asked in the car's own order, all put back: " + c.did);
         check(!c.air && !c.net && !c.keep, "nothing left on");
         check(until[0] > 0, "the screen knows until when");
 
@@ -656,7 +658,10 @@ public class CoreTest {
         }
         c = new ClimateCar(); c.netWorks = false;
         r = ClimateRun.run(c, go, 16, false, 10);
-        check(!r.ran && c.did.toString().equals("keep net net net netoff letgo "), "network never up: three tries, then let go: " + c.did);
+        check(!r.ran && c.did.toString().equals("keep wake net net net netoff letgo "), "network never up: bus woken, three tries, then let go: " + c.did);
+        c = new ClimateCar(); c.wakeThrows = true;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(r.ran, "the bus can't be woken: the network is still tried");
         c = new ClimateCar(); c.airWorks = false;
         r = ClimateRun.run(c, go, 16, false, 10);
         check(!r.ran && c.did.toString().endsWith(back), "car doesn't start climate: the request is taken back");

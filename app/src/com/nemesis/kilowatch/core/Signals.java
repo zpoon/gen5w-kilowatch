@@ -75,9 +75,9 @@ public final class Signals {
         // only through ChargePort (notes/vehicle-commands.md, "Charge port door")
         "requestChargeLockDoor",
         // timed climate, only through ClimateTimer (notes/vehicle-commands.md, "Timed climate"):
-        // start/stop, the car's network with the car off, keeping the head unit powered, and the
+        // start/stop, waking the body bus (only true), the car's network with the car off, keeping the head unit powered, and the
         // power controller's wake timer
-        "requestImmediatelyAirCon", "reqEVIG3Change", "sendIG3RlyMode", "requestTMUIG3DrvState",
+        "requestImmediatelyAirCon", "requestPreCranking", "reqEVIG3Change", "sendIG3RlyMode", "requestTMUIG3DrvState",
         "requestPwrKeepStart", "requestPwrKeepStop", "setDownloadReservationWithMinute",
     };
 

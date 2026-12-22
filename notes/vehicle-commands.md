@@ -511,5 +511,16 @@ didn't wake up". Everything was taken back at 5:40:21; climate itself was never 
 - Not known: whether this car has that pin at all (then the network comes from the CAN message, `sendIG3RlyMode`,
   and the bus may be asleep), or whether the MICOM only allows it on a start by SMS or with an active subscription
   (the owner has none). A phone app's start on a subscribed car would show it: `wake.log`.
-- Other commands seen that wake a bus: `FindMyVehicle.requestBcanWakeUp` (body bus, request `C_PreCrankReq`).
-  NOT reviewed: the name says more than waking, so not to be tried before it's understood.
+
+### `requestPreCranking(true)` (reviewed 2026-12-22, owner's OK; not yet on a car)
+
+`IBCMService`, body bus request `C_PreCrankReq` = 1; the framework itself calls it "BCAN_WAKEUP" (`FindMyVehicle`).
+
+- The telematics app's status refresh (`RemoteControlVehicleStatusMgr`, `c/a/au`) sends it on US, Canadian and Korean
+  cars right before its IG3 request, and its remote charge door (`RemoteControlChargeDoorMgr`, `a/b/as`) before anything else.
+  `BCMService` sends the same request before a remote lock, lights, heating, windows and engine start, some with
+  1 s before the command itself.
+- It isn't in the climate start itself (`a/b/w`), so that it's what is missing here is likely, not certain.
+- It starts nothing: starting is a request of its own (`requestStartEngine`), never called here.
+- The app only ever sends true, so nothing is taken back. `BCMService` drops it on a car without `isSupportMMCAN()`: logged.
+- Sent once per run, before the first network request, then 1 s. If the call fails, the network is asked for anyway.

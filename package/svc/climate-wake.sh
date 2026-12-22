@@ -42,9 +42,9 @@ lines=0; n=0; last=; android=
 
 # this unit's logcat stops reading options at the first filter, so -v comes before -s
 network() {
-    logcat -v time -s HEVService:V '[IG3Checker]:V' 2>/dev/null | while read -r l; do
+    logcat -v time -s HEVService:V BCMService:V '[IG3Checker]:V' 2>/dev/null | while read -r l; do
         case "$l" in
-            *'TMU requested IG3'*|*IG3TMUControlPin*|*IGN3Wire*|*'[IG3Checker]'*) log "network: $l" ;;
+            *'TMU requested IG3'*|*IG3TMUControlPin*|*IGN3Wire*|*'[IG3Checker]'*|*'Not Support MMCAN'*) log "network: $l" ;;
         esac
     done
 }

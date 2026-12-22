@@ -27,6 +27,9 @@ import java.util.TimeZone;
  *
  * - climate: the telematics CAN service's requestImmediatelyAirCon, what the car's own
  *   telematics app sends for the phone app's remote start, which needs no cable;
+ * - before that, waking the body bus: requestPreCranking(true), which that app sends before the
+ *   IG3 request when it refreshes the car's status, and the car's service before a remote lock,
+ *   lights or heating. It starts nothing: starting is requestStartEngine, never called here;
  * - the car's network with the car off: that app's IG3 request (its IG3Checker), on and off;
  * - waking the head unit: setDownloadReservationWithMinute, the power controller's timer the
  *   car's update app sets on switch-off for a scheduled download (hours and minutes from now,
@@ -272,7 +275,8 @@ final class ClimateTimer {
 
     /** the calls ClimateRun asks for; names and order as the car's telematics app makes them */
     private static final class Real implements ClimateRun.Car {
-        private static final String CAN = "com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService", EV = "com.hkmc.hev.IHEVService";
+        private static final String CAN = "com.hkmc.telematics.hscan.tm_interface.ITM_HSCANService", EV = "com.hkmc.hev.IHEVService",
+            BCM = "com.hkmc.bcm.IBCMService";
         private final Context c;
         private final Object can, ev;
 
@@ -290,6 +294,13 @@ final class ClimateTimer {
         }
 
         public void keepPower(boolean on) { keep(c, on); }
+
+        /** only ever true, as the telematics app sends it; it never sends false */
+        public void wakeBus() throws Exception {
+            Object bcm = service("BCM_SERVICE", BCM);
+            log("body bus supported: " + Class.forName(BCM).getMethod("isSupportMMCAN").invoke(bcm));   // false: the service drops the request
+            set(bcm, BCM, "requestPreCranking", new Class<?>[] { boolean.class }, true);
+        }
 
         public void network(boolean on) throws Exception {
             if (on) {

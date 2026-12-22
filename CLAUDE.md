@@ -19,7 +19,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
 - Timed climate (owner's call, 2026-12-22): `ClimateTimer` alone may call `requestImmediatelyAirCon`,
-  the IG3 request (`sendIG3RlyMode`, `requestTMUIG3DrvState`, `reqEVIG3Change`), `requestPwrKeepStart/Stop(3)`
+  `requestPreCranking(true)` (wakes the body bus, never false; owner's OK, 2026-12-22), the IG3 request (`sendIG3RlyMode`, `requestTMUIG3DrvState`, `reqEVIG3Change`), `requestPwrKeepStart/Stop(3)`
   and `setDownloadReservationWithMinute`, off by default, only with "allow changes" on; review in
   `notes/vehicle-commands.md` ("Timed climate").
 - Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
