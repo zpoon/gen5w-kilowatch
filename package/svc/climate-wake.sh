@@ -2,9 +2,9 @@
 # Kilowatch service kilowatch/climate-wake: a second way to be awake for Timed climate, and a
 # record of what the head unit does while the car is off.
 #
-# The app sets the power controller's own timer and an Android alarm (ClimateTimer). With the car
-# off the head unit may keep Linux running with Android down (gor, NEMESIS's maintainer): then the
-# Android alarm can't fire, but this does. The app writes the time to wake to files/climate-wake
+# The app sets the power controller's own timer and an Android alarm (ClimateTimer). Once the head
+# unit is off only the first can wake it (notes/vehicle-commands.md, "What wakes the head unit");
+# this is for the time it's still up after switching off. The app writes the time to wake to files/climate-wake
 # (seconds since 1970); from then on, for 20 minutes, this pokes the app until it has read its
 # plan. It starts nothing in the car itself: the app decides, with all its checks.
 #

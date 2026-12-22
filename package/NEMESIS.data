@@ -32,7 +32,7 @@ path=svc/star-wheel.sh
 uid=root
 mode=restart
 
-# wakes the app for Timed climate when the head unit runs Linux without Android's alarms
+# pokes the app for Timed climate while the head unit is still up, and logs its sleeps
 [service.1]
 name=climate-wake
 kind=sh

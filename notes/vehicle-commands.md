@@ -425,12 +425,9 @@ unless it has a download scheduled (`ea()`), in which case that download may sta
 wake replaces ours. Only taken back when one of ours was set. An `AlarmManager` wake is set beside
 it for a head unit that is only suspended.
 
-**The package's root service** (`package/svc/climate-wake.sh`, NEMESIS package only): gor, NEMESIS's
-maintainer, believes the head unit stays in a low-power, Linux-only state with the car off, where
-services NEMESIS starts keep running (2026-12-22). Then Android's alarm can't fire but this service
-can: at the wake time it pokes the app. If Android is down it can only note it (how to bring Android
-up from that state isn't known yet). `files/wake.log` records which it is: gaps when nothing ran,
-and Android going down or up while Linux ran. TO CHECK: the first night's `wake.log`.
+**The package's root service** (`package/svc/climate-wake.sh`, NEMESIS package only) pokes the app at
+the wake time. It can only help while the head unit is still up after switching off: see the next
+section. `files/wake.log` shows it for each car.
 
 **Two weeks off:** the head unit's power is cut completely after about 2 weeks with the car off
 (owner, 2026-12-22), so nothing can wake after that. Timed climate has paused by then (3 runs).
@@ -449,3 +446,38 @@ mode for that wake, and a wake lock (40 min at most).
 **To check on a car, in this order:** Start now, unplugged (does it start, is the temperature right,
 does Stop stop it, is the car asleep again 10 min later); a time 2-3 h after leaving the car
 (`power.log`: start reason 18); a full night; then switching the car on in the middle of a run.
+
+
+## What wakes the head unit (2026-12-22)
+
+Read from the 260903 firmware and two owners' logs (Ioniq 5 US).
+
+**Off means unpowered, not asleep.** The power controller (MICOM) tells Android to go off; Android
+shuts down (`MicomPowerService$ShutdownThread`) and answers `SYS_SYSTEM_OFF_COMPLETE_C` (`0x109`), and
+the MICOM cuts the power. Every wake is a cold boot: one car's watchdog log has 47 starts in four
+days, each with Linux up about 3 s and the clock at 2015 (right again within about 11 s). QuickBoot isn't installed
+(`/system/bin/quickboot` missing). So nothing in Linux or Android can wake it: only the MICOM.
+
+**Why it started** is the boot mode (`SYS_BOOT_MODE_VEHICLE_STATUS`, `ISystemService.getMicomBootMode()`,
+broadcast `com.hkmc.mode.BOOT_MODE`):
+
+| | | | |
+|---|---|---|---|
+| 1 normal | 2 door unlock | 3 burglar alarm | 4 panic |
+| 5 SMS | 6 CD eject | 7 door open | 8 charging |
+| 9 update reservation | 10 rear seat alert | 11 welcome light | 12 12 V level alert |
+| 13 trunk open | 14 remote engine run | 15 battery status alarm | 16 dashcam or shock |
+| 17 modem's 96/168 h over | 18 download reservation | 20 its timer failed | 255 `RTC_WAKEUP` |
+
+**The modem** (LG Innotek, on USB) isn't seen waking the head unit itself: an SMS arrives as boot mode 5
+from the MICOM, so the modem must be powered on its own and signal the MICOM (by wire, inferred: the
+MICOM's software isn't in the firmware here). The SMS only says "wake up": the telematics app then
+fetches the request itself over HTTPS. After 96 or 168 h the modem stops listening, and the MICOM starts the head unit once
+to say so (17).
+
+**Timers in the MICOM:** `setUpdateReservation(on, 0-12)` (`0x157`) and
+`setDownloadReservationWithMinute(on, h, m)` (`0x18d`, boot mode 18, 20 if it failed), which Timed
+climate uses. No caller of `RTC_WAKEUP` (255) was found.
+
+**Staying up:** a start with the car off lasts about 2-3 minutes in an owner's log unless something keeps it:
+`requestPwrKeepStart(mode)` (`0x124`), 1 crash or SOS call, 2 stolen-car tracking, 3 scheduled download.

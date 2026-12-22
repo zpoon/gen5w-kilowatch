@@ -31,9 +31,10 @@ import java.util.TimeZone;
  * - waking the head unit: setDownloadReservationWithMinute, the power controller's timer the
  *   car's update app sets on switch-off for a scheduled download (hours and minutes from now,
  *   up to 15 h). There is one such timer; the wake reason it gives (18) starts a download only
- *   if the update app has one scheduled. An Android wake-up alarm is set beside it, for a head
- *   unit that is only suspended, and the NEMESIS package's root service (svc/climate-wake.sh)
- *   pokes the app too, for one that keeps Linux running;
+ *   if the update app has one scheduled. It is the only one of the three that can work once the
+ *   head unit is off: it is then unpowered, and every wake is a cold boot (notes). The Android
+ *   alarm and the NEMESIS package's root service (svc/climate-wake.sh) only help while it is
+ *   still up after switching off;
  * - staying awake for it: requestPwrKeepStart/Stop(3), as the update app does on that wake.
  *
  * Only with "Let Kilowatch change charge settings" on. A run is noted (climateOwned) before
@@ -358,12 +359,11 @@ final class ClimateTimer {
         return Class.forName(itf + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
     }
 
-    /** why the head unit last started, in power.log: 18 is the power controller's timer, 255 its clock */
+    /** why the head unit last started, in power.log (notes: "What wakes the head unit"): 1 normal, 5 SMS, 8 charging, 18 the timer */
     private static void logBoot(Context c) {
-        if (!plan(c).on) return;
         try {
             Object sys = service("SYSTEM_SERVICE", "com.hkmc.micom.ISystemService");
-            Awake.log(c, "timed climate: start reason " + Class.forName("com.hkmc.micom.ISystemService").getMethod("getMicomBootMode").invoke(sys));
+            Awake.log(c, "start reason " + Class.forName("com.hkmc.micom.ISystemService").getMethod("getMicomBootMode").invoke(sys));
         } catch (Throwable ignored) { }
     }
 
