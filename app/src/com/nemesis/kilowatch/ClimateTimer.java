@@ -306,7 +306,15 @@ final class ClimateTimer {
             if (first != null) throw first;
         }
 
-        public boolean networkOn() throws Exception { return (Boolean) Class.forName(EV).getMethod("getLastIGN3Status").invoke(ev); }
+        private String network;   // as last logged
+
+        public boolean networkOn() throws Exception {
+            boolean on = (Boolean) Class.forName(EV).getMethod("getLastIGN3Status").invoke(ev);
+            String now;
+            try { now = "network " + (on ? "on" : "off") + ", relay mode " + can("getIG3RlyMode"); } catch (Exception e) { now = "network " + (on ? "on" : "off"); }
+            if (!now.equals(network)) { network = now; log(now); }
+            return on;
+        }
 
         public int ready() throws Exception {
             Snapshot s = read();

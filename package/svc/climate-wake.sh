@@ -10,6 +10,9 @@
 #
 # files/wake.log (exported with the app's logs) says when this stopped running and for how long
 # (the head unit asleep or off), and when Android went down or came up while Linux ran.
+# It also keeps the head unit's own lines about the car's network with the car off (IG3): the
+# request, MICOM's answer and the relay's state, ours and a phone app's remote start alike, to
+# compare the two (notes, "First run on a car"). Only those lines, which hold on/off and numbers.
 # KWT_WAKE_PASSES=N stops after N passes (off-car test; unset = forever).
 export PATH=${KWT_PATH:-/data/nemesis/bin:/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin}:$PATH
 umask 022
@@ -36,6 +39,21 @@ log() {
 }
 
 lines=0; n=0; last=; android=
+
+# this unit's logcat stops reading options at the first filter, so -v comes before -s
+network() {
+    logcat -v time -s HEVService:V '[IG3Checker]:V' 2>/dev/null | while read -r l; do
+        case "$l" in
+            *'TMU requested IG3'*|*IG3TMUControlPin*|*IGN3Wire*|*'[IG3Checker]'*) log "network: $l" ;;
+        esac
+    done
+}
+old=$(cat "$STATE/climate-wake.net" 2>/dev/null)
+number "$old" && grep -q climate-wake "/proc/$old/cmdline" 2>/dev/null && kill "$old" 2>/dev/null
+if [ "$PASSES" -gt 0 ]; then network; else
+    (while :; do network; sleep 10; done) &
+    echo $! > "$STATE/climate-wake.net"
+fi
 log "service started, up $(cat /proc/uptime 2>/dev/null)"
 while :; do
     now=$(date +%s 2>/dev/null)

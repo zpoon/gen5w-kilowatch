@@ -382,7 +382,7 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
 ## Timed climate (2026-12-22)
 
 Climate at a set time with the car parked and unplugged, from the car alone (owner's request and
-call). Read from the US Ioniq 5's own firmware (260903). **Not yet run on a car.**
+call). Read from the US Ioniq 5's own firmware (260903). **Run once on a car, not working yet: see "First run on a car".**
 
 **Why not a departure.** `setDepartTimeNClimateSet` hands the schedule to the VCU, whose software
 isn't in the head unit. The telematics app (`RemoteControlCompleteClimateMgr`, "EV COMPLETE
@@ -482,3 +482,20 @@ climate uses. No caller of `RTC_WAKEUP` (255) was found.
 
 **Staying up:** a start with the car off lasts about 2-3 minutes in an owner's log unless something keeps it:
 `requestPwrKeepStart(mode)` (`0x124`), 1 crash or SOS call, 2 stolen-car tracking, 3 scheduled download.
+
+## First run on a car (2026-12-22)
+
+2023 Ioniq 5 US 260903, unplugged. Car off 5:33:18 PM, start set for 5:40: the wake-up alarm and the root
+service both told the app at 5:36 (the head unit hadn't gone down yet), the run began at 5:40:00, the
+network was asked for three times, and `getLastIGN3Status` stayed false for 20 s: "the car's network
+didn't wake up". Everything was taken back at 5:40:21; climate itself was never asked for.
+
+- The request is the car's own: mode 3 is what its EV remote start passes (`a/b/w`; most others use 1 or 2),
+  and it waits for the same status (`onEVIG3Changed`, which is `mIsIGN3`).
+- Not known: whether the MICOM took the request (`[onEVIG3Responded] IG3TMUControlPin`), and what differs from a
+  phone app's start: there the MICOM has just cold booted the head unit for an SMS, here it was still up
+  after switch-off; the owner may also have been in the car, or the car not locked.
+- Since then `wake.log` has the head unit's lines about it ("network: ..."), for a phone app's start too, and
+  `commands.log` the status and relay mode as they change.
+- The next start's reason was 3 (`BALARM_STATUS`): TO CHECK with the owner.
+- The MICOM timer isn't proven by this run: the unit never went down before it.
