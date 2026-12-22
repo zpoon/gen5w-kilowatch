@@ -595,6 +595,154 @@ public class CoreTest {
             "just in time: never earlier than the owner's off-peak start");
     }
 
+    /** a stand-in car for a climate run: what's asked of it, and what it answers */
+    static class ClimateCar implements ClimateRun.Car {
+        long t = 1000000;
+        boolean net, netWorks = true, air, airWorks = true, park = true, fault, keep, stopFails, startThrows;
+        int ready = 0, readyAt = -1, offAt = -1;
+        float soc = 60;
+        long airSince;
+        StringBuilder did = new StringBuilder();
+        void d(String x) { did.append(x).append(' '); }
+        int mins() { return air ? (int) ((t - airSince) / 60000) : -1; }
+        public void keepPower(boolean on) { keep = on; d(on ? "keep" : "letgo"); }
+        public void network(boolean on) { if (!on || netWorks) net = on; d(on ? "net" : "netoff"); }
+        public boolean networkOn() { return net; }
+        public int ready() { return readyAt >= 0 && mins() >= readyAt ? 1 : ready; }
+        public boolean park() { return park; }
+        public boolean fault() { return fault; }
+        public float soc() { return soc; }
+        public int blower() { return air && !(offAt >= 0 && mins() >= offAt) ? 4 : 0; }
+        public void start(int temp, boolean defrost) {
+            d("start" + temp + (defrost ? "d" : ""));
+            if (airWorks) { air = true; airSince = t; }
+            if (startThrows) throw new IllegalStateException("gone");
+        }
+        public void stop() { d("stop"); if (stopFails) throw new IllegalStateException("gone"); air = false; }
+        public void stopEnd() { d("end"); }
+        public void sleep(long ms) { t += ms; }
+        public long now() { return t; }
+        public void log(String l) { }
+    }
+
+    static void climateRun() {
+        final boolean[] halt = { false };
+        final long[] until = { 0 };
+        ClimateRun.Control go = new ClimateRun.Control() {
+            public boolean stopped() { return halt[0]; }
+            public void running(long u) { until[0] = u; }
+        };
+        String back = "stop end netoff letgo ";
+        ClimateCar c = new ClimateCar();
+        ClimateRun.Result r = ClimateRun.run(c, go, 16, true, 10);
+        check(r.ran && r.text.equals("Climate ran for 10 min."), "a normal run: " + r.text);
+        check(c.did.toString().equals("keep net start16d " + back), "asked in the car's own order, all put back: " + c.did);
+        check(!c.air && !c.net && !c.keep, "nothing left on");
+        check(until[0] > 0, "the screen knows until when");
+
+        c = new ClimateCar(); c.ready = 1;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(!r.ran && c.did.length() == 0, "car already on: nothing sent at all");
+        String[] bad = { "gear", "soc?", "soc", "fault", "ready?" };
+        for (String b : bad) {
+            c = new ClimateCar();
+            if (b.equals("gear")) c.park = false;
+            if (b.equals("soc?")) c.soc = Float.NaN;
+            if (b.equals("soc")) c.soc = 19;
+            if (b.equals("fault")) c.fault = true;
+            if (b.equals("ready?")) c.ready = -1;
+            r = ClimateRun.run(c, go, 16, false, 10);
+            check(!r.ran && !c.did.toString().contains("start") && c.did.toString().endsWith("netoff letgo "), b + ": no climate asked, network let go: " + c.did);
+        }
+        c = new ClimateCar(); c.netWorks = false;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(!r.ran && c.did.toString().equals("keep net net net netoff letgo "), "network never up: three tries, then let go: " + c.did);
+        c = new ClimateCar(); c.airWorks = false;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(!r.ran && c.did.toString().endsWith(back), "car doesn't start climate: the request is taken back");
+        c = new ClimateCar(); c.readyAt = 4;
+        r = ClimateRun.run(c, go, 16, false, 20);
+        check(r.ran && c.did.toString().endsWith("start16 end netoff letgo ") && r.text.contains("switched on"), "driver gets in: climate isn't switched off, only our request ends: " + c.did);
+        c = new ClimateCar(); c.offAt = 3;
+        r = ClimateRun.run(c, go, 16, false, 20);
+        check(r.ran && r.text.contains("ended climate early") && c.did.toString().endsWith(back), "car ends it itself");
+        c = new ClimateCar(); c.startThrows = true;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(c.did.toString().endsWith(back) && !c.air, "a failed call may have got through: stopped all the same");
+        c = new ClimateCar(); c.stopFails = true;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(c.did.toString().endsWith("end netoff letgo ") && r.text.contains("didn't go back"), "stop failing doesn't keep the network on, and is said");
+        c = new ClimateCar() { public float soc() { return mins() >= 5 ? 19 : 60; } };
+        r = ClimateRun.run(c, go, 16, false, 30);
+        check(r.text.contains("below 20%") && c.did.toString().endsWith(back), "low battery ends it");
+        c = new ClimateCar() { public void sleep(long ms) { super.sleep(ms); if (mins() >= 2) halt[0] = true; } };
+        r = ClimateRun.run(c, go, 16, false, 30);
+        check(r.text.equals("Climate stopped.") && c.did.toString().endsWith(back), "the owner stops it");
+        halt[0] = false;
+        // the clock set back an hour in the middle doesn't stretch it
+        final long[] slept = { 0 };
+        c = new ClimateCar() { boolean once; public void sleep(long ms) { slept[0] += ms; super.sleep(ms); if (!once && slept[0] > 120000) { once = true; t -= 3600000; airSince -= 3600000; } } };
+        ClimateRun.run(c, go, 16, false, 10);
+        check(slept[0] < 11 * 60000, "clock set back: still about 10 min (" + slept[0] / 1000 + " s)");
+        c = new ClimateCar();
+        check(!ClimateRun.run(c, go, 27, false, 10).ran && !ClimateRun.run(c, go, 16, false, 60).ran && c.did.length() == 0, "out-of-range temperature or time: nothing sent");
+    }
+
+    static void climatePlan() {
+        java.util.TimeZone tz = java.util.TimeZone.getTimeZone("America/New_York");
+        java.util.Calendar k = java.util.Calendar.getInstance(tz);
+        k.set(2026, java.util.Calendar.DECEMBER, 22, 17, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0);   // a Tuesday
+        long tue5pm = k.getTimeInMillis(), h = 3600000L, min = 60000L;
+        ClimatePlan p = new ClimatePlan();
+        check(p.next(tue5pm, tz) == 0 && p.wakeIn(tue5pm, tz) == 0, "off: nothing next, no wake");
+        p.on = true; p.changed(tue5pm);
+        for (int i = 0; i < 5; i++) p.days[i] = true;
+        long wed = tue5pm + 14 * h + 30 * min;
+        check(p.next(tue5pm, tz) == wed, "weekdays 7:30 AM: tomorrow");
+        check(p.wakeIn(tue5pm, tz) == 14 * 60 + 27, "wakes 3 min before");
+        check(p.wakeIn(tue5pm - 3 * h, tz) == ClimatePlan.WAKE_MAX, "further off than the timer goes: 15 h, then again");
+        check(p.due(wed - min, tz) == 0 && p.soon(wed - min, tz), "a minute before: awake, not started");
+        check(p.due(wed + 5000, tz) == wed && p.due(wed + 19 * min, tz) == wed, "due at its time, and up to 20 min late");
+        check(p.missed(wed + 19 * min, tz) == 0 && p.missed(wed + 21 * min, tz) == wed, "later than that: missed");
+        p.finished(wed, true);
+        check(p.on && p.due(wed + min, tz) == 0 && p.next(wed + min, tz) == wed + 24 * h, "runs once a day");
+        long fri = wed + 48 * h;
+        p.idleRuns = 0; p.finished(fri, true);
+        check(p.next(fri + h, tz) == fri + 72 * h, "Friday to Monday");
+        p.finished(fri + 72 * h, true); p.finished(fri + 96 * h, true);
+        check(p.paused() && p.next(fri + 97 * h, tz) == 0 && p.missed(fri + 200 * h, tz) == 0, "three runs without a drive: paused");
+        p.changed(fri + 97 * h);
+        check(p.next(fri + 97 * h, tz) == fri + 120 * h, "going on after a pause");
+
+        ClimatePlan o = new ClimatePlan();
+        o.on = true; o.minutes = 17 * 60 + 30; o.changed(tue5pm);
+        long at = tue5pm + 30 * min;
+        check(o.once() && o.next(tue5pm, tz) == at, "no day: once, today");
+        check(o.next(at + h, tz) == 0 && o.missed(at + h, tz) == at, "missed once doesn't move to tomorrow");
+        o.finished(at, true);
+        check(!o.on, "once: off after it");
+        o.on = true; o.changed(at + min);
+        check(o.next(at + min, tz) == at + 24 * h, "set after today's time: tomorrow");
+
+        ClimatePlan n = new ClimatePlan();   // just before midnight
+        n.on = true; n.minutes = 23 * 60 + 50; n.days[1] = true; n.changed(tue5pm);
+        long late = tue5pm + 6 * h + 50 * min;
+        check(n.due(late + 15 * min, tz) == late, "11:50 PM Tuesday still due after midnight");
+
+        // daylight saving: 7:30 AM stays 7:30 AM
+        k.set(2027, java.util.Calendar.MARCH, 13, 20, 0, 0);
+        ClimatePlan d = new ClimatePlan();
+        d.on = true; d.days[6] = true; d.changed(k.getTimeInMillis());
+        k.set(2027, java.util.Calendar.MARCH, 14, 7, 30, 0);
+        check(d.next(k.getTimeInMillis() - 10 * h, tz) == k.getTimeInMillis(), "clocks go forward: same time on the clock");
+
+        ClimatePlan q = ClimatePlan.decode(p.encode());
+        check(q.encode().equals(p.encode()), "kept and read back the same");
+        check(!ClimatePlan.decode("1,2,3").on && !ClimatePlan.decode("1,9999,1111100,16,0,10,0,0").on && !ClimatePlan.decode(null).on, "a broken line is off");
+        check(ClimatePlan.decode("1,450,1111100,40,0,99,0,0").temp == ClimatePlan.TEMP_MAX && ClimatePlan.decode("1,450,1111100,40,0,99,0,0").run == 10, "values kept in range");
+        check(ChargePlan.temp(ClimatePlan.TEMP_MIN, true).equals("62°F") && ChargePlan.temp(ClimatePlan.TEMP_MAX, true).equals("82°F"), "62-82 °F");
+    }
+
     static void climateTemp() {
         check("72°F".equals(ChargePlan.temp(16, true)) && "22°C".equals(ChargePlan.temp(16, false)), "climate temp: 16 is 72 °F, 22 °C");
         check("58°F".equals(ChargePlan.temp(2, true)) && "15.5°C".equals(ChargePlan.temp(3, false)) && "32°C".equals(ChargePlan.temp(36, false)),
@@ -1082,6 +1230,8 @@ public class CoreTest {
         justEnough();
         tonight();
         climateTemp();
+        climatePlan();
+        climateRun();
         care();
         exactMode();
         dcService();

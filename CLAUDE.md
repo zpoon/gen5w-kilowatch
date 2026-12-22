@@ -18,6 +18,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
   say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
+- Timed climate (owner's call, 2026-12-22): `ClimateTimer` alone may call `requestImmediatelyAirCon`,
+  the IG3 request (`sendIG3RlyMode`, `requestTMUIG3DrvState`, `reqEVIG3Change`), `requestPwrKeepStart/Stop(3)`
+  and `setDownloadReservationWithMinute`, off by default, only with "allow changes" on; review in
+  `notes/vehicle-commands.md` ("Timed climate").
 - Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
   Its one action is stop/resume a charge (owner's call, 2026-12-07): POST `/api/stop` and
   `/api/resume`, logged in, with our `X-Kilowatch` header and same origin, only with its own
@@ -39,8 +43,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.0 released 2026-12-21; the next is 0.1.1, a full release with no beta (owner's
-  call, 2026-12-21). Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.1 released 2026-12-22; the next is 0.1.2. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -232,6 +235,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
+- Timed climate (2026-12-22, Settings > Timed climate, `section` 6, third in the list by `SECTION_ORDER`; not yet on
+  a car): `core/ClimatePlan` (one time, days or once, next/due/missed, `wakeIn`), `core/ClimateRun` (the run against
+  a `Car` interface, everything put back on every way out; tests `climatePlan`/`climateRun` in CoreTest),
+  `ClimateTimer` (the calls, the wake, `climateOwned` recovery, `climateSaid`). The plan is one line in the settings
+  (`climatePlan`). `package/svc/climate-wake.sh` (root, NEMESIS package only; `tests/test_wake.sh`) pokes the app at
+  the time in `files/climate-wake` and logs sleeps and Android up/down to `files/wake.log`. After about 2 weeks off the
+  head unit loses power completely (owner). Wakes in `power.log`, commands in `commands.log`.
 - `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
@@ -255,7 +265,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
   plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8b3, smart-waiting <- 1d,
   charge-port <- 14b-charge-port-open, tonight <- 1e,
-  care <- 6c; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
+  care <- 6c, timed-climate <- 8g1; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
 - Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).

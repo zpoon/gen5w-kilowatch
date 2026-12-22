@@ -2144,7 +2144,9 @@ final class DashView extends View {
     // ---------------------------------------------------------------- settings
 
     /** the settings sections, in the list on the left */
-    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates", "Remote access", "Help" };
+    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates", "Remote access", "Help", "Timed climate" };
+    /** their order in the list (Timed climate came later; the numbers are used elsewhere) */
+    private static final int[] SECTION_ORDER = { 0, 1, 6, 2, 3, 4, 5 };
     int section;   // package-visible for the preview
     int remotePage;   // Remote access: 0 its three choices, 1 phone page, 2 Home Assistant, 3 your server
 
@@ -2164,18 +2166,19 @@ final class DashView extends View {
             String.format(java.util.Locale.US, "AC $%.2f · DC $%.2f per kWh", sp.getFloat("homeRate", 0.17f), sp.getFloat("publicRate", 0.48f)),
             ways == 0 ? "Off" : ways + " of 3 on",
             "Version " + Cloud.version(ctx) + " · logs to USB",
+            climateSub(ctx),
         };
-        for (int i = 0; i < SECTIONS.length; i++) {
-            final int k = i;
-            float y = 116 + i * 92;
+        for (int n = 0; n < SECTIONS.length; n++) {
+            final int i = SECTION_ORDER[n], k = i;
+            float y = 112 + n * 81;
             boolean on = i == section;
             if (on) {
-                r.set(144, y, 584, y + 82);
+                r.set(144, y, 584, y + 75);
                 p.setColor(0xFF15303B); c.drawRoundRect(r, 14, 14, p);
             }
-            text(SECTIONS[i], 164, y + 36, 24, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
-            text(fitW(sub[i], 400, 18), 164, y + 64, 18, DIM, regular, Paint.Align.LEFT);
-            hit(144, y, 584, y + 82, new Runnable() { public void run() { section = k; remotePage = 0; } });
+            text(SECTIONS[i], 164, y + 33, 24, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
+            text(fitW(sub[i], 400, 18), 164, y + 60, 18, DIM, regular, Paint.Align.LEFT);
+            hit(144, y, 584, y + 75, new Runnable() { public void run() { section = k; remotePage = 0; } });
         }
 
         // the section itself
@@ -2194,6 +2197,7 @@ final class DashView extends View {
                 else if (remotePage == 2) secHomeAssistant(sp, ctx);
                 else secServer(ctx);
                 break;
+            case 6: secClimate(ctx, s, allow); break;
             default: secHelp(ctx, s); break;
         }
     }
@@ -2402,6 +2406,91 @@ final class DashView extends View {
         if (st != null && !st.isEmpty()) wrap(st, 664, Math.min(y + 6, 672), (pic ? 960 : 1180) + E, 17, on || enough || warm ? CYAN : GREY);
         if (pic) button("Tonight's plan", 1660 + E, Math.min(y - 18, 646), 1856 + E, Math.min(y + 26, 690), false, true,
             new Runnable() { public void run() { tonightOpen = true; } });
+    }
+
+    /** Settings list line: running, the next start, or off */
+    private static String climateSub(Context ctx) {
+        if (ClimateTimer.busy) return "Running now";
+        com.nemesis.kilowatch.core.ClimatePlan p = ClimateTimer.plan(ctx);
+        if (!p.on) return "Off";
+        if (p.paused()) return "Paused";
+        long t = p.next(System.currentTimeMillis(), java.util.TimeZone.getDefault());
+        return t > 0 ? "On: " + climateWhen(t) : "On";
+    }
+
+    private static String climateWhen(long t) {
+        java.util.Calendar a = java.util.Calendar.getInstance(), b = java.util.Calendar.getInstance();
+        b.setTimeInMillis(t);
+        boolean today = a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR);
+        return (today ? "today" : ChargePlan.DAYS[(b.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7]) + " at " + Format.clock(t);
+    }
+
+    /**
+     * Timed climate: the switch, its choices while it's on, then one line on what's next (or
+     * what stops it), and Start now to try it. How the last run ended stays below.
+     */
+    private void secClimate(final Context ctx, Snapshot s, boolean allow) {
+        final com.nemesis.kilowatch.core.ClimatePlan pl = ClimateTimer.plan(ctx);
+        final long now = System.currentTimeMillis();
+        boolean f = s != null && s.fahrenheit;
+        switchRow("Start climate at a set time", "With the car parked, plugged in or not. Unplugged, it uses the main battery.", pl.on ? CYAN : GREY, pl.on, 160,
+            new Runnable() { public void run() { pl.on = !pl.on; ClimateTimer.set(ctx, pl); } });
+        float y = 292;
+        if (pl.on) {
+            text("Start at", 664, y + 8, 22, DIM, regular, Paint.Align.LEFT);
+            stepper(930, y, ChargePlan.clock(pl.minutes), 130, new Runnable() { public void run() { pl.minutes = addMin(pl.minutes, -10); ClimateTimer.set(ctx, pl); } },
+                new Runnable() { public void run() { pl.minutes = addMin(pl.minutes, 10); ClimateTimer.set(ctx, pl); } });
+            for (int i = 0; i < 7; i++) {
+                final int d = i;
+                chip(ChargePlan.DAYS[i].substring(0, 2), 1130 + i * 86, y - 26, 1206 + i * 86, y + 26, pl.days[i],
+                    new Runnable() { public void run() { pl.days[d] = !pl.days[d]; ClimateTimer.set(ctx, pl); } });
+            }
+            if (pl.once()) text("No day chosen: once", 1130, y + 54, 17, GREY, regular, Paint.Align.LEFT);
+        }
+        y = pl.on ? 386 : 292;   // also while it's off: Start now uses them
+        text("Climate", 664, y + 8, 22, DIM, regular, Paint.Align.LEFT);
+        stepper(930, y, ChargePlan.temp(pl.temp, f), 130, new Runnable() { public void run() { pl.temp = com.nemesis.kilowatch.core.ClimatePlan.clampTemp(pl.temp - 1); ClimateTimer.set(ctx, pl); } },
+            new Runnable() { public void run() { pl.temp = com.nemesis.kilowatch.core.ClimatePlan.clampTemp(pl.temp + 1); ClimateTimer.set(ctx, pl); } });
+        chip("Defrost", 1130, y - 26, 1280, y + 26, pl.defrost, new Runnable() { public void run() { pl.defrost = !pl.defrost; ClimateTimer.set(ctx, pl); } });
+        text("for", 1330, y + 8, 20, DIM, regular, Paint.Align.CENTER);
+        int[] runs = com.nemesis.kilowatch.core.ClimatePlan.RUNS;
+        for (int i = 0; i < runs.length; i++) {
+            final int m = runs[i];
+            chip(m + " min", 1376 + i * 122, y - 26, 1488 + i * 122, y + 26, pl.run == m, new Runnable() { public void run() { pl.run = m; ClimateTimer.set(ctx, pl); } });
+        }
+        y += 74;
+        p.setColor(0xFF1E2731); c.drawRect(664, y, 1856 + E, y + 1, p);
+        y += 52;
+
+        // one line: what's happening, what stops it, or what's next, with its button
+        if (ClimateTimer.busy) {
+            text(ClimateTimer.until > 0 ? "Climate is on until " + Format.clock(ClimateTimer.until) : "Asking the car\u2026", 664, y, 22, CYAN, regular, Paint.Align.LEFT);
+            button("Stop", 1696 + E, y - 32, 1856 + E, y + 20, false, true, new Runnable() { public void run() { ClimateTimer.stopNow(); } });
+        } else if (!allow) {
+            text("Not working: \u201cLet Kilowatch change charge settings\u201d is off.", 664, y, 20, AMBER, regular, Paint.Align.LEFT);
+            button("Open setting", 1660 + E, y - 32, 1856 + E, y + 20, false, true, new Runnable() { public void run() { section = 0; } });
+        } else {
+            if (pl.on && pl.paused()) {
+                text("Paused: it ran " + pl.idleRuns + " times without a drive in between.", 664, y, 20, AMBER, regular, Paint.Align.LEFT);
+                button("Go on", 1480 + E, y - 32, 1650 + E, y + 20, false, true, new Runnable() { public void run() { ClimateTimer.resume(ctx); } });
+            } else {
+                long t = pl.next(now, java.util.TimeZone.getDefault());
+                text(t > 0 ? "Next: " + climateWhen(t) : "Start now uses the choices above.", 664, y, t > 0 ? 22 : 20, t > 0 ? CYAN : DIM, regular, Paint.Align.LEFT);
+            }
+            boolean parked = s != null && !s.carOn;
+            button("Start now", 1680 + E, y - 32, 1856 + E, y + 20, false, parked, new Runnable() { public void run() { ClimateTimer.startNow(ctx); } });
+            if (!parked) text("Start now needs the car switched off", 1660 + E, y + 1, 17, GREY, regular, Paint.Align.RIGHT);
+        }
+        y += 50;
+        String said = ClimateTimer.said(ctx);
+        int bar = said.indexOf('|');
+        if (bar > 0) {
+            long t = 0;
+            try { t = Long.parseLong(said.substring(0, bar)); } catch (NumberFormatException ignored) { }
+            y = wrap("Last time (" + new java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.US).format(new java.util.Date(t)) + "): " + said.substring(bar + 1), 664, y, 1180 + E, 18, DIM) + 10;
+        }
+        wrap("New, and not confirmed on a car yet. It needs the car off, in Park, and the battery at " + com.nemesis.kilowatch.core.ClimatePlan.MIN_SOC
+            + "% or more, and stops by itself below that. After " + com.nemesis.kilowatch.core.ClimatePlan.IDLE_RUNS + " runs without a drive it pauses.", 664, y, 1180 + E, 18, GREY);
     }
 
     /** Settings list line: the plan now, else which parts are on */

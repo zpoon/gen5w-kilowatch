@@ -34,7 +34,7 @@ import java.util.Map;
  * and, for calibrating the readings, every change in the raw signals (signals.csv,
  * 2 MB, then rotated). Also runs remote viewing and Home Assistant when they're on.
  * Never sends anything to the car itself: only CarWriter does (the Plan screen, places on
- * arrival, full charges).
+ * arrival, full charges) and ClimateTimer (timed climate).
  */
 public final class Monitor extends Service {
     static volatile Snapshot latest;
@@ -140,6 +140,7 @@ public final class Monitor extends Service {
         chargeEnded(s);
         geofence(s);
         SmartCharge.step(this, s);   // after the place's own settings
+        ClimateTimer.step(this, s);
         status = "ok";
         logRaw(s);
     }

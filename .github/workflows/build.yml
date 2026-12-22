@@ -75,7 +75,7 @@ jobs:
 
       - name: Check the package scripts parse (sh and mksh)
         run: |
-          for f in package/scripts/*.sh; do sh -n "$f"; mksh -n "$f"; done
+          for f in package/scripts/*.sh package/svc/*.sh; do sh -n "$f"; mksh -n "$f"; done
 
       - name: Test the core (decoder, plans, sessions, full charges, preconditioning, ...)
         run: sh tests/run.sh
@@ -86,6 +86,8 @@ jobs:
           KWT_SH=mksh sh tests/test_keep.sh
           sh tests/test_star.sh
           KWT_SH=mksh sh tests/test_star.sh
+          sh tests/test_wake.sh
+          KWT_SH=mksh sh tests/test_wake.sh
 
       - name: Test Smart charging against a stand-in car
         run: sh tests/test_smart.sh

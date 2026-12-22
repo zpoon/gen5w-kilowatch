@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.nemesis.kilowatch"
     android:versionCode="1"
-    android:versionName="0.1.1">
+    android:versionName="0.1.2">
   <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <!-- remote viewing (a page on the home network) and Home Assistant (MQTT); both off by default -->
@@ -37,6 +37,8 @@
     </activity>
     <service android:name=".Monitor" android:exported="false" />
     <receiver android:name=".Awake$Alarm" android:exported="false" />
+    <!-- Timed climate (off by default): wakes a suspended head unit just before its time -->
+    <receiver android:name=".ClimateTimer$Alarm" android:exported="false" />
     <!-- the ★ key (kilowatch/mod.json "star_key", or Settings > Star keys): start or cancel
          preconditioning, or open the charge port (both with the same checks as the buttons) -->
     <receiver android:name=".StarKey" android:exported="true">

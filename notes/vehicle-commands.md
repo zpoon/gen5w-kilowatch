@@ -379,3 +379,73 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   whether a departure set this way changes when the car charges (the car's own departure-time
   charging) alongside the off-peak window Smart charging sets; both aim at the same time.
 
+## Timed climate (2026-12-22)
+
+Climate at a set time with the car parked and unplugged, from the car alone (owner's request and
+call). Read from the US Ioniq 5's own firmware (260903). **Not yet run on a car.**
+
+**Why not a departure.** `setDepartTimeNClimateSet` hands the schedule to the VCU, whose software
+isn't in the head unit. The telematics app (`RemoteControlCompleteClimateMgr`, "EV COMPLETE
+CLIMATE") gives "Unpluged Cable" as the reason a climate run failed when nothing is plugged in,
+except for a remote start (its `RICL` flag). So a departure most likely needs the cable, and a
+remote start doesn't. The remote start's own cable check is only for `hdcev`.
+
+**The command:** `requestImmediatelyAirCon(int whereFrom, int reqType, int tempSet, boolean defrost)`
+on `tm_hscan_service` (`TM_HSCANServiceEV` in `com.infobank`; no permission check). As
+`RemoteControlImmediatelyClimateMgr` / `...CancelClimateMgr` use it:
+
+| Call | What for |
+|---|---|
+| `(1, 0, temp, defrost)` | start |
+| `(1, 1, 0, false)` | stop ("cancel - rising") |
+| `(0, 1, 0, false)` | end of the stop request ("cancel - falldown"), sent once the blower is off |
+
+Temperature: 6-26 = 62-82 °F, 17-27 °C, the same coding as a departure's (`ChargePlan.temp`). The
+service has two tables; 6-26 is what both take, so nothing else is sent. TO CHECK on a car.
+
+**The car's network (IG3) with the car off**, as that app's `IG3Checker` does before anything else:
+on is `sendIG3RlyMode(3)`, `requestTMUIG3DrvState(1)`, `reqEVIG3Change(true)`, at 0, 3 and 6 s, then
+up to 20 s for `getLastIGN3Status()`; off is `reqEVIG3Change(false)`, 1 s, `sendIG3RlyMode(0)`,
+`requestTMUIG3DrvState(0)`. Always taken back, whatever happened.
+
+**Checks before starting:** the app's own (gear 0 = P, `getEvRdy`, `getCfBmsFlt`), plus READY from
+the EV service and the battery at 20 % or more. Unknown is a no. Started = `getAirConOnOffStatus`
+1-10 within 60 s, as the app waits for.
+
+**While it runs** (every 5 s): READY ends our request without switching climate off; blower off
+three times, battery under 20 %, Stop, or "allow changes" off end it. At most 30 min.
+
+**Waking the head unit:** `setDownloadReservationWithMinute(boolean on, int hour, int min)`
+(`ISystemService`, packet `0x18d`, no permission check): the power controller wakes the head unit
+that long from now. The update app (`HKMC_DMClient_OTA`, `OTAUpdateApp.onIgnitionChanged`) sets it on
+switch-off for a scheduled download, capped at 15 h. Set the same way here, 3 min before the start,
+as the car goes off, after each sleep and every 10 min; further off than 15 h, each wake sets the
+next. The start reason is then 18 (`RESERVATION_DOWNLOAD`): the update app does nothing on it
+unless it has a download scheduled (`ea()`), in which case that download may start early, or its own
+wake replaces ours. Only taken back when one of ours was set. An `AlarmManager` wake is set beside
+it for a head unit that is only suspended.
+
+**The package's root service** (`package/svc/climate-wake.sh`, NEMESIS package only): gor, NEMESIS's
+maintainer, believes the head unit stays in a low-power, Linux-only state with the car off, where
+services NEMESIS starts keep running (2026-12-22). Then Android's alarm can't fire but this service
+can: at the wake time it pokes the app. If Android is down it can only note it (how to bring Android
+up from that state isn't known yet). `files/wake.log` records which it is: gaps when nothing ran,
+and Android going down or up while Linux ran. TO CHECK: the first night's `wake.log`.
+
+**Two weeks off:** the head unit's power is cut completely after about 2 weeks with the car off
+(owner, 2026-12-22), so nothing can wake after that. Timed climate has paused by then (3 runs).
+
+**Staying awake:** `requestPwrKeepStart(3)` / `Stop(3)` (`IMicomPowerService`), the update app's
+mode for that wake, and a wake lock (40 min at most).
+
+**If something goes wrong**
+- Head unit goes down in a run: `climateOwned` was written first, so the next start stops climate
+  and lets the network go. Until then the car decides how long it runs: TO CHECK.
+- The telematics app switches IG3 off 2 s after one of its own remote requests ends: a phone request
+  during a run may end it ("The car ended climate early").
+- Car left for weeks: paused after 3 runs without a drive.
+- 12 V: one wake per run (or per 15 h). The main battery feeds the 12 V while IG3 is on: TO CHECK.
+
+**To check on a car, in this order:** Start now, unplugged (does it start, is the temperature right,
+does Stop stop it, is the car asleep again 10 min later); a time 2-3 h after leaving the car
+(`power.log`: start reason 18); a full night; then switching the car on in the middle of a run.
