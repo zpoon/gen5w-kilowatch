@@ -111,12 +111,12 @@ public final class Monitor extends Service {
     private void sample() {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
-        whereForSessions();
+        // the session log comes first: nothing before it may stop it
+        try { whereForSessions(); } catch (RuntimeException e) { status = "places: " + HevSource.root(e); }
         boolean clock = Sessions.clockSet(s.time);   // not yet right after a restart, sometimes
         if (first && clock && !Float.isNaN(s.soc)) {
             first = false;
             sessions.recover();   // left open when the head unit went off
-            sessions.started();
         }
         if (!odoChecked) fixOdometer(s);   // before anything new is logged
         if (Float.isNaN(s.powerKw)) {   // DC: estimated from how fast the level rises
@@ -348,9 +348,24 @@ public final class Monitor extends Service {
 
         private void save(String name, String text, boolean append) {
             try {
-                FileOutputStream o = new FileOutputStream(new File(dir, name), append);
-                try { o.write(text.getBytes("UTF-8")); } finally { o.close(); }
+                // The head unit loses power without warning. A whole file is written beside the old
+                // one and swapped in; the session log and the open session go right to storage.
+                File f = new File(dir, name), to = append ? f : new File(dir, name + ".new");
+                if (append && halfLine(f)) text = "\n" + text;
+                FileOutputStream o = new FileOutputStream(to, append);
+                try {
+                    o.write(text.getBytes("UTF-8"));
+                    if (name.equals(Sessions.LOG) || name.equals(Sessions.OPEN)) o.getFD().sync();
+                } finally { o.close(); }
+                if (!append && !to.renameTo(f)) to.delete();
             } catch (IOException ignored) { }
+        }
+
+        /** a cut-off last line must not swallow the next one */
+        private static boolean halfLine(File f) throws IOException {
+            if (f.length() == 0) return false;
+            java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r");
+            try { r.seek(f.length() - 1); return r.read() != '\n'; } finally { r.close(); }
         }
     }
 

@@ -62,9 +62,17 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `core/Changes` (what a plan would change, which setters), `core/StatusJson`, `core/Mqtt`
   (publish-only client, Home Assistant discovery), `core/Qr` (QR maker for the remote URL).
 - `Monitor`: service, polls every 5 s (1 s while the screen is open), logs sessions (with
-  30 s samples for the graph; after any gap of 10 min or more in the readings, a restart or
-  only sleep, `Sessions.afterGap` looks for a rise since before it, for 3 min and while parked:
-  #47, where this ran at start-up only; nothing is logged while the clock is still in 2015) and raw signal and group changes (`signals.csv`); starts
+  30 s samples for the graph. Missing a charge is the worst bug here (owner, 2026-12-21, #47):
+  `Sessions.find` works from the level alone, as a parked car's level only rises by charging:
+  `base` is the lowest level since the car stopped or the last logged charge, kept in `last.txt`
+  with the odometer; a rise above it that no session has is logged, whatever the plug and
+  charging signals say, and whether the head unit restarted or only slept. Jumps over 5 % need a
+  second reading; READY and unplugged resets `base` (regen); with no gap, plug or charging signal
+  only from 3 %. Files are swapped in whole, the log and the open session synced, and `open.csv`
+  is deleted only once the log has the session. Test: `CoreTest.gaps` and `randomDays` (thousands of
+  random days, every charge compared with the log): run it with more seeds after any change there.
+  Still missed: a charge between drives the app didn't see, if the level ended up no higher;
+  nothing is logged while the clock is still in 2015) and raw signal and group changes (`signals.csv`); starts
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
   writer. `Plans`: four quick presets (limits and current only; the Plan page's Edit button turns on edit mode, `planEdit`, where a tap on a preset opens its sheet, `presetSheet`, and on a place the places editor, instead of sending it; "+ Add place" there; per-card Edit buttons were too small to hit on a car; sheet: name, AC/DC limit, current, Reset to the one it came with; saved as `preset<i>`, removed when back as it came) and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
   own, then "Anywhere else" always last; each with an optional cost per kWh, `ChargePlan.rate`,
