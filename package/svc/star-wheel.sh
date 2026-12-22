@@ -3,7 +3,7 @@
 #
 # The wheel's key is the property persist.sys.key.swrccustom, which only root can set (the
 # car's mode service has a setter for the head unit's key only, which the app calls itself).
-# The app's choice in Settings > Star keys (StarKey.setWheel) writes files/star-wheel in its
+# The app's choice in Settings > Keys and pop-ups (StarKey.setWheel) writes files/star-wheel in its
 # own data: "on <time>", "port <time>" or "off <time>". Each new request is applied once, so a
 # key changed later in the car's own button settings is left as it is.
 #   on:   the key sends Kilowatch's Precondition action

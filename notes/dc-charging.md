@@ -30,7 +30,7 @@ this on US, Canadian and Korean EVs with the 2024 spec (`m.eM()`: `isSupportEV` 
 `isSupportNewInduceSpec24Y1ST`).
 
 The service scales the values itself (doubles), so the unit is what the cloud gets: kW assumed.
-**Check at home on AC:** with Kilowatch charging on AC, Settings > Diagnostics shows "AC" (this
+**Check at home on AC:** with Kilowatch charging on AC, Settings > Help shows "AC" (this
 service's `getOBC_AcPwrDis` x100) next to the EV service's `OBC_ACPWRDIS` (0.1 kW). 7.2 kW should
 read about 720 and 72. That shows both that an app may call the service (Battery Watchdog calls it
 as root; unknown whether a normal app may) and the unit, and the DC readings use the same scaling.

@@ -11,14 +11,14 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "0.1.0";
+    static final String ID = "0.1.1";
     static final String[] LINES = {
-        "Smart charging (Settings > Smart charging): learns when you leave, charges just in time, only as much as tomorrow needs, and can warm the car on cold mornings. \"Tonight's plan\" shows what changes.",
-        "Battery care on the History page: hours each month at 90% or more while plugged in.",
-        "Departures can set the climate temperature.",
-        "Close the charge port too, from the button under the car or a star key (in Park, unplugged).",
-        "Tap Last session on the Charging page for its details; Edit on the Plan page to change presets and places.",
-        "Fixed: a 50% limit read as 100%, an occasional flash over the screen, and the Star keys page freezing.",
+        "Smart charging looks after your minimum: it never holds back a low battery (below 30%, or the level you choose), and waits only at Home.",
+        "Skip tonight, on the Charging page, puts your own schedule and limit back when plans change.",
+        "Raise your limit and tonight is planned again. If a night ends short, Smart charging pauses there and tells you.",
+        "Simpler screens: Settings in six sections, a shorter Plan page, and places with a line each for off-peak hours, departures and cost.",
+        "Not charging? Your range is now the big number, with the last session below it.",
+        "Fixed: Smart charging could be cut short by the end of your own off-peak hours.",
     };
 
     /** true once after an update that brought new LINES */

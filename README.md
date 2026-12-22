@@ -10,7 +10,7 @@ Kilowatch installs from the [NEMESIS](https://github.com/xwtk/hmg_nemesis) Packa
 
 ![Charging](docs/mockups/charging.png)
 
-## <img src="docs/smart-charging-icon.png" alt="" width="36" align="top"> New in 0.1.0: Smart charging
+## <img src="docs/smart-charging-icon.png" alt="" width="36" align="top"> Smart charging
 
 **Kilowatch learns your routine and charges around it.** It notices when you usually leave each place, then has the car wait so charging finishes just before you go, charges only as much as tomorrow needs, and warms the car on cold mornings. *Tonight's plan* shows exactly what changes:
 
@@ -31,7 +31,9 @@ Kilowatch installs from the [NEMESIS](https://github.com/xwtk/hmg_nemesis) Packa
 - **A plug-in reminder** (off until you switch it on): arriving at one of your places below a level you choose, the car's pop-up reminds you to plug in.
 - **Charged while the car was off?** Kilowatch works out what was added from the battery level before and after, and logs it as a session.
 
-![Fast charging](docs/mockups/fast-charging.png)
+| Fast charging | Charge port |
+|---|---|
+| ![Fast charging](docs/mockups/fast-charging.png) | ![Not plugged in, with the charge port open and a button to close it](docs/mockups/charge-port.png) |
 
 <a id="smart-charging"></a>
 
@@ -50,10 +52,14 @@ Kilowatch learns your routine from when you plug in and unplug at each of your p
 
 It needs about a week of overnight charges at a place before it plans anything there, and only plans for a usual departure in the next day.
 
+While the car waits, the Charging page shows when it starts and when it'll be ready, with *Skip tonight* one tap away:
+
+![Smart charging waiting: starts 4:40 AM, ready by 7:10 AM, with Skip tonight](docs/mockups/smart-waiting.png)
+
 ![Settings > Smart charging: ready just in time, just enough for tomorrow, warm the car before I leave, and what Kilowatch has learned](docs/mockups/smart-charging.png)
 
 ### Warm the battery before a fast charge
-- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, choose *Precondition* for the head unit or steering wheel star key in Settings > Star keys. A star key can open and close the charge port instead (*Kilowatch: Charge port*).
+- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, choose *Precondition* for the head unit or steering wheel star key in Settings > Keys and pop-ups. A star key can open and close the charge port instead (*Kilowatch: Charge port*).
 - **Watch it warm:** a bar shows the battery temperature climbing to 70°F (21°C, where the car stops heating), with the time left.
 - **Stops on its own** when you tap it again, when the car is switched off, or if the car doesn't start conditioning within 2 minutes (5 on an EV6). The car always decides whether it actually heats.
 
@@ -100,9 +106,9 @@ All three are off by default. The phone page and Home Assistant need the head un
 | ![Remote page](docs/mockups/remote-page.png) |
 
 ### Made for the car's screen
-- **Everything in Settings,** in sections: changing settings, star keys, pop-ups, smart charging, rates, remote viewing, Home Assistant, your server, diagnostics and about.
+- **Everything in Settings,** in six sections: changing settings, smart charging, keys and pop-ups, rates, remote access (phone page, Home Assistant, your server) and help.
 - **Feels like the car's own apps:** taps click like the stock buttons (following the car's touch-sound setting), what you touch lights up straight away, screens slide in, and the car's top bar (time, back, home) stays visible.
-- **Smooth drawing** on the head unit's graphics chip. If anything looks wrong, switch off *Hardware drawing* in Settings > Diagnostics.
+- **Smooth drawing** on the head unit's graphics chip. If anything looks wrong, switch off *Hardware drawing* in Settings > Help.
 
 ### Safe to try
 - **You decide what changes.** Kilowatch changes the car's charge settings only when you tap something, or with features you set up yourself (places, full charges, Smart charging). To make it read-only, switch off *Let Kilowatch change charge settings* in Settings.
@@ -118,10 +124,10 @@ Hyundai Ioniq 5, Ioniq 6 and Kia EV6 with the Gen5W navigation head unit, on any
 
 | Car | Status |
 |---|---|
-| Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. Smart charging is new in 0.1.0: reports welcome |
+| Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. Smart charging is new: reports welcome |
 | Hyundai Ioniq 5, Ioniq 6, Kia EV6 (other regions and firmware) | Expected to work, not yet tested |
 
-DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Settings > Diagnostics > Save to USB).
+DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Settings > Help > Save to USB).
 
 **Ioniq 5, Ioniq 6 and EV6 only.** NEMESIS Manager and HMG-API show Kilowatch as not compatible on other cars, including other Hyundai and Kia EVs (Kona Electric, Niro EV, Soul EV, Ioniq Electric): they share the same software, but nothing has been checked on them yet. If you'd like to help bring one in, please [open an issue](../../issues).
 
@@ -152,7 +158,7 @@ Updates show up in the Store the same way. The Store can lag a little behind the
 
 - **Changing settings is on from the start.** Kilowatch still only sends something when you tap it, or for places, full charges and Smart charging you set up. For read-only, switch off *Let Kilowatch change charge settings* in Settings > Changing settings.
 - **Smart charging learns per place,** so save your places' spots first: it needs to know where it is.
-- **Save a place's spot while parked there:** Plan > Edit places, pick the place, *Save this spot*. Settings > Diagnostics shows whether the GPS has a position.
+- **Save a place's spot while parked there:** Plan > *Edit*, tap the place, *Save this spot*. Settings > Help shows whether the GPS has a position.
 - **Preconditioning needs the car on (READY)** and *Battery conditioning* switched on, which you can do from the Charge plan page.
 - **The phone page, Home Assistant and your server need the head unit's Wi-Fi.** While it's connected to a network, wireless CarPlay can drop every minute or two, so you may want to turn it on only at home.
 - **The head unit sleeps when the car is off,** so live readings stop then. Charging that happens while it's asleep is still logged once it wakes.
@@ -160,7 +166,7 @@ Updates show up in the Store the same way. The Store can lag a little behind the
 > [!CAUTION]
 > **Don't use NEMESIS's Settings → Use Telematics Internet** for the phone page or your server. It uses the car's built-in modem and SIM, which the manufacturer provides only for its own services.
 
-Having a problem? [Open an issue](../../issues) and attach an export from Settings > Diagnostics > Save to USB.
+Having a problem? [Open an issue](../../issues) and attach an export from Settings > Help > Save to USB.
 
 ## Contributing
 
