@@ -54,17 +54,22 @@ public final class JustInTime {
         if (kwh < 1) { why = "already at the limit"; return null; }
         float hours = kwh / rateKw * SLACK;
         long ready = departure - bufferMin * 60000L;
-        long start = floor10(ready - (long) (hours * 3600000L) - WAKE_MS, tz);
         long end = ceil10(departure + AFTER_MS, tz);
+        long oStart = -1;
         if (ownerWindow != null && ownerWindow[0] >= 0 && ownerWindow[1] >= 0) {
-            long oStart = occurrence(ownerWindow[0], now, departure, tz);   // the window's start before this departure
+            oStart = occurrence(ownerWindow[0], now, departure, tz);   // the window's start before this departure
             if (oStart < 0) { why = "your off-peak hours don't start before you leave"; return null; }
-            if (start < oStart) { why = "your off-peak hours already start as late as they can"; return null; }
             if (ownerOnly) {
+                // "only during off-peak": the car stops at the owner's end, so the charge has to be done by then
                 long oEnd = occurrence(ownerWindow[1], oStart, oStart + 24 * 3600000L, tz);
-                if (oEnd > 0) end = oEnd;
+                if (oEnd > 0) {
+                    end = oEnd;
+                    if (oEnd < ready) ready = oEnd;
+                }
             }
         }
+        long start = floor10(ready - (long) (hours * 3600000L) - WAKE_MS, tz);
+        if (oStart >= 0 && start < oStart) { why = "your off-peak hours already start as late as they can"; return null; }
         if (start - now < MIN_WAIT_MS) { why = "it needs to start charging now to be ready"; return null; }
         Plan p = new Plan();
         p.start = start; p.end = end; p.departure = departure; p.ready = ready; p.kwh = kwh; p.hours = hours;

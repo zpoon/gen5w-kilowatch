@@ -88,9 +88,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (unplugging after a stay of 3 h or more; a day's own departures from 3, else its group's,
   weekdays or weekend, from 4; at least 60 % within 2 h of the median; the early quarter is taken),
   the place's AC speed (median of its last sessions of an hour or more) and an outing's usual use.
-  `core/JustInTime` plans the night: start = departure - margin (15/30/60 min, `smartBuffer`) -
+  `core/JustInTime` plans the night: start = departure - margin (30 min, not a choice; a longer `smartBuffer` from 0.1.0 is kept) -
   energy needed / speed x 1.15 - 10 min, in 10-minute steps; window to departure + 2 h; only for a
-  departure within the next day, and not for under 30 min of waiting. With the owner's own
+  departure within the next day, and not for under 30 min of waiting. Never below the floor
+  (`smartFloor` 30/40/50 %, default 30): plugged in below it, "Ready just in time" sends nothing and the car's own schedule decides (at once, or the owner's off-peak hours; the car's
+  schedule can't "charge to the floor, then wait" without the head unit awake mid-charge); the other parts still apply. With the owner's own
   off-peak schedule on it only starts later inside it (never outside; the owner's end kept with
   "only"). `SmartCharge` carries it out through the car's own off-peak schedule
   (`setEconomicChargeTime`, mode 3 "charge only during off-peak", both windows; `ChargePlan.exactMode`
@@ -100,8 +102,29 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   set stays, unused with the mode back off) goes back on unplugging, leaving the place unplugged,
   or the switch going off. Logged in commands.log. The Charging page's waiting state reads
   "Smart charging · Starts ... · ready by ...". Not yet on a car.
+  Not leaving the car short (2026-12-21, edge-case review; aim: a minimum charge first, at the lowest
+  cost, battery health after): with the owner's "only" window the charge must be done by its end
+  (`JustInTime`: ready = min(ready, owner's end)); a limit above the one planned for (`smartFor`,
+  2 min after planning, `smartAt`) puts the schedule back and plans it again (`smartReplan`, schedule
+  only, `plan(..., SCHED)`); "Skip tonight" (Charging page, in place of Precondition;
+  `SmartCharge.skip`, `smartSkip` = the place) puts the schedule and limit back and plans nothing
+  more until unplugged or away, the warm-up stays; holding back only at Home (Plans' first place)
+  (`holdsAt`); at unplugging, a plan past its ready time more than
+  `MISS_MARGIN` (5) under its limit (or a lower limit since, e.g. a stop) pauses "Ready just in time"
+  at that place (`smartPaused:<place>`, Settings shows it with Resume); switching "allow changes" off
+  with anything pending puts it all back first (`putBackThenOff`, `smartOffAfter`), then goes off;
+  the warm-up only while plugged in or at `WARM_UNPLUGGED_MIN` (50 %) or more, else it waits for the
+  plug (`smartWarmLater`, planned with `plan(..., DEP)` at plug-in). Not handled yet: cold nights
+  (speed learned in milder weather, more use per day), a lower charging current than when the speed
+  was learned, irregular early departures, and the floor's all-or-nothing (it can't charge to the
+  floor, then wait, without the head unit awake). Tests: `tests/test_smart.sh` nights 9-13.
+  The settings screen stays simple (owner's call, 2026-12-21): a switch per part, its choices only while
+  on, no choice riskier than the default (lower ones saved by 0.1.0 are lifted), and one amber line with
+  a button when something stops it (changes off, no spot saved, paused), else tonight's plan or "Still
+  learning". "Skip tonight" shows while our schedule or limit is in the car and it isn't charging
+  (`SmartCharge.holding`), so also when it's done at a lowered limit.
   Two more parts there, each with its own switch (2026-12-21): "Just enough for tomorrow"
-  (`smartEnough`, `smartExtra` +10/20/30 %): `Habits.dayNeed` learns a day out from each own place
+  (`smartEnough`, `smartExtra` +20/30/40 %): `Habits.dayNeed` learns a day out from each own place
   per weekday (level at unplugging there minus the lowest plug-in level before the car is back,
   within 36 h; the busier quarter; own day from 3, group from 4, all from 5), and
   `JustInTime.enough` lowers the AC limit (`setTargetSOC`) to need + extra in 5 % steps, at least

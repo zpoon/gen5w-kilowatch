@@ -355,7 +355,12 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   the result back, as for every schedule change.
 - A window the car reports out of range (31:7, never set) can't be sent back (hour > 23): it
   stays as Smart charging set it, and with the mode back to off the car doesn't use it.
-- Risk: if the schedule isn't put back (head unit never sees the unplug, changes switched off),
+- Floor (2026-12-21): plugged in below `smartFloor` (default 30 %), "Ready just in time" sends no
+  schedule at all: the car's own schedule decides (at once, or the owner's own off-peak hours), so a
+  low battery isn't left waiting for a learned departure if the car is needed in the evening.
+- Skip tonight, a raised limit (planned again), switching changes off (put back first) and a night
+  that ended short (paused at that place) all go through the same put-back (2026-12-21).
+- Risk: if the schedule isn't put back (head unit never sees the unplug, a write keeps failing),
   the car keeps "charge only" in that window and waits there at the next plug-in, wherever it is.
   Kilowatch puts it back at the first chance (the next sample unplugged or away from the place,
   retried every minute), and the Smart charging section says when it can't.

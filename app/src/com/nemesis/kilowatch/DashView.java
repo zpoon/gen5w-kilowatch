@@ -517,7 +517,12 @@ final class DashView extends View {
 
         // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
         final Precondition pc = PrecondControl.state;
-        if (pc.offered(s) && !(s.charging && !pc.shownOn(s))) {   // while charging, Stop comes first
+        if (SmartCharge.holding(getContext()) && s.plugged && !s.charging) {
+            // Smart charging is holding the charge back, or ended it at tonight's lower limit: skip it tonight (the car's own schedule and limit back now)
+            button("Skip tonight", 154, 600, 502, 652, false, CarWriter.allowed(getContext()), new Runnable() { public void run() {
+                SmartCharge.skip(getContext()); } });
+            text("Back to the car's own schedule and limit", cx, 680, 15, GREY, regular, Paint.Align.CENTER);
+        } else if (pc.offered(s) && !(s.charging && !pc.shownOn(s))) {   // while charging, Stop comes first
             boolean shown = pc.shownOn(s);
             final Snapshot snap = s;
             precondButton(154, 600, 502, 652, shown, new Runnable() { public void run() { PrecondControl.toggle(getContext(), snap); } });
@@ -2118,11 +2123,17 @@ final class DashView extends View {
     }
 
     private void secChanges(final SharedPreferences sp, final Context ctx, boolean allow) {
+        boolean offing = allow && SmartCharge.offPending(ctx);
         switchRow("Let Kilowatch change charge settings",
+            offing ? "Putting Smart charging's changes back first, then off." :
             allow ? "On: each change is sent when you tap it, logged, and read back from the car." : "Off: Kilowatch only reads.",
             allow ? CYAN : GREY, allow, 160, new Runnable() { public void run() {
-                sp.edit().putBoolean("allowChanges", !sp.getBoolean("allowChanges", true)).apply();
-                CarWriter.log(ctx, "changes " + (sp.getBoolean("allowChanges", true) ? "allowed" : "off"));
+                boolean on = sp.getBoolean("allowChanges", true);
+                // Smart charging's changes go back first: with changes off they couldn't, and the car
+                // would keep, say, "charge only 3-10 AM" at every charger
+                if (on && SmartCharge.putBackThenOff(ctx)) return;
+                sp.edit().remove("smartOffAfter").putBoolean("allowChanges", !on).apply();
+                CarWriter.log(ctx, "changes " + (!on ? "allowed" : "off"));
             } });
         wrap("This covers everything Kilowatch can send to the car: charge limits, AC current, off-peak hours and departures "
             + "(presets and places on the Plan page, and places on arrival), full charges, Stop charging, and preconditioning. "
@@ -2187,45 +2198,52 @@ final class DashView extends View {
     /** what Smart charging has learned, worked out at most every 30 s (it reads trips.csv and the sessions) */
     String[] learned;   // package-visible: the preview clears it
     private long learnedAt;
+    /** Home's usual departure is known */
+    private static boolean learnedHome;
 
     private void secSmart(final SharedPreferences sp, final Context ctx, Snapshot s) {
         boolean on = SmartCharge.on(ctx), enough = SmartCharge.enough(ctx), warm = SmartCharge.warm(ctx);
         final int buf = SmartCharge.buffer(ctx), extra = SmartCharge.extra(ctx), below = SmartCharge.warmBelow(ctx);
         boolean f = s != null && s.fahrenheit;
-        // three parts, each with its switch, a line on what it does and its one choice
-        smartRow("Ready just in time", on ? "Charging ends " + buf + " min before you usually leave, instead of the battery waiting full all night."
-                : "Off: the car charges as soon as it's plugged in, or as its own off-peak schedule says.",
-            on, 150, "smartOn");
-        for (int i = 0; i < SmartCharge.BUFFERS.length; i++) {
-            final int b = SmartCharge.BUFFERS[i];
-            float x = 1414 + E + i * 124;
-            button(b + " min", x, 120, x + 112, 160, b == buf, true, new Runnable() { public void run() { sp.edit().putInt("smartBuffer", b).apply(); } });
+        // three parts: a switch and a line on what it does; its choices only while it's on. Only safe
+        // choices are offered: nothing here can plan a tighter night than the defaults
+        final int floor = SmartCharge.floor(ctx);
+        smartRow("Ready just in time", "At " + SmartCharge.home(ctx) + ", the car waits and finishes charging " + buf + " min before you usually leave."
+            + (on ? " Plugged in below " + floor + "%, it isn't held back." : ""), on, 150, "smartOn");
+        if (on) {
+            for (int i = 0; i < SmartCharge.FLOORS.length; i++) {
+                final int fl = SmartCharge.FLOORS[i];
+                float x = 1414 + E + i * 124;
+                button(fl + "%", x, 120, x + 112, 160, fl == floor, true, new Runnable() { public void run() { sp.edit().putInt("smartFloor", fl).apply(); } });
+            }
+            text("Don't hold back below", 1414 + E, 186, 15, GREY, regular, Paint.Align.LEFT);
         }
-        smartRow("Just enough for tomorrow", enough ? "The AC limit goes down to what that day usually uses, plus " + extra + "%, or no charge at all when the battery covers it."
-                : "Off: the car charges to your limit.",
+        smartRow("Just enough for tomorrow", "Charges to what that day usually uses" + (enough ? " plus " + extra + "% spare" : " plus some spare") + ", never above your limit.",
             enough, 268, "smartEnough");
-        for (int i = 0; i < SmartCharge.EXTRAS.length; i++) {
-            final int x2 = SmartCharge.EXTRAS[i];
-            float x = 1414 + E + i * 124;
-            button("+" + x2 + "%", x, 238, x + 112, 278, x2 == extra, true, new Runnable() { public void run() { sp.edit().putInt("smartExtra", x2).apply(); } });
+        if (enough) {
+            for (int i = 0; i < SmartCharge.EXTRAS.length; i++) {
+                final int x2 = SmartCharge.EXTRAS[i];
+                float x = 1414 + E + i * 124;
+                button("+" + x2 + "%", x, 238, x + 112, 278, x2 == extra, true, new Runnable() { public void run() { sp.edit().putInt("smartExtra", x2).apply(); } });
+            }
+            text("Spare on top of a usual day", 1414 + E, 304, 15, GREY, regular, Paint.Align.LEFT);
         }
-        smartRow("Warm the car before I leave", warm ? "On cold nights, a departure with climate at your usual time (defrost below freezing), warmed from the wall"
-                + (ChargePlan.tempOk(SmartCharge.warmTemp(ctx)) ? " to " + ChargePlan.temp(SmartCharge.warmTemp(ctx), f) : "") + "."
-                : "Off: departures stay as you set them in the car.",
-            warm, 386, "smartWarm");
-        int[] belows = { 10, 0, SmartCharge.WARM_ALWAYS };
-        for (int i = 0; i < belows.length; i++) {
-            final int b = belows[i];
-            float x = 1414 + E + i * 124;
-            String t = b == SmartCharge.WARM_ALWAYS ? "Always" : "< " + SmartCharge.temp(b, f);
-            button(t, x, 356, x + 112, 396, b == below, true, new Runnable() { public void run() { sp.edit().putInt("smartWarmBelow", b).apply(); } });
+        smartRow("Warm the car before I leave", "On cold days the cabin is warm at your usual time, with defrost below freezing.", warm, 386, "smartWarm");
+        if (warm) {
+            int[] belows = { 10, 0, SmartCharge.WARM_ALWAYS };
+            for (int i = 0; i < belows.length; i++) {
+                final int b = belows[i];
+                float x = 1414 + E + i * 124;
+                String t = b == SmartCharge.WARM_ALWAYS ? "Always" : "< " + SmartCharge.temp(b, f);
+                button(t, x, 356, x + 112, 396, b == below, true, new Runnable() { public void run() { sp.edit().putInt("smartWarmBelow", b).apply(); } });
+            }
+            // the temperature it warms to: the car's own for that departure, or the owner's
+            final int wt = SmartCharge.warmTemp(ctx);
+            text("Warm to", 1414 + E, 444, 18, DIM, regular, Paint.Align.LEFT);
+            stepper(1712 + E, 436, ChargePlan.tempOk(wt) ? ChargePlan.temp(wt, f) : "car's", 64, new Runnable() { public void run() {
+                    sp.edit().putInt("smartWarmTemp", ChargePlan.tempOk(wt) && wt == ChargePlan.TEMP_MIN ? -1 : stepTemp(wt, -1)).apply();
+                } }, new Runnable() { public void run() { sp.edit().putInt("smartWarmTemp", stepTemp(wt, 1)).apply(); } });
         }
-        // the temperature it warms to: the car's own for that departure, or the owner's
-        final int wt = SmartCharge.warmTemp(ctx);
-        text("Warm to", 1414 + E, 444, 18, DIM, regular, Paint.Align.LEFT);
-        stepper(1712 + E, 436, ChargePlan.tempOk(wt) ? ChargePlan.temp(wt, f) : "car's", 64, new Runnable() { public void run() {
-                sp.edit().putInt("smartWarmTemp", ChargePlan.tempOk(wt) && wt == ChargePlan.TEMP_MIN ? -1 : stepTemp(wt, -1)).apply();
-            } }, new Runnable() { public void run() { sp.edit().putInt("smartWarmTemp", stepTemp(wt, 1)).apply(); } });
         p.setColor(0xFF1E2731); c.drawRect(664, 476, 1856 + E, 477, p);
 
         long now = System.currentTimeMillis();
@@ -2233,10 +2251,33 @@ final class DashView extends View {
         text("What Kilowatch has learned", 664, 514, 20, TEXT, regular, Paint.Align.LEFT);
         float y = 546;
         for (String l : learned) { if (y > 650) break; y = wrap(l, 664, y, 1180 + E, 17, DIM) + 2; }
+        // one line for what's stopping it, with the button that fixes it; else what it's doing now
+        java.util.List<String> pausedAt = SmartCharge.pausedPlaces(ctx);
+        String stop = null, fix = null;
+        Runnable go = null;
+        if (on || enough || warm) {
+            if (!CarWriter.allowed(ctx)) {
+                stop = "Not working: \u201cLet Kilowatch change charge settings\u201d is off.";
+                fix = "Open setting"; go = new Runnable() { public void run() { section = 0; } };
+            } else if (on ? !SmartCharge.homeSpot(ctx) : !SmartCharge.anySpot(ctx)) {
+                stop = "Not working yet: save " + SmartCharge.home(ctx) + "'s spot, so Kilowatch knows when the car is there.";
+                fix = "Open " + SmartCharge.home(ctx); go = new Runnable() { public void run() { page = 1; editPlace(0); editing = true; } };
+            } else if (on && !pausedAt.isEmpty()) {
+                final String pl = pausedAt.get(0);
+                stop = "Ready just in time " + SmartCharge.paused(ctx, pl) + ". Check the charger, then resume.";
+                fix = "Resume"; go = new Runnable() { public void run() { SmartCharge.resume(ctx, pl); } };
+            }
+        }
+        if (stop != null) {
+            wrap(stop, 664, Math.min(y + 6, 672), 960 + E, 17, AMBER);
+            button(fix, 1660 + E, Math.min(y - 18, 646), 1856 + E, Math.min(y + 26, 690), false, true, go);
+            return;
+        }
         String st = SmartCharge.active != null
             ? "Now: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) + ", ready by " + Format.clock(SmartCharge.active.ready)
                 + " (you usually leave at " + Format.clock(SmartCharge.active.departure) + ")"
             : SmartCharge.status;
+        if ((st == null || st.isEmpty()) && (on || enough || warm) && !learnedHome) st = "Still learning: the car charges as usual until then.";
         boolean pic = SmartCharge.tonight(ctx) != null;
         if (st != null && !st.isEmpty()) wrap(st, 664, Math.min(y + 6, 672), (pic ? 960 : 1180) + E, 17, on || enough || warm ? CYAN : GREY);
         if (pic) button("Tonight's plan", 1660 + E, Math.min(y - 18, 646), 1856 + E, Math.min(y + 26, 690), false, true,
@@ -2271,6 +2312,7 @@ final class DashView extends View {
             com.nemesis.kilowatch.core.Habits.Departures d =
                 com.nemesis.kilowatch.core.Habits.departures(ev, name, now, java.util.TimeZone.getDefault());
             float kw = SmartCharge.rate(ctx, name);
+            if (i == 0) learnedHome = d.any();
             if (d.total == 0 && Float.isNaN(kw)) continue;
             String speed = Float.isNaN(kw) ? "charging speed still to learn" : String.format(java.util.Locale.US, "charges at about %.1f kW", kw);
             out.add(name + ": " + (d.any() ? "you usually leave " + com.nemesis.kilowatch.core.Habits.describe(d)

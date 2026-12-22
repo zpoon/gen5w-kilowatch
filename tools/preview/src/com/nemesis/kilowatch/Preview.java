@@ -256,6 +256,11 @@ public final class Preview {
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", true).apply();
             v.learned = null;
             v.section = 3; shot(v, out, "8d1-smart-charging-one");
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", false).apply();
+            shot(v, out, "8d5-smart-charging-changes-off");
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("allowChanges", true).apply();
+            com.nemesis.kilowatch.core.ChargePlan homeWas = Plans.all(ctx)[0], home = Plans.all(ctx)[0];
+            home.lat = 40; home.lon = -75; home.radius = 100; Plans.savePlace(ctx, 0, home);
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartEnough", true).putBoolean("smartWarm", true).apply();
             v.page = 2; DashView.chart = 2; shot(v, out, "6c-history-care"); DashView.chart = 0; v.page = 3;
             com.nemesis.kilowatch.core.JustInTime.Plan jp = new com.nemesis.kilowatch.core.JustInTime.Plan();
@@ -276,6 +281,10 @@ public final class Preview {
             k.setTimeInMillis(jp.start);
             jp.startMin = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
             v.page = 3; v.section = 3; v.learned = null; shot(v, out, "8d3-smart-charging-tonight");
+            // a night that ended short: paused at Home, with Resume
+            ctx.getSharedPreferences("settings", 0).edit().putString("smartPaused:Home", System.currentTimeMillis() + ",58,80").apply();
+            v.learned = null; shot(v, out, "8d4-smart-charging-paused");
+            ctx.getSharedPreferences("settings", 0).edit().remove("smartPaused:Home").apply();
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
             shot(v, out, "1d-smart-charging-waiting");
@@ -289,6 +298,7 @@ public final class Preview {
             v.page = 3;
             SmartCharge.active = null;
             ctx.getSharedPreferences("settings", 0).edit().putBoolean("smartOn", false).putBoolean("smartEnough", false).putBoolean("smartWarm", false).apply();
+            Plans.savePlace(ctx, 0, homeWas);
             fs.write(com.nemesis.kilowatch.core.Habits.LOG, "");
         }
         v.section = 0;
