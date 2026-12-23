@@ -105,3 +105,15 @@ A shared scheduler for this, Nightshift (github.com/zpoon/gen5w-nightshift), exi
 - Always put things back: climate off, IG3 off, timer cleared, on every exit path.
 - Never log raw MICOM frames, VIN, serials, phone numbers or location. Some frames contain the VIN.
 - No manufacturer files in the repo.
+
+## What `requestPreCranking` really is (firmware, 2026-12-23)
+
+- One byte to the MICOM: `c1 44 00 44 07 [01]`, "set the body-CAN signal `C_PreCrankReq` to 1". It starts nothing itself. **[code]**
+- Stock software uses it as a "get ready" before remote body commands: lock/unlock, remote engine start/stop, hazard/horn, windows, steering heat, digital key.
+  Each sends it once, waits 1 s, then sends the real command. The Bluelink app also sends it before a status refresh and a charge-door command. **[code]**
+- `FindMyVehicle` calls the same message `requestBcanWakeUp`, and sends it again if nothing answers. So waking the body bus is what it's meant for. **[code]**
+- **Bluelink's own climate start doesn't use it** (`a/b/w`, `IG3Checker`, `util/az`): it goes straight to IG3. So on a Bluelink start something else has woken the car. **[code]**
+- `isSupportMMCAN()` is true only once the MICOM's validity reply has byte 2 = 1. Without it stock sends the real command with no pre-crank first.
+- `TMUService.requestPreCranking` is another message (`c5 4b 00 4b 21`), only for head units whose product name says "cs". Not these cars. **[code]**
+- Not known: what the MICOM does with it while its own CAN is down. It answered "BCAN_VALID 0" and nothing woke after 6 of them **[seen]**. Only its firmware can say.
+- An Ioniq 6 owner starts climate the same way right after locking, head unit still on, and needs the same IG3 request 3 times.
