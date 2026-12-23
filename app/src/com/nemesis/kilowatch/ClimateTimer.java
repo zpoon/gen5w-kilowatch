@@ -11,6 +11,7 @@ import android.os.PowerManager;
 
 import com.nemesis.kilowatch.core.ClimatePlan;
 import com.nemesis.kilowatch.core.ClimateRun;
+import com.nemesis.kilowatch.core.ClimateTest;
 import com.nemesis.kilowatch.core.Decoder;
 import com.nemesis.kilowatch.core.Sessions;
 import com.nemesis.kilowatch.core.Signals;
@@ -94,6 +95,7 @@ final class ClimateTimer {
             if (prefs(c).getBoolean(OWNED, false) && !busy) { recover(c); return; }
         }
         logPower(c);
+        if (testing(c) != ClimateTest.OFF) { if (!busy) test(c, s, now); return; }   // the plan waits until it's over
         ClimatePlan p = plan(c);
         if (s.carOn && p.idleRuns > 0 && !busy) { p.idleRuns = 0; save(c, p); }   // driven: the count starts again
         boolean gap = lastTick > 0 && now - lastTick > 60000;    // it slept
@@ -255,6 +257,107 @@ final class ClimateTimer {
                 finish(c, text);
             }
         }, "kilowatch-climate").start();
+    }
+
+    // ------------------------------------------------------------ the quick test (core/ClimateTest; temporary)
+
+    private static final String TEST = "climateTest", TEST_AT = "climateTestAt", TEST_SAID = "climateTestSaid";
+    private static long testOff;       // when the car was first seen off, in time since the start
+    private static boolean tried;      // a try was made since the head unit started: its start is used up
+
+    static int testing(Context c) { return prefs(c).getInt(TEST, ClimateTest.OFF); }
+
+    static synchronized void testStart(Context c) {
+        if (busy || !CarWriter.allowed(c)) return;
+        testOff = 0;
+        prefs(c).edit().putInt(TEST, ClimateTest.WAITING).putLong(TEST_AT, System.currentTimeMillis()).remove(TEST_SAID).commit();
+        CarWriter.log(c, "timed climate: quick test set, waiting for the car to be switched off");
+    }
+
+    /** also while a try is on: that one is stopped and put back */
+    static synchronized void testCancel(Context c) { stop = true; testEnd(c, "cancelled."); }
+
+    private static void testEnd(Context c, String why) {
+        String so = prefs(c).getString(TEST_SAID, "");
+        prefs(c).edit().putInt(TEST, ClimateTest.OFF).commit();
+        disarm(c);
+        armedAt = armedFor = 0;   // the plan sets its own wake again
+        if (!busy) release();
+        say(c, "Quick test " + why + (so.length() == 0 ? "" : " " + so));
+    }
+
+    private static void test(final Context c, Snapshot s, long now) {
+        long up = android.os.SystemClock.elapsedRealtime();
+        if (!CarWriter.allowed(c)) { testEnd(c, "ended: changing settings was switched off."); return; }
+        if (s.carOn) testOff = 0; else if (testOff == 0) testOff = up;
+        final int step = testing(c);
+        long since = Sessions.clockSet(now) ? now - prefs(c).getLong(TEST_AT, now) : -1;
+        boolean fresh = !tried && up < ClimateTest.BOOT && (reason == TIMER || reason == BATTERY);
+        switch (ClimateTest.next(step, s.carOn ? -1 : up - testOff, since, fresh)) {
+            case HOLD: hold(c); return;
+            case ARM:
+                if (armedAt == 0 || up - armedAt > REARM_MS || armedAt > up) { testArm(c, ClimateTest.WAKE); armedAt = up; }
+                return;
+            case END_DRIVEN: testEnd(c, "ended: the car was switched on."); return;
+            case END_LATE: testEnd(c, "ended: it took too long."); return;
+            case RUN: break;
+            default: return;
+        }
+        tried = true;
+        busy = true; stop = false; until = 0;
+        hold(c);
+        prefs(c).edit().putBoolean(OWNED, true).putInt(TEST, ClimateTest.after(step)).commit();
+        if (step != ClimateTest.TIMER_LONG) testArm(c, ClimateTest.WAKE_DURING);   // in case the head unit goes down in the try
+        final ClimatePlan p = plan(c);
+        final int temp = p.temp;
+        final boolean defrost = p.defrost;
+        CarWriter.log(c, "timed climate: quick test " + ClimateTest.name(step) + ": up " + up / 1000 + " s, start reason " + reason + ", car off for " + (up - testOff) / 1000 + " s or more");
+        new Thread(new Runnable() {
+            public void run() {
+                boolean ran = false;
+                String text = "";
+                try {
+                    Real car = new Real(c);
+                    for (int i = 0; i < ClimateTest.tries(step) && !ran && !stop; i++) {
+                        if (i > 0) car.sleep(12000);
+                        ClimateRun.Result r = ClimateRun.run(car, new ClimateRun.Control() {
+                            public boolean stopped() { return stop || !CarWriter.allowed(c); }
+                            public void running(long t) { until = t; }
+                        }, temp, defrost, ClimateTest.RUN);
+                        ran = r.ran;
+                        text = r.text;
+                        car.log("quick test, try " + (i + 1) + ": " + r.text);
+                    }
+                } catch (Throwable t) {
+                    text = "Climate: " + HevSource.root(t);
+                }
+                testDone(c, step, ran, text);
+            }
+        }, "kilowatch-climate").start();
+    }
+
+    private static synchronized void testDone(Context c, int step, boolean ran, String text) {
+        SharedPreferences pr = prefs(c);
+        String so = pr.getString(TEST_SAID, "");
+        pr.edit().putBoolean(OWNED, false).putString(TEST_SAID, so + (so.length() == 0 ? "" : " ") + step + ": " + text).commit();
+        until = 0;
+        busy = false;
+        armedAt = 0;   // the next reading sets the next wake
+        release();
+        if (pr.getInt(TEST, ClimateTest.OFF) == ClimateTest.OFF && step != ClimateTest.TIMER_LONG) { say(c, "Quick test cancelled. " + pr.getString(TEST_SAID, "")); return; }
+        if (step == ClimateTest.TIMER_LONG || step == ClimateTest.TIMER && ran) testEnd(c, "done.");
+    }
+
+    private static void testArm(Context c, int minutes) {
+        long at = System.currentTimeMillis() + minutes * 60000L;
+        ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).setExact(AlarmManager.RTC_WAKEUP, at, alarm(c));
+        String err = "";
+        try {
+            prefs(c).edit().putBoolean(ARMED, true).commit();
+            call(service("SYSTEM_SERVICE", "com.hkmc.micom.ISystemService"), "com.hkmc.micom.ISystemService", "setDownloadReservationWithMinute",
+                new Class<?>[] { boolean.class, int.class, int.class }, true, 0, minutes);
+        } catch (Throwable t) { err = ", not set: " + HevSource.root(t); }
+        Awake.log(c, "quick test: wake in " + minutes + " min" + err);
     }
 
     /**

@@ -584,3 +584,9 @@ sleeps (3)**, 360 s it asks the head unit to switch off (1), 450 s power cut (0)
   wakes at all for our timer, isn't known: that project hasn't looked at it.
 - `power.log` now has the state as it changes (`IMicomPowerService.getPowerStatus()`, read only; its numbers may not be the same as above).
 - That project lists our network and climate messages as `tmu-ig3-relay`, `tmu-aircon-ctrl` and so on, from the same stock code, none seen working on a car.
+
+### Quick test (2026-12-22, temporary)
+
+`core/ClimateTest`: one parking of about 20 min instead of an hour per try (Settings > Timed climate > Quick test). 40 s after switching off, while the bus should
+still be awake (no run so far asked within the first 180 s); then two starts by our timer, 4 min after the head unit was last seen up: one try about 25 s
+after the start, then, if that failed, four tries over about 2 min. 2 min of climate each. The same calls and checks as any run; the plan waits meanwhile.

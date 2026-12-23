@@ -242,6 +242,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`climatePlan`). `package/svc/climate-wake.sh` (root, NEMESIS package only; `tests/test_wake.sh`) pokes the app at
   the time in `files/climate-wake` while the unit is still up (off means unpowered: only the MICOM timer wakes it, notes "What wakes the head unit") and logs sleeps and Android up/down to `files/wake.log`. After about 2 weeks off the
   head unit loses power completely (owner). Wakes in `power.log`, commands in `commands.log`.
+  Quick test (`core/ClimateTest`, button beside Start now, temporary, goes once climate works): three tries in one short parking (40 s after switch-off, then twice
+  after our timer), state in `climateTest`, results in `commands.log` ("quick test") and the "Last time" line.
 - `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with

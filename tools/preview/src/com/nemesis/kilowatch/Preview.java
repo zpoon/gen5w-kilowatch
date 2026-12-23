@@ -240,6 +240,7 @@ public final class Preview {
             shot(v, out, "8g3-timed-climate-paused");
             cp.pause = false;
             ClimateTimer.set(ctx, cp); shot(v, out, "8g4-timed-climate-no-pause");
+            ClimateTimer.testStart(ctx); shot(v, out, "8g6-quick-test"); ClimateTimer.testCancel(ctx);
             v.climateEdit = c2.copy(); v.climateIdx = 2; shot(v, out, "8g5-timed-climate-time"); v.climateEdit = null;
             ctx.getSharedPreferences("settings", 0).edit().remove("climatePlan").remove("climateSaid").apply();
         }

@@ -2536,7 +2536,12 @@ final class DashView extends View {
         y += 50;
 
         // one line: what's happening, what stops it, or what's next, with its button
-        if (ClimateTimer.busy) {
+        int testing = ClimateTimer.testing(ctx);
+        if (testing != com.nemesis.kilowatch.core.ClimateTest.OFF) {
+            text(ClimateTimer.busy ? "Quick test: trying now\u2026" : testing == com.nemesis.kilowatch.core.ClimateTest.WAITING ? "Quick test: switch the car off, get out and lock it. It takes about 20 minutes."
+                : "Quick test: waiting for the next try. Keep the car off and locked.", 664, y, 20, CYAN, regular, Paint.Align.LEFT);
+            button("Cancel", 1696 + E, y - 32, 1856 + E, y + 20, false, true, new Runnable() { public void run() { ClimateTimer.testCancel(ctx); } });
+        } else if (ClimateTimer.busy) {
             text(ClimateTimer.until > 0 ? "Climate is on until " + Format.clock(ClimateTimer.until) : "Asking the car\u2026", 664, y, 22, CYAN, regular, Paint.Align.LEFT);
             button("Stop", 1696 + E, y - 32, 1856 + E, y + 20, false, true, new Runnable() { public void run() { ClimateTimer.stopNow(); } });
         } else if (!allow) {
@@ -2552,7 +2557,9 @@ final class DashView extends View {
             }
             boolean parked = s != null && !s.carOn;
             button("Start now", 1680 + E, y - 32, 1856 + E, y + 20, false, parked, new Runnable() { public void run() { ClimateTimer.startNow(ctx); } });
-            if (!parked) text("Start now needs the car switched off", 1660 + E, y + 1, 17, GREY, regular, Paint.Align.RIGHT);
+            boolean paused = pl.on && pl.paused();
+            if (!paused) button("Quick test", 1484 + E, y - 32, 1660 + E, y + 20, false, true, new Runnable() { public void run() { ClimateTimer.testStart(ctx); } });
+            if (!parked) text("Start now needs the car switched off", (paused ? 1460 : 1464) + E, y + 1, 17, GREY, regular, Paint.Align.RIGHT);
         }
         y += 50;
         String said = ClimateTimer.said(ctx);

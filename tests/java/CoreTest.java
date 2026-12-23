@@ -712,6 +712,20 @@ public class CoreTest {
         check(!ClimateRun.run(c, go, 27, false, 10).ran && !ClimateRun.run(c, go, 16, false, 60).ran && c.did.length() == 0, "out-of-range temperature or time: nothing sent");
     }
 
+    static void climateTest() {
+        final int w = ClimateTest.WAITING, t = ClimateTest.TIMER, l = ClimateTest.TIMER_LONG;
+        check(ClimateTest.next(ClimateTest.OFF, 99999, 0, true) == ClimateTest.Do.NOTHING, "quick test: off");
+        check(ClimateTest.next(w, -1, 60000, false) == ClimateTest.Do.NOTHING, "quick test: still driving");
+        check(ClimateTest.next(w, 5000, 60000, false) == ClimateTest.Do.HOLD, "quick test: just switched off");
+        check(ClimateTest.next(w, 40000, 60000, false) == ClimateTest.Do.RUN, "quick test: first try");
+        check(ClimateTest.next(t, 200000, 300000, false) == ClimateTest.Do.ARM, "quick test: still up after it");
+        check(ClimateTest.next(t, 0, -1, true) == ClimateTest.Do.RUN, "quick test: started by the timer, clock unset");
+        check(ClimateTest.next(t, -1, 300000, true) == ClimateTest.Do.END_DRIVEN, "quick test: driven");
+        check(ClimateTest.next(w, 40000, ClimateTest.GIVE_UP + 1, false) == ClimateTest.Do.END_LATE, "quick test: forgotten");
+        check(ClimateTest.after(w) == t && ClimateTest.after(t) == l && ClimateTest.after(l) == ClimateTest.OFF, "quick test: steps");
+        check(ClimateTest.AFTER_OFF + 25000 < 180000, "quick test: first try ends its asking before the bus sleeps");
+    }
+
     static void climatePlan() {
         java.util.TimeZone tz = java.util.TimeZone.getTimeZone("America/New_York");
         java.util.Calendar k = java.util.Calendar.getInstance(tz);
@@ -1317,6 +1331,7 @@ public class CoreTest {
         tonight();
         climateTemp();
         climatePlan();
+        climateTest();
         climateRun();
         care();
         exactMode();
