@@ -169,6 +169,14 @@ public final class Preview {
         tap(v, 300, 116 + 20);   // Home
         shot(v, out, "5c-home-cost");
         v.costEdit = true; shot(v, out, "5d-cost-sheet"); v.costEdit = false;
+        {   // a plan with a usual rate and five others, shown and put back
+            com.nemesis.kilowatch.core.TimeOfUse one = v.edit.tou.copy(), t = v.edit.tou;
+            int[][] h = { { 990, 1290, 45 }, { 1290, 1410, 25 }, { 1410, 330, 8 }, { 330, 450, 12 }, { 450, 510, 21 } };
+            for (int[] x : h) { com.nemesis.kilowatch.core.TimeOfUse y = t.add(); y.start = x[0]; y.end = x[1]; y.rate = x[2] / 100f; }
+            v.costEdit = true; v.touIdx = 1; shot(v, out, "5h-cost-sheet-times"); v.costEdit = false; v.touIdx = 0;
+            shot(v, out, "5i-place-times");
+            v.edit.tou = one;
+        }
         v.editing = false;
         v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");

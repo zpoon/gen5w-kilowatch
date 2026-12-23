@@ -951,12 +951,13 @@ final class DashView extends View {
     private int placeIdx;
     private int deleteArmed = -1;   // a place's Delete tapped once
     int placeSheet;                 // the place's off-peak (1) or departures (2) sheet is open (places editor)
+    int touIdx;                     // the time window shown there
     boolean costEdit;               // the place's cost sheet is open (places editor)
     int presetIdx = -1;             // a quick preset's edit sheet is open (Plan page)
     ChargePlan presetEdit;
     boolean tonightOpen;            // tonight's Smart charging plan (Charging page, Settings)
     boolean planEdit;               // Plan page edit mode: a preset or place opens to change instead of sending
-    private ChargePlan edit;
+    ChargePlan edit;
 
     private static String pct(int v) { return v > 0 ? v + "%" : Format.DASH; }
 
@@ -1088,8 +1089,13 @@ final class DashView extends View {
     }
 
     /** a cost per kWh in words: "free" or "$0.17/kWh" */
+    /** a rate for a text box, always with a decimal point ("0.14") */
+    private static String num(float r) {
+        return String.format(java.util.Locale.US, Math.round(r * 1000) % 10 == 0 ? "%.2f" : "%.3f", r);
+    }
+
     static String rateText(float r) {
-        return r <= 0 ? "free" : String.format(java.util.Locale.US, "$%.2f/kWh", r);
+        return TimeOfUse.rateText(r);
     }
 
     /** a name cut to n characters with an ellipsis */
@@ -1272,7 +1278,7 @@ final class DashView extends View {
             p.setColor(on ? 0xFF18303A : 0xFF1D2733); c.drawRoundRect(r, 12, 12, p);
             if (on) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(CYAN); c.drawRoundRect(r, 12, 12, p); p.setStyle(Paint.Style.FILL); }
             text(fit(pl.name, 20), 172, t + 27, 19, TEXT, regular, Paint.Align.LEFT);
-            text((pl.tou.on ? (pl.tou.rate <= 0 ? "free hrs · " : "2 rates · ") : Float.isNaN(pl.rate) ? "" : rateText(pl.rate) + " · ") + pct(pl.acLimit), 516, t + 27, 17, on ? CYAN : DIM, regular, Paint.Align.RIGHT);
+            text((pl.tou.on ? (pl.tou.more.isEmpty() && pl.tou.rate <= 0 ? "free hrs · " : pl.tou.more.size() + 2 + " rates · ") : Float.isNaN(pl.rate) ? "" : rateText(pl.rate) + " · ") + pct(pl.acLimit), 516, t + 27, 17, on ? CYAN : DIM, regular, Paint.Align.RIGHT);
             hit(152, t, 536, t + 40, new Runnable() { public void run() { editPlace(k); } });
         }
         spot();
@@ -1312,7 +1318,7 @@ final class DashView extends View {
         openRow(616, 1864 + E, 366, "Departures", departuresLine(e, car), "", e.deps[0].set, new Runnable() { public void run() { placeSheet = 2; } });
         // this place's charging cost (sessions logged while the car is at its spot)
         openRow(616, 1864 + E, 486, "Cost", other ? "Your AC and DC rates (Settings)" : costSummary(e), "", !other && (e.tou.on || !Float.isNaN(e.rate)),
-            other ? null : new Runnable() { public void run() { costEdit = true; } });
+            other ? null : new Runnable() { public void run() { costEdit = true; touIdx = 0; } });
 
         button("Back", 616, 630, 776, 682, false, true, new Runnable() { public void run() { editing = false; deleteArmed = -1; costEdit = false; placeSheet = 0; } });
         final boolean changed = !e.encode().equals(Plans.place(ctx, placeIdx).encode());
@@ -1440,12 +1446,12 @@ final class DashView extends View {
     /** the cost button's text: "Your AC/DC rates", "$0.14/kWh", "$0.14/kWh · free 9 AM–5 PM" */
     /** short time-of-use mark for a place's card */
     private static String touTag(ChargePlan pl) {
-        return !pl.tou.on ? "" : pl.tou.rate <= 0 ? " · free hrs" : " · " + rateText(pl.tou.rate) + " hrs";
+        return !pl.tou.on ? "" : !pl.tou.more.isEmpty() ? " · " + (pl.tou.more.size() + 2) + " rates" : pl.tou.rate <= 0 ? " · free hrs" : " · " + rateText(pl.tou.rate) + " hrs";
     }
 
     private static String costSummary(ChargePlan e) {
         String base = Float.isNaN(e.rate) ? "Your AC/DC rates" : e.rate <= 0 ? "Free" : rateText(e.rate);
-        return e.tou.on ? (Float.isNaN(e.rate) ? "Usual rates" : base) + " · " + e.tou.text() : base;
+        return e.tou.on ? (Float.isNaN(e.rate) ? "Usual rates" : base) + " · " + (e.tou.more.isEmpty() ? e.tou.text() : e.tou.more.size() + 1 + " times with other rates") : base;
     }
 
     /**
@@ -1454,7 +1460,9 @@ final class DashView extends View {
      */
     private void costSheet() {
         final ChargePlan e = edit;
-        final TimeOfUse t = e.tou;
+        final TimeOfUse all = e.tou;
+        touIdx = Math.max(0, Math.min(touIdx, all.more.size()));
+        final TimeOfUse t = all.windows().get(touIdx);
         p.setColor(0xB8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
         hit(-E / 2, 0, lw - E / 2, H, null);
         r.set(420, 40, 1500, 680); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
@@ -1465,19 +1473,33 @@ final class DashView extends View {
         text("Per kWh, most of the time", 460, 200, 20, DIM, regular, Paint.Align.LEFT);
         String base = Float.isNaN(e.rate) ? "Your AC/DC rates" : e.rate <= 0 ? "Free" : rateText(e.rate);
         button(base, 1140, 168, 1460, 218, false, true, new Runnable() { public void run() {
-            ask("Rate, $ per kWh (0 = free, empty = your AC/DC rates)", Float.isNaN(e.rate) ? "" : String.valueOf(e.rate),
+            // never an empty box: the head unit's number keys only had a decimal point with one already there (#54)
+            final String was = Float.isNaN(e.rate) ? num(prefs().getFloat("homeRate", 0.17f)) : num(e.rate);
+            ask("Rate, $ per kWh (0.14, or 14 for 14 cents; 0 = free; empty = your AC/DC rates)", was,
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, new Answer() { public void got(String v) {
                     v = v.trim();
                     if (v.isEmpty()) { e.rate = Float.NaN; return; }
-                    try { float r2 = Float.parseFloat(v); if (r2 >= 0 && r2 < 100) e.rate = r2; } catch (NumberFormatException ignored) { }
+                    if (Float.isNaN(e.rate) && v.equals(was)) return;   // OK without a change: still your AC/DC rates
+                    float r2 = TimeOfUse.typedRate(v);
+                    if (!Float.isNaN(r2)) e.rate = r2;
                 } });
         } });
 
         p.setColor(0xFF1E2731); c.drawRect(460, 244, 1460, 245, p);
-        label("A different rate at certain hours", 460, 286);
-        text("e.g. free while solar covers it, or a cheaper night rate", 460, 322, 18, GREY, regular, Paint.Align.LEFT);
-        toggle(1404, 266, t.on, new Runnable() { public void run() { t.on = !t.on; } });
-        if (t.on) {
+        label("Other rates at certain hours", 460, 282);
+        if (!all.on) text("e.g. free while solar covers it, a cheaper night rate, or your plan's peak hours", 460, 322, 18, GREY, regular, Paint.Align.LEFT);
+        toggle(1404, 252, all.on, new Runnable() { public void run() { all.on = !all.on; } });
+        if (all.on) {
+            // one chip per window, by its hours; the chosen one's settings below
+            int n = all.more.size() + 1;
+            for (int i = 0; i < n; i++) {
+                final int k = i;
+                TimeOfUse w = all.windows().get(i);
+                chip(w.hours(), 460 + i * 168, 300, 460 + i * 168 + 160, 342, n > 1 && i == touIdx, new Runnable() { public void run() { touIdx = k; } });
+            }
+            if (n < TimeOfUse.MAX) chip("+ Add", 460 + n * 168, 300, 460 + n * 168 + 90, 342, false, new Runnable() { public void run() {
+                if (all.add() != null) touIdx = all.more.size();
+            } });
             text("From", 460, 388, 20, DIM, regular, Paint.Align.LEFT);
             stepper(660, 380, ChargePlan.clock(t.start), 130, new Runnable() { public void run() { t.start = addMin(t.start, -30); } },
                 new Runnable() { public void run() { t.start = addMin(t.start, 30); } });
@@ -1491,11 +1513,13 @@ final class DashView extends View {
             text("Rate in these hours", 460, 534, 20, DIM, regular, Paint.Align.LEFT);
             chip("Free", 900, 506, 1020, 552, t.rate <= 0, new Runnable() { public void run() { t.rate = 0; } });
             button(t.rate <= 0 ? "Other rate…" : rateText(t.rate), 1036, 504, 1300, 554, false, true, new Runnable() { public void run() {
-                ask("Rate in these hours, $ per kWh (0 = free)", String.valueOf(t.rate),
+                ask("Rate in these hours, $ per kWh (0.14, or 14 for 14 cents; 0 = free)", t.rate <= 0 ? "0.00" : num(t.rate),
                     InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, new Answer() { public void got(String v) {
-                        try { float r2 = Float.parseFloat(v.trim()); if (r2 >= 0 && r2 < 100) t.rate = r2; } catch (NumberFormatException ignored) { }
+                        float r2 = TimeOfUse.typedRate(v);
+                        if (!Float.isNaN(r2)) t.rate = r2;
                     } });
             } });
+            if (n > 1) button("Remove", 1320, 504, 1460, 554, false, true, new Runnable() { public void run() { all.remove(touIdx); touIdx = Math.max(0, touIdx - 1); } });
             text("30-minute steps", 1460, 380, 15, GREY, regular, Paint.Align.RIGHT);
             text("same start and end: all day", 1460, 402, 15, GREY, regular, Paint.Align.RIGHT);
         } else {
@@ -1503,6 +1527,7 @@ final class DashView extends View {
         }
         boolean spot = com.nemesis.kilowatch.core.Geofence.hasSpot(e);
         wrap(spot ? "Sessions here are priced by when the energy went in, so a charge that runs into other hours is split."
+                + (all.on && !all.more.isEmpty() ? " Where two of these overlap, the first counts." : "")
                 : "Used once this place has a spot: that's how Kilowatch knows the car is here.",
             460, 602, 700, 16, spot ? GREY : AMBER);
         button("Done", 1300, 610, 1460, 660, true, true, new Runnable() { public void run() { costEdit = false; } });
@@ -1967,7 +1992,7 @@ final class DashView extends View {
             cal.setTimeInMillis(x.end);
             if (cal.get(Calendar.MONTH) == month && cal.get(Calendar.YEAR) == year) {
                 kwh += x.kwh; cost += x.cost; wall += Float.isNaN(x.wallKwh) ? x.kwh : x.wallKwh; if (!"dc".equals(x.kind)) home += x.kwh;
-                if (x.touRate == 0f) free += x.touKwh;
+                free += x.freeKwh;
             }
         }
         Calendar today = Calendar.getInstance();   // the calendar month so far
@@ -2084,7 +2109,7 @@ final class DashView extends View {
         row("Energy", Format.num(x.kwh, 1) + " kWh" + (x.estimated ? " (est.)" : ""), 160, 608, y, TEXT, null); y += 56;
         if (x.wallKwh > x.kwh) { row("From the wall", "about " + Format.num(x.wallKwh, 1) + " kWh", 160, 608, y, TEXT, null); y += 56; }   // what the cost is for
         String costNote = !Float.isNaN(x.touRate) && x.touKwh >= 0.05f
-            ? "  ·  " + Format.num(x.touKwh, 1) + " kWh " + (x.touRate <= 0 ? "free" : "at " + rateText(x.touRate))
+            ? "  ·  " + Format.num(x.touKwh, 1) + " kWh " + (x.touRate <= 0 ? "free" : (x.touMixed ? "avg " + rateText(Math.round(x.touRate * 100) / 100f) : "at " + rateText(x.touRate)))
             : Float.isNaN(x.rate) ? "" : "  ·  " + rateText(x.rate) + " here";
         row("Cost", Format.money(x.cost) + costNote, 160, 608, y, TEXT, null); y += 56;
         // rows only for what is known
@@ -2378,7 +2403,7 @@ final class DashView extends View {
         if (on) {
             final float own = SmartCharge.ownKw(ctx);
             button(Float.isNaN(own) ? "Set charger speed" : "Charger: " + Format.num(own, 1) + " kW", 1626 + E, 488, 1856 + E, 530, false, true, new Runnable() { public void run() {
-                ask(SmartCharge.home(ctx) + "'s charger, kW as shown while charging (empty: learn it)", Float.isNaN(own) ? "" : Format.num(own, 1),
+                ask(SmartCharge.home(ctx) + "'s charger, kW as shown while charging (0 or empty: learn it)", Float.isNaN(own) ? "0.0" : Format.num(own, 1),
                     InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, new Answer() { public void got(String v) {
                         float kw = com.nemesis.kilowatch.core.Habits.typedKw(v);
                         if (Float.isNaN(kw)) sp.edit().remove("smartKw").apply(); else sp.edit().putFloat("smartKw", kw).apply();
@@ -2504,10 +2529,10 @@ final class DashView extends View {
 
     private void secRates(final SharedPreferences sp) {
         row("AC (home)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("homeRate", 0.17f)), 664, 1856 + E, 170, TEXT, new Runnable() { public void run() {
-            ask("AC rate, $ per kWh", String.valueOf(sp.getFloat("homeRate", 0.17f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "homeRate"));
+            ask("AC rate, $ per kWh (0.17, or 17 for 17 cents)", num(sp.getFloat("homeRate", 0.17f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "homeRate"));
         } });
         row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 664, 1856 + E, 230, TEXT, new Runnable() { public void run() {
-            ask("DC rate, $ per kWh", String.valueOf(sp.getFloat("publicRate", 0.48f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "publicRate"));
+            ask("DC rate, $ per kWh (0.48, or 48 for 48 cents)", num(sp.getFloat("publicRate", 0.48f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "publicRate"));
         } });
         wrap("Tap a rate to change it. AC sessions are priced on what came from the wall, charging losses included; a place can have its own rate and free or cheap hours "
             + "(Plan, Edit, then the place).", 664, 300, 1100 + E, 20, DIM);
@@ -2515,13 +2540,15 @@ final class DashView extends View {
         final float own = sp.getFloat("packOwn", Float.NaN);
         final boolean mine = PackSize.valid(own);
         Snapshot s = Monitor.latest;
-        float whenNew = s == null || Float.isNaN(s.capacityNewKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityNewKwh;
+        final float whenNew = s == null || Float.isNaN(s.capacityNewKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityNewKwh;
         int soh = PackSize.health;
         label("Battery size", 664, 410);
         row("Usable size", String.format(java.util.Locale.US, "%.1f kWh", mine ? own : PackSize.usable(whenNew)) + (mine ? " \u00b7 yours" : ""),
             664, 1856 + E, 456, TEXT, new Runnable() { public void run() {
-            ask("Usable battery size in kWh (empty: from the car)", mine ? String.valueOf(own) : "", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
+            final String was = String.format(java.util.Locale.US, "%.1f", mine ? own : PackSize.usable(whenNew));
+            ask("Usable battery size in kWh (empty: from the car)", was, InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
                 new Answer() { public void got(String v) {
+                    if (v.equals(was)) return;   // OK without a change
                     Float f = PackSize.parse(v);
                     if (f == null) return;
                     if (f.isNaN()) sp.edit().remove("packOwn").apply(); else sp.edit().putFloat("packOwn", f).apply();
@@ -2690,10 +2717,8 @@ final class DashView extends View {
 
     private Answer rate(final SharedPreferences sp, final String key) {
         return new Answer() { public void got(String v) {
-            try {
-                float f = Float.parseFloat(v);
-                if (f >= 0 && f < 10) { sp.edit().putFloat(key, f).apply(); Monitor.sessions(getContext()); }
-            } catch (NumberFormatException ignored) { }
+            float f = TimeOfUse.typedRate(v);
+            if (!Float.isNaN(f)) { sp.edit().putFloat(key, f).apply(); Monitor.sessions(getContext()); }
         } };
     }
 

@@ -18,6 +18,8 @@ final class Wall {
     static final float USUAL = 1.15f;
     /** no more than this much from the wall for what the battery gained (climate running while it charges) */
     static final float MAX = 2.5f;
+    /** and for a charge it didn't measure: one with the heater running must not make the next ones look dear */
+    static final float MAX_USUAL = 1.35f;
     /** AC charging is slower than this on these cars (11 kW) */
     static final float AC_MAX_KW = 12;
     /** points of battery level a stretch must cover to count */

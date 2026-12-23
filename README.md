@@ -79,7 +79,7 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 - **Sent automatically when you arrive.** Save a spot (park there, tap *Save this spot*, pick a radius), and the place's limits, current and schedule go to the car when you get there. "Anywhere else" is sent when you plug in clearly away from all of them.
 - **A charging cost per place.** Free at work, your home rate at home: each session uses the cost of the place it charged at.
 - **Charging losses counted.** On AC, some of the power you pay for never reaches the battery. Kilowatch measures how much on your own car (about 15% until it has) and prices what came from the wall. DC sessions are priced on the energy added.
-- **Time-of-use costs.** Give a place hours with a different rate on chosen days, e.g. free from 9 AM to 5 PM while your solar covers it and your grid rate the rest of the time. Energy is priced by when it went in, so a charge that runs from the afternoon into the evening is split, and History shows how much came in free hours.
+- **Time-of-use costs.** Give a place up to six time windows with their own rates on chosen days, e.g. free from 9 AM to 5 PM while your solar covers it, or your plan's peak and off-peak hours, and your usual rate the rest of the time. Energy is priced by when it went in, so a charge that runs from the afternoon into the evening is split, and History shows how much came in free hours.
 - **Your position stays on the car.** It's only used to tell which place you're at, and is never logged, exported or sent anywhere.
 
 ![Places](docs/mockups/places.png)

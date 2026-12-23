@@ -892,6 +892,46 @@ public class CoreTest {
             "time of use: charged while off, split by the time in the free hours");
     }
 
+    /** several windows (#54): a usual rate and four others */
+    static void moreHours() {
+        TimeOfUse t = new TimeOfUse(); t.on = true; t.start = 0; t.end = 6 * 60; t.rate = 0.05f;
+        TimeOfUse b = t.add(); b.start = 9 * 60; b.end = 15 * 60; b.rate = 0;
+        b = t.add(); b.start = 16 * 60; b.end = 21 * 60; b.rate = 0.45f; b.days = new boolean[] { true, true, true, true, true, false, false };
+        b = t.add(); b.start = 21 * 60; b.end = 23 * 60; b.rate = 0.25f;
+        check(t.rateAt(at(0, 3, 0), 0.2f) == 0.05f && t.rateAt(at(0, 10, 0), 0.2f) == 0 && t.rateAt(at(0, 17, 0), 0.2f) == 0.45f
+            && t.rateAt(at(5, 17, 0), 0.2f) == 0.2f && t.rateAt(at(0, 22, 0), 0.2f) == 0.25f && t.rateAt(at(0, 7, 0), 0.2f) == 0.2f, "more hours: each its own rate and days");
+        ChargePlan h = new ChargePlan(); h.name = "Home"; h.rate = 0.2f; h.tou = t;
+        ChargePlan r = ChargePlan.decode(h.encode());
+        check(r != null && r.tou.more.size() == 3 && r.encode().equals(h.encode()) && r.copy().encode().equals(h.encode()), "more hours: saved, read back and copied");
+        TimeOfUse c = t.copy(); c.more.get(0).rate = 9;
+        check(t.more.get(0).rate == 0, "more hours: a copy's changes stay its own");
+        check(TimeOfUse.decode("1,0,360,127,0.05;x,y;1,540,900,127,0.0").more.size() == 1, "more hours: a damaged one is left out");
+        TimeOfUse cheap = t.cheaper(0.2f);
+        check(cheap.inside(at(0, 3, 0)) && cheap.inside(at(0, 10, 0)) && !cheap.inside(at(0, 17, 0)) && !cheap.inside(at(0, 22, 0)) && t.more.get(1).copy().cheaper(0.2f) == null,
+            "more hours: only the cheaper ones count for the monthly full charge");
+        while (t.add() != null) { }
+        check(t.windows().size() == TimeOfUse.MAX, "more hours: up to " + TimeOfUse.MAX);
+        t.remove(5); t.remove(4); t.remove(0);
+        check(t.on && t.windows().size() == 3 && t.rate == 0 && t.start == 9 * 60, "more hours: removing the first moves the next up");
+        t.remove(2); t.remove(1); t.remove(0);
+        check(t.windows().size() == 1, "more hours: the last one stays");
+        // live, Monday 2 PM to 6 PM at an even speed: free 2-3, usual 3-4, 45 cents 4-6
+        Sessions s = new Sessions(new Mem());
+        s.where = "Home"; s.whereRate = 0.2f; s.whereTou = h.copy().tou = ChargePlan.decode(r.encode()).tou;
+        for (int i = 0; i <= 240; i++) s.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 4), at(0, 14, 0) + i * 60000L));
+        Sessions.Session e = s.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 160), at(0, 18, 1)));
+        check(e != null && Math.abs(e.cost / e.wallKwh - (0.2f + 0.45f * 2) / 4) < 0.01 && Math.abs(e.freeKwh / e.kwh - 0.25f) < 0.02 && e.touMixed
+            && Math.abs(e.touRate - 0.3f) < 0.02, "more hours: a charge across three rates");
+        Sessions.Session p = Sessions.Session.parse(e.csv());
+        check(p != null && p.touMixed && Math.abs(p.freeKwh - e.freeKwh) < 0.01 && p.csv().equals(e.csv()), "more hours: saved with the session");
+        check(Math.abs(s.month(at(0, 19, 0))[2] - e.freeKwh) < 0.01, "more hours: only the free part counts as free");
+        float[] w = r.tou.shares(at(0, 14, 0), at(0, 18, 0));
+        check(Math.abs(w[0] - 0.75f) < 0.01 && Math.abs(w[1] - 0.3f) < 0.01 && Math.abs(w[2] - 0.25f) < 0.01, "more hours: the same split for a charge while off");
+        check(TimeOfUse.typedRate("14") == 0.14f && TimeOfUse.typedRate("0,145") == 0.145f && TimeOfUse.typedRate("0.14") == 0.14f && TimeOfUse.typedRate("0") == 0
+            && TimeOfUse.typedRate("14.5") == 0.145f && Float.isNaN(TimeOfUse.typedRate("")) && Float.isNaN(TimeOfUse.typedRate("-1")) && Float.isNaN(TimeOfUse.typedRate("NaN")) && Float.isNaN(TimeOfUse.typedRate("900")),
+            "rates: typed as dollars or cents");
+    }
+
     /** a session log fed reading by reading, as Monitor does */
     static class Log {
         Mem m = new Mem(); Sessions x = new Sessions(m); int popups;
@@ -1124,6 +1164,7 @@ public class CoreTest {
         fullCharges();
         placeRates();
         timeOfUse();
+        moreHours();
         pauses();
         gaps();
         randomDays();
@@ -1181,6 +1222,14 @@ public class CoreTest {
         check(Math.abs(r.wallKwh - e.wallKwh) < 0.01 && Math.abs(r.wallFull - e.wallFull) < 0.1, "wall: kept with the session");
         e = charge(t, t0 + 2 * day, 50, 52, 7, 0.95f, 0, 0);
         check(Math.abs(e.wallKwh / e.kwh - 1.25f) < 0.01, "wall: a short charge after it uses what was measured");
+        // climate running through the only charge measured: that one's own cost, but not the pattern for others
+        Sessions w = new Sessions(new Mem());
+        e = charge(w, t0, 40, 60, 7, 0.55f, 0, 0);
+        check(e != null && Math.abs(e.wallKwh / e.kwh - 1 / 0.55f) < 0.03, "wall: a charge with the heater running costs what it took");
+        e = charge(w, t0 + day, 50, 52, 7, 0.55f, 0, 0);
+        check(e != null && Math.abs(e.wallKwh / e.kwh - 1.35f) < 0.01, "wall: and the next one isn't priced like it");
+        Sessions.Session bad = Sessions.Session.parse(e.csv() + "x");
+        check(bad != null && bad.kwh > 0, "wall: a damaged loss figure doesn't cost the session");
         // asleep from 48 % to 62 %: measured from the part it saw, used for all of it
         e = charge(t, t0 + 3 * day, 40, 70, 7, 0.90f, 48, 62);
         check(e != null && Math.abs(e.kwh - 0.30f * 77.4f) < 0.5 && Math.abs(e.wallKwh / e.kwh - 1 / 0.9f) < 0.01, "wall: a gap doesn't count as a loss: " + e.wallKwh / e.kwh);

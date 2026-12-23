@@ -30,12 +30,15 @@ public final class Sessions {
         public float outC = Float.NaN;   // outside temperature at plug-in, °C
         public float wallKwh = Float.NaN;  // AC: energy from the wall, charging losses included; the cost is for this. NaN: DC, or before 0.1.2
         public float wallFull = Float.NaN; // AC: kWh from the wall for 0 to 100 % at this session's measured rate (Wall); NaN: not measured
+        public float freeKwh;          // of touKwh, in hours that are free
+        public boolean touMixed;       // touKwh went in at more than one rate; touRate is then the average
+        float touCost;                 // while open: what touKwh cost, before the losses
         float battCost;                // the cost of kwh alone, before the losses
         TimeOfUse tou;                 // while open: the place's hours, for pricing as it charges
         float lastSoc = Float.NaN;     // while open: the level last priced
 
         public String csv() {
-            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s,%s,%s,%s,%s,%s,%s",
+            return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s",
                 start, end, kind, soc0, soc1, kwh, cost, Float.isNaN(peakKw) ? "" : String.format(Locale.US, "%.1f", peakKw),
                 estimated ? 1 : 0, place.replace(',', ' '), where.replace(',', ' '),
                 Float.isNaN(rate) ? "" : String.format(Locale.US, "%.3f", rate),
@@ -44,7 +47,9 @@ public final class Sessions {
                 Float.isNaN(odoKm) ? "" : String.format(Locale.US, "%.1f", odoKm),
                 Float.isNaN(outC) ? "" : String.format(Locale.US, "%.1f", outC),
                 Float.isNaN(wallKwh) ? "" : String.format(Locale.US, "%.2f", wallKwh),
-                Float.isNaN(wallFull) ? "" : String.format(Locale.US, "%.1f", wallFull));
+                Float.isNaN(wallFull) ? "" : String.format(Locale.US, "%.1f", wallFull),
+                freeKwh > 0 ? String.format(Locale.US, "%.2f", freeKwh) : "",
+                touMixed ? "1" : "");
         }
 
         /** the file with this session's samples (time, battery %, kW), one every 30 s */
@@ -68,8 +73,13 @@ public final class Sessions {
                 if (p.length > 13 && !p[13].isEmpty()) { s.touKwh = Float.parseFloat(p[12]); s.touRate = Float.parseFloat(p[13]); }
                 if (p.length > 14 && !p[14].isEmpty()) s.odoKm = Float.parseFloat(p[14]);
                 if (p.length > 15 && !p[15].isEmpty()) s.outC = Float.parseFloat(p[15]);
-                if (p.length > 16 && !p[16].isEmpty()) s.wallKwh = Float.parseFloat(p[16]);
-                if (p.length > 17 && !p[17].isEmpty()) s.wallFull = Float.parseFloat(p[17]);
+                if (s.touRate == 0f) s.freeKwh = s.touKwh;   // before 0.1.2: one window only
+                try {   // extras: a damaged one must not cost the session
+                    if (p.length > 16 && !p[16].isEmpty()) s.wallKwh = Float.parseFloat(p[16]);
+                    if (p.length > 17 && !p[17].isEmpty()) s.wallFull = Float.parseFloat(p[17]);
+                    if (p.length > 18 && !p[18].isEmpty()) s.freeKwh = Float.parseFloat(p[18]);
+                    s.touMixed = p.length > 19 && "1".equals(p[19]);
+                } catch (NumberFormatException e) { s.wallKwh = s.wallFull = Float.NaN; }
                 return s;
             } catch (NumberFormatException e) {
                 return null;
@@ -489,8 +499,9 @@ public final class Sessions {
     private void finish(Session s, float cap) {
         s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
         if (s.tou != null) {
-            s.touKwh = s.kwh * s.tou.share(s.start, s.end);
-            s.battCost = s.touKwh * s.tou.rate + (s.kwh - s.touKwh) * rateFor(s);
+            float[] w = s.tou.shares(s.start, s.end);
+            s.touKwh = s.kwh * w[0]; s.touRate = w[1]; s.freeKwh = s.kwh * w[2]; s.touMixed = w[3] > 0;
+            s.battCost = s.touKwh * s.touRate + (s.kwh - s.touKwh) * rateFor(s);
         } else {
             s.battCost = s.kwh * rateFor(s);
         }
@@ -507,8 +518,9 @@ public final class Sessions {
         boolean dc = "dc".equals(s.kind) || ("away".equals(s.kind) && s.kwh > Wall.AC_MAX_KW * h);   // too fast for AC
         if (dc || !(cap > 0)) { s.wallKwh = Float.NaN; s.cost = s.battCost; return; }
         if (!(s.wallFull >= 0.95f * cap && s.wallFull <= Wall.MAX * cap)) s.wallFull = Float.NaN;   // less than the battery gained: a bad reading
-        float full = Float.isNaN(s.wallFull) ? usual() : s.wallFull;
-        float f = full > 0 ? Math.max(1, Math.min(Wall.MAX, full / cap)) : Wall.USUAL;
+        boolean own = !Float.isNaN(s.wallFull);
+        float full = own ? s.wallFull : usual();
+        float f = full > 0 ? Math.max(1, Math.min(own ? Wall.MAX : Wall.MAX_USUAL, full / cap)) : Wall.USUAL;
         s.wallKwh = s.kwh * f;
         s.cost = s.battCost * f;
     }
@@ -526,13 +538,19 @@ public final class Sessions {
      * pack size.
      */
     private void price(Session s, long now, float cap) {
-        if (Float.isNaN(s.lastSoc)) { s.lastSoc = s.soc0; s.battCost = 0; s.touKwh = 0; }
+        if (Float.isNaN(s.lastSoc)) { s.lastSoc = s.soc0; s.battCost = 0; s.touKwh = 0; s.touCost = 0; s.freeKwh = 0; s.touMixed = false; }
         float d = s.soc1 - s.lastSoc;
         if (d > 0) {
             float e = d / 100f * cap;
-            boolean in = s.tou != null && s.tou.inside(now);
-            if (in) s.touKwh += e;
-            s.battCost += e * (in ? s.tou.rate : rateFor(s));
+            TimeOfUse in = s.tou == null ? null : s.tou.at(now);
+            if (in != null) {
+                if (s.touKwh <= 0) s.touRate = in.rate;
+                else if (s.touRate != in.rate) s.touMixed = true;
+                s.touKwh += e; s.touCost += e * in.rate;
+                if (in.rate <= 0) s.freeKwh += e;
+                if (s.touMixed) s.touRate = s.touCost / s.touKwh;
+            }
+            s.battCost += e * (in != null ? in.rate : rateFor(s));
             s.lastSoc = s.soc1;
         }
         s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
@@ -549,7 +567,7 @@ public final class Sessions {
             c.setTimeInMillis(x.end);
             if (c.get(java.util.Calendar.MONTH) != m || c.get(java.util.Calendar.YEAR) != y) continue;
             kwh += x.kwh; cost += x.cost;
-            if (x.touRate == 0f) free += x.touKwh;
+            free += x.freeKwh;
         }
         return new float[] { kwh, cost, free };
     }
