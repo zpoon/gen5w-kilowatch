@@ -169,6 +169,14 @@ public final class Preview {
         tap(v, 300, 116 + 20);   // Home
         shot(v, out, "5c-home-cost");
         v.costEdit = true; shot(v, out, "5d-cost-sheet"); v.costEdit = false;
+        {   // a plan with a usual rate and five others, shown and put back
+            com.nemesis.kilowatch.core.TimeOfUse one = v.edit.tou.copy(), t = v.edit.tou;
+            int[][] h = { { 990, 1290, 45 }, { 1290, 1410, 25 }, { 1410, 330, 8 }, { 330, 450, 12 }, { 450, 510, 21 } };
+            for (int[] x : h) { com.nemesis.kilowatch.core.TimeOfUse y = t.add(); y.start = x[0]; y.end = x[1]; y.rate = x[2] / 100f; }
+            v.costEdit = true; v.touIdx = 1; shot(v, out, "5h-cost-sheet-times"); v.costEdit = false; v.touIdx = 0;
+            shot(v, out, "5i-place-times");
+            v.edit.tou = one;
+        }
         v.editing = false;
         v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");
@@ -190,7 +198,7 @@ public final class Preview {
                     k.set(java.util.Calendar.DAY_OF_MONTH, 3 + n * 7);
                     Sessions.Session x = new Sessions.Session();
                     x.start = k.getTimeInMillis(); x.end = x.start + 3 * 3600000L; x.kind = "ac";
-                    x.soc0 = 40; x.soc1 = 80; x.kwh = 31; x.cost = 4.3f; x.where = "Home";
+                    x.soc0 = 40; x.soc1 = 80; x.kwh = 31; x.wallKwh = 35.6f; x.cost = 4.9f; x.where = "Home";
                     x.odoKm = odo; x.outC = outs[mth] + (n % 2 == 0 ? 1.5f : -1.5f);
                     fs.append(Sessions.LOG, x.csv());
                     odo += 40 / 100f * Decoder.DEFAULT_CAPACITY_KWH * miKwh[mth] * 1.609344f;   // 80 % -> 40 % again
@@ -221,6 +229,9 @@ public final class Preview {
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "help" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        com.nemesis.kilowatch.core.PackSize.health = 93; v.section = 3; Monitor.latest = Decoder.decode(ac(), now); shot(v, out, "8d1-battery-health");
+        ctx.getSharedPreferences("settings", 0).edit().putFloat("packOwn", 65f).apply(); shot(v, out, "8d2-battery-own-size");
+        ctx.getSharedPreferences("settings", 0).edit().remove("packOwn").apply(); com.nemesis.kilowatch.core.PackSize.health = 0;
         String[] rem = { "phone", "home-assistant", "server" };
         v.section = 4;
         ctx.getSharedPreferences("settings", 0).edit().putString("mqttUser", "kilowatch").putString("mqttPass", "x").apply();

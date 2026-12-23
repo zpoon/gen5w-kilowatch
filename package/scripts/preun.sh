@@ -21,12 +21,13 @@ log() { echo "$(date 2>/dev/null) preuninstall: $*" >> "$LOG" 2>/dev/null; }
 # running service sends). Steering wheel: persist.sys.key.swrccustom, a property only root can set.
 STAR=com.nemesis.kilowatch.action.PRECONDITION
 PORT=com.nemesis.kilowatch.action.CHARGE_PORT
+OPEN=com.nemesis.kilowatch.action.OPEN
 HEAD_NONE=com.mobis.intent.action.CUSTOM_SHORTCUT
 WHEEL_NONE=com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT
 set_head() { service call com.hkmc.micom.mode 37 s16 "$1" >/dev/null 2>&1 || setprop persist.sys.key.custom "$1"; }
 # A key pointing at Kilowatch would do nothing once the app is gone: back to "None", and a note
 # (holding the action) so an update's postinstall points it at Kilowatch again (an update runs this too).
-ours() { [ "$1" = "$STAR" ] || [ "$1" = "$PORT" ]; }
+ours() { [ "$1" = "$STAR" ] || [ "$1" = "$PORT" ] || [ "$1" = "$OPEN" ]; }
 star_release() {
     k=$(getprop persist.sys.key.custom 2>/dev/null)
     if ours "$k"; then
@@ -51,6 +52,10 @@ for d in files shared_prefs; do
         if cat "$f" > "$KEEP.new/$d/${f##*/}"; then n=$((n + 1)); else bad=1; fi
     done
 done
+if [ "$bad" = 0 ] && [ "$n" -gt 0 ] && [ -s "$KEEP/files/sessions.csv" ] && [ ! -s "$KEEP.new/files/sessions.csv" ]; then
+    # a copy with a history that never went back, and an app without one: keep that history too
+    cat "$KEEP/files/sessions.csv" > "$KEEP.new/files/sessions.csv" && log "kept the history of an earlier copy"
+fi
 if [ "$bad" = 0 ] && [ "$n" -gt 0 ]; then
     rm -rf "$KEEP" && mv "$KEEP.new" "$KEEP" && log "kept $n files in $KEEP"
 else

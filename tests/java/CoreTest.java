@@ -321,6 +321,19 @@ public class CoreTest {
         check(pc.toggle(warming, st, 9000) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: switched off by the owner: cancel");
         Snapshot warm = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 24), 0);
         check(new Precondition().toggle(warm, st, 0) == 0, "precondition: battery already warm: nothing sent");
+        Snapshot low = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        check(!low.utility && !(low.soc < Precondition.MIN_SOC), "precondition: a car with no utility reading isn't in it");
+        low.soc = 19.5f; pc = new Precondition();
+        check(pc.toggle(low, st, 0) == 0 && pc.phase == Precondition.Phase.OFF && pc.note.contains("20%") && !pc.suggest(low), "precondition: under 20 %: nothing sent, says why, not suggested");
+        low.soc = 20;
+        check(new Precondition().toggle(low, st, 0) == 's', "precondition: at 20 % the car decides");
+        low.soc = Float.NaN;
+        check(new Precondition().toggle(low, st, 0) == 's', "precondition: no level read: the car decides");
+        Snapshot util = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2).set("VCU_UTILMODUSMSTA", 2), 0);
+        pc = new Precondition();
+        check(util.utility && pc.toggle(util, st, 0) == 0 && pc.note.contains("utility") && !pc.suggest(util), "precondition: utility mode: nothing sent, says why");
+        util = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2).set("VCU_UTILMODUSMSTA", 1), 0);
+        check(new Precondition().toggle(util, st, 0) == 's', "precondition: utility mode off: start");
         Snapshot off = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
         check(new Precondition().toggle(off, st, 0) == 0, "precondition: setting off: nothing sent");
         check(new Precondition().shownOn(warming), "precondition: switch shows on while the car conditions on its own");
@@ -387,11 +400,11 @@ public class CoreTest {
         t.where = "Home"; t.whereRate = 0.12f;
         for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (100 + i) * 60 * sec));
         e = t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 120), 121 * 60 * sec));
-        check(e != null && Math.abs(e.cost - e.kwh * 0.12f) < 0.001, "place cost: the place's own rate, not the AC rate");
+        check(e != null && Math.abs(e.cost - e.wallKwh * 0.12f) < 0.001, "place cost: the place's own rate, not the AC rate");
         t.where = ""; t.whereRate = Float.NaN;
         for (int i = 0; i <= 20; i++) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), (200 + i) * 60 * sec));
         e = t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 120), 221 * 60 * sec));
-        check(e != null && Math.abs(e.cost - e.kwh * 0.17f) < 0.001 && Float.isNaN(e.rate), "place cost: no place, the AC rate");
+        check(e != null && Math.abs(e.cost - e.wallKwh * 0.17f) < 0.001 && Float.isNaN(e.rate), "place cost: no place, the AC rate");
         Sessions.Session oldS = Sessions.Session.parse("1,2,ac,50.0,60.0,7.74,1.32,,0,Daily");
         check(oldS != null && "".equals(oldS.where) && Float.isNaN(oldS.rate), "place cost: an older log line reads with no place");
 
@@ -561,11 +574,11 @@ public class CoreTest {
         java.util.List<Sessions.Session> h = new java.util.ArrayList<Sessions.Session>();
         for (int k = 0; k < 3; k++) {
             Sessions.Session x = new Sessions.Session();
-            x.kind = "ac"; x.where = "Home"; x.start = jt(k, 19, 0); x.end = jt(k, 22, 0); x.kwh = 21 + k * 0.3f;
+            x.kind = "ac"; x.where = "Home"; x.start = jt(k, 19, 0); x.end = jt(k, 22, 0); x.kwh = 21 + k * 0.3f; x.soc0 = 40; x.soc1 = 40 + x.kwh / 77.4f * 100;
             h.add(x);
         }
-        check(Math.abs(Habits.rateKw(h, "Home") - 7.1f) < 0.01f, "habits: charging speed at Home: " + Habits.rateKw(h, "Home"));
-        check(Float.isNaN(Habits.rateKw(h, "Work")), "habits: no speed for a place with no sessions");
+        check(Math.abs(Habits.rateKw(h, "Home", 77.4f) - 7.1f) < 0.01f, "habits: charging speed at Home: " + Habits.rateKw(h, "Home", 77.4f));
+        check(Float.isNaN(Habits.rateKw(h, "Work", 77.4f)), "habits: no speed for a place with no sessions");
     }
 
     static void justInTime() {
@@ -593,6 +606,24 @@ public class CoreTest {
         check(p != null && p.startMin == 5 * 60 + 40, "just in time: prefer off-peak: ready by the departure");
         check(JustInTime.plan(now, 5, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC) == null,
             "just in time: never earlier than the owner's off-peak start");
+    }
+
+    static void packSize() {
+        check(!PackSize.seen(0) && !PackSize.seen(255) && !PackSize.seen(255) && PackSize.health == 0, "battery health: 0 and 255 are no value");
+        check(PackSize.usable(77.4f) == 77.4f && Float.isNaN(PackSize.usable(Float.NaN)), "no health: the size when new");
+        Snapshot s = Decoder.decode(driving().set("HS_BMS_SOH", 90), 0);
+        check(PackSize.health == 0 && s.capacityKwh == s.capacityNewKwh, "one odd reading isn't enough");
+        s = Decoder.decode(driving().set("HS_BMS_SOH", 90), 0);
+        check(PackSize.health == 90 && Math.abs(s.capacityKwh - 69.66f) < 0.01f && Math.abs(s.capacityNewKwh - 77.4f) < 0.01f, "health 90%: 69.7 of 77.4 kWh");
+        s = Decoder.decode(driving().set("HS_BMS_SOH", 0), 0);
+        check(Math.abs(s.capacityKwh - 69.66f) < 0.01f, "kept while the car doesn't give it");
+        PackSize.own = 65;
+        s = Decoder.decode(driving(), 0);
+        check(s.capacityKwh == 65 && Energy.line(56, 100, s.capacityKwh).startsWith("\u2248 36.4 kWh \u00b7 28.6 kWh"), "the owner's size wins: 56% of 65 kWh");
+        PackSize.own = 5;
+        check(Math.abs(PackSize.usable(77.4f) - 69.66f) < 0.01f, "an impossible size isn't used");
+        check(PackSize.parse("65,5") == 65.5f && PackSize.parse("").isNaN() && PackSize.parse("0").isNaN() && PackSize.parse("650") == null && PackSize.parse("x") == null, "typed sizes");
+        PackSize.own = Float.NaN; PackSize.health = 0;
     }
 
     static void climateTemp() {
@@ -673,15 +704,26 @@ public class CoreTest {
         Sessions.Session x = new Sessions.Session();
         x.kind = "ac"; x.start = jt(0, 18, 5); x.end = jt(0, 23, 0); x.soc0 = 40; x.soc1 = 100;
         h.add(x);
-        float[][] m = Care.monthly(ev, h, dec, 1, UTC);
+        float[][] m = Care.monthly(ev, h, dec, 1, UTC, 90);
         // 9 h resting at 100 %, plus the last sixth of 4 h 55 min of charging above 90 %
         check(Math.abs(m[0][0] - 9.82f) < 0.01f && Math.abs(m[0][1] - 14f) < 0.01f, "care: 9.8 h at 90 %+ of 14 h: " + m[0][0] + " of " + m[0][1]);
         check(Math.abs(Care.average(m[0]) - 89.1f) < 0.1f, "care: average level plugged in: " + Care.average(m[0]));
         // just in time: the same charge ending at 7:00, an hour before leaving
         x.start = jt(1, 2, 5); x.end = jt(1, 7, 0);
-        m = Care.monthly(ev, h, dec, 1, UTC);
+        m = Care.monthly(ev, h, dec, 1, UTC, 90);
         check(Math.abs(m[0][0] - 1.82f) < 0.01f, "care: charged just in time, 1.8 h at 90 %+: " + m[0][0]);
-        check(Care.monthly(ev, h, dec + 1, 1, UTC)[0][1] == 0, "care: other months empty");
+        check(Care.monthly(ev, h, dec + 1, 1, UTC, 90)[0][1] == 0, "care: other months empty");
+        // the owner's own level: only what's above it
+        ev.set(1, new Habits.Event(jt(1, 8, 0), false, "Home", 80)); x.end = jt(0, 23, 0); x.start = jt(0, 18, 5); x.soc1 = 80;
+        check(Care.monthly(ev, h, dec, 1, UTC, 80)[0][0] == 0, "care: resting at exactly 80 % isn't above 80");
+        ev.set(1, new Habits.Event(jt(1, 8, 0), false, "Home", 81)); x.soc1 = 81;
+        check(Care.monthly(ev, h, dec, 1, UTC, 80)[0][0] > 9 && Care.monthly(ev, h, dec, 1, UTC, 85)[0][0] == 0, "care: 81 % is above 80, not 85");
+        check(Care.next(90) == 80 && Care.next(80) == 85 && Care.next(85) == 90, "care: the levels in turn");
+        // charger speed
+        check(Math.abs(Habits.planKw(7.4f, Float.NaN) - 6.43f) < 0.01f && Habits.planKw(Float.NaN, 6.8f) == 6.8f, "speed: the owner's 7.4 kW plans at 6.4; none: learned");
+        check(Habits.planKw(7.4f, 7.1f) == 7.1f && Math.abs(Habits.planKw(5f, 7.1f) - 4.35f) < 0.01f, "speed: not below what was seen, unless the figure typed is lower");
+        check(Math.abs(Habits.planKw(11f, 7f) - 8.05f) < 0.01f, "speed: a figure far above what was seen is held back");
+        check(Habits.typedKw("7,4 kW") == 7.4f && Float.isNaN(Habits.typedKw("")) && Float.isNaN(Habits.typedKw("74")), "speed: typed figures");
     }
 
     static void exactMode() {
@@ -830,7 +872,7 @@ public class CoreTest {
         for (int i = 0; i <= 240; i++) ss.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 6), at(0, 15, 0) + i * 60000L));
         Sessions.Session e = ss.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 140), at(0, 19, 1)));
         float half = e.kwh / 2;
-        check(e != null && Math.abs(e.touKwh - half) < 0.6f && Math.abs(e.cost - (e.kwh - e.touKwh) * 0.14f) < 0.001f && e.cost > 0,
+        check(e != null && Math.abs(e.touKwh - half) < 0.6f && Math.abs(e.cost - (e.kwh - e.touKwh) * 0.14f * e.wallKwh / e.kwh) < 0.001f && e.cost > 0,
             "time of use: 3-7 PM split, the 3-5 PM half free, the rest at $0.14");
         Sessions.Session r = Sessions.Session.parse(e.csv());
         check(r != null && Math.abs(r.touKwh - e.touKwh) < 0.01 && r.touRate == 0f, "time of use: the split saved with the session");
@@ -846,8 +888,48 @@ public class CoreTest {
         s2.update(Decoder.decode(driving().set("DISPLAY_SOC", 160), at(2, 21, 0)));
         s2.update(Decoder.decode(driving().set("DISPLAY_SOC", 160), at(2, 21, 0) + 5000));
         Sessions.Session away = s2.missed();
-        check(away != null && away.estimated && Math.abs(away.touKwh - away.kwh / 2) < 0.2 && Math.abs(away.cost - away.kwh / 2 * 0.14f) < 0.03,
+        check(away != null && away.estimated && Math.abs(away.touKwh - away.kwh / 2) < 0.2 && Math.abs(away.cost - away.wallKwh / 2 * 0.14f) < 0.03,
             "time of use: charged while off, split by the time in the free hours");
+    }
+
+    /** several windows (#54): a usual rate and four others */
+    static void moreHours() {
+        TimeOfUse t = new TimeOfUse(); t.on = true; t.start = 0; t.end = 6 * 60; t.rate = 0.05f;
+        TimeOfUse b = t.add(); b.start = 9 * 60; b.end = 15 * 60; b.rate = 0;
+        b = t.add(); b.start = 16 * 60; b.end = 21 * 60; b.rate = 0.45f; b.days = new boolean[] { true, true, true, true, true, false, false };
+        b = t.add(); b.start = 21 * 60; b.end = 23 * 60; b.rate = 0.25f;
+        check(t.rateAt(at(0, 3, 0), 0.2f) == 0.05f && t.rateAt(at(0, 10, 0), 0.2f) == 0 && t.rateAt(at(0, 17, 0), 0.2f) == 0.45f
+            && t.rateAt(at(5, 17, 0), 0.2f) == 0.2f && t.rateAt(at(0, 22, 0), 0.2f) == 0.25f && t.rateAt(at(0, 7, 0), 0.2f) == 0.2f, "more hours: each its own rate and days");
+        ChargePlan h = new ChargePlan(); h.name = "Home"; h.rate = 0.2f; h.tou = t;
+        ChargePlan r = ChargePlan.decode(h.encode());
+        check(r != null && r.tou.more.size() == 3 && r.encode().equals(h.encode()) && r.copy().encode().equals(h.encode()), "more hours: saved, read back and copied");
+        TimeOfUse c = t.copy(); c.more.get(0).rate = 9;
+        check(t.more.get(0).rate == 0, "more hours: a copy's changes stay its own");
+        check(TimeOfUse.decode("1,0,360,127,0.05;x,y;1,540,900,127,0.0").more.size() == 1, "more hours: a damaged one is left out");
+        TimeOfUse cheap = t.cheaper(0.2f);
+        check(cheap.inside(at(0, 3, 0)) && cheap.inside(at(0, 10, 0)) && !cheap.inside(at(0, 17, 0)) && !cheap.inside(at(0, 22, 0)) && t.more.get(1).copy().cheaper(0.2f) == null,
+            "more hours: only the cheaper ones count for the monthly full charge");
+        while (t.add() != null) { }
+        check(t.windows().size() == TimeOfUse.MAX, "more hours: up to " + TimeOfUse.MAX);
+        t.remove(5); t.remove(4); t.remove(0);
+        check(t.on && t.windows().size() == 3 && t.rate == 0 && t.start == 9 * 60, "more hours: removing the first moves the next up");
+        t.remove(2); t.remove(1); t.remove(0);
+        check(t.windows().size() == 1, "more hours: the last one stays");
+        // live, Monday 2 PM to 6 PM at an even speed: free 2-3, usual 3-4, 45 cents 4-6
+        Sessions s = new Sessions(new Mem());
+        s.where = "Home"; s.whereRate = 0.2f; s.whereTou = h.copy().tou = ChargePlan.decode(r.encode()).tou;
+        for (int i = 0; i <= 240; i++) s.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i / 4), at(0, 14, 0) + i * 60000L));
+        Sessions.Session e = s.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 160), at(0, 18, 1)));
+        check(e != null && Math.abs(e.cost / e.wallKwh - (0.2f + 0.45f * 2) / 4) < 0.01 && Math.abs(e.freeKwh / e.kwh - 0.25f) < 0.02 && e.touMixed
+            && Math.abs(e.touRate - 0.3f) < 0.02, "more hours: a charge across three rates");
+        Sessions.Session p = Sessions.Session.parse(e.csv());
+        check(p != null && p.touMixed && Math.abs(p.freeKwh - e.freeKwh) < 0.01 && p.csv().equals(e.csv()), "more hours: saved with the session");
+        check(Math.abs(s.month(at(0, 19, 0))[2] - e.freeKwh) < 0.01, "more hours: only the free part counts as free");
+        float[] w = r.tou.shares(at(0, 14, 0), at(0, 18, 0));
+        check(Math.abs(w[0] - 0.75f) < 0.01 && Math.abs(w[1] - 0.3f) < 0.01 && Math.abs(w[2] - 0.25f) < 0.01, "more hours: the same split for a charge while off");
+        check(TimeOfUse.typedRate("14") == 0.14f && TimeOfUse.typedRate("0,145") == 0.145f && TimeOfUse.typedRate("0.14") == 0.14f && TimeOfUse.typedRate("0") == 0
+            && TimeOfUse.typedRate("14.5") == 0.145f && Float.isNaN(TimeOfUse.typedRate("")) && Float.isNaN(TimeOfUse.typedRate("-1")) && Float.isNaN(TimeOfUse.typedRate("NaN")) && Float.isNaN(TimeOfUse.typedRate("900")),
+            "rates: typed as dollars or cents");
     }
 
     /** a session log fed reading by reading, as Monitor does */
@@ -860,6 +942,7 @@ public class CoreTest {
         boolean is(int n, float a, float b) { if (h().size() != n || h().get(n - 1).soc0 != a || h().get(n - 1).soc1 != b) System.out.print("  log:\n" + m.read(Sessions.LOG)); return h().size() == n && h().get(n - 1).soc0 == a && h().get(n - 1).soc1 == b; }
     }
     static Fake parked(int soc) { return driving().set("EV_RDY", 0).set("DISPLAY_SOC", soc).set("ODOMETER", 100000); }
+    static Fake asleep() { return new Fake().set("DISPLAY_SOC", 0).set("ODOMETER", 0).set("BMS_EVENERGYCAPA", 0).set("CHARGE_STATE", 31).set("EV_RDY", 0).set("STD_CHA", 0).set("TARGET_SOC_SLOW", 0); }
     static Fake plugged(int soc) { return parked(soc).set("STD_CHA", 1); }
     static Fake charging(int soc) { return plugged(soc).set("CHG_STS", 1).set("OBC_ACPWRDIS", 66); }
 
@@ -876,9 +959,23 @@ public class CoreTest {
             check(l.popups == day + 1 && l.is(day + 1, 50f, 80f), "gaps: charge " + (day + 1) + " while asleep is found, once");
         }
 
+        l = new Log();   // the timer wakes the head unit, the car asleep: all zeros for minutes, then driven off (2026-12-22)
+        l.twice(t0, parked(179)); l.restart();
+        for (int i = 0; i < 40; i++) l.at(t0 + 60 * min + i * 5000, asleep());
+        l.restart(); l.twice(t0 + 67 * min, driving().set("DISPLAY_SOC", 179).set("ODOMETER", 100000));
+        check(l.h().isEmpty() && l.popups == 0 && Decoder.decode(asleep(), t0).asleep, "gaps: zeros from a sleeping car aren't a charge");
+        l.restart(); l.at(t0 + 70 * min, asleep()); l.twice(t0 + 9 * 60 * min, parked(195));
+        check(l.is(1, 89.5f, 97.5f), "gaps: a real one across it still is");
+        l = new Log();   // what an older version left behind
+        l.m.write(Sessions.LAST, (t0) + ",0.0,0,77.4,0.0," + t0 + ",0.0,0.0");
+        l.m.append(Sessions.LOG, "1797991239542,1797991431179,away,0.0,89.5,69.27,11.78,,1,,,,,,110652.1,-40.0");
+        l.m.append(Sessions.LOG, "1797991239542,1797991431179,away,10.0,89.5,61.5,11.78,,1,,,,,,110652.1,-40.0");
+        l.restart(); check(l.x.dropFromZero() == 1 && l.x.dropFromZero() == 0 && l.h().size() == 1, "gaps: the false one goes, others stay");
+        l.twice(t0 + 6 * min, driving().set("DISPLAY_SOC", 179)); check(l.h().size() == 1, "gaps: nor from a zero kept from before");
+
         l = new Log();   // wakes while still charging: one session, from before the gap
         l.twice(t0, parked(100)); l.twice(t0 + 60 * min, charging(110)); l.twice(t0 + 65 * min, charging(112)); l.twice(t0 + 66 * min, parked(112));
-        check(l.is(1, 50f, 56f) && l.h().get(0).kind.equals("ac") && Math.abs(l.h().get(0).cost - l.h().get(0).kwh * 0.17f) < 0.05,
+        check(l.is(1, 50f, 56f) && l.h().get(0).kind.equals("ac") && Math.abs(l.h().get(0).cost - l.h().get(0).wallKwh * 0.17f) < 0.05,
             "gaps: waking mid-charge is one session, priced whole");
 
         l = new Log();   // seen starting, then asleep until it's over and unplugged
@@ -1000,6 +1097,7 @@ public class CoreTest {
         check(s.miles && Math.abs(s.rangeKm - 270 * 1.609344f) < 0.01, "real log: TRIP_UNIT 2 -> miles, 270 mi");
         check(Math.abs(s.rangeAtTargetKm - 460) < 0.01, "real log: range at the limit 460 km");
         check(Math.abs(s.capacityKwh - 77.4f) < 0.01, "real log: capacity 38700 -> 77.4 kWh");
+        packSize();
         check(s.v2lStopSoc == 20, "real log: V2L stop 40 -> 20 %");
         check(Float.isNaN(s.powerKw) && s.minutesLeft == -1 && s.carOn, "real log, driving: no power, no time left, car on");
         s = Decoder.decode(driving().set("STD_CHA", 1).set("VCMS_CHGALARM_STA", 2).set("EV_RDY", 0), 0);
@@ -1046,8 +1144,9 @@ public class CoreTest {
         Sessions.Session e = t.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 134), 31 * min));
         check(e != null && "ac".equals(e.kind), "a session ends when charging stops");
         check(e != null && Math.abs(e.kwh - 15 / 100f * Decoder.DEFAULT_CAPACITY_KWH) < 0.01, "energy from 52 -> 67 % of 77.4 kWh");
-        check(e != null && Math.abs(e.cost - e.kwh * 0.17f) < 0.001, "AC cost at the home rate");
+        check(e != null && Math.abs(e.cost - e.wallKwh * 0.17f) < 0.001, "AC cost at the home rate");
         check(t.history().size() == 1, "logged once");
+        losses();
         Sessions t2 = new Sessions(m);
         check(t2.update(Decoder.decode(unplugged(ac()).set("DISPLAY_SOC", 134), 32 * min)) == null, "no session from one non-charging look");
 
@@ -1065,6 +1164,7 @@ public class CoreTest {
         fullCharges();
         placeRates();
         timeOfUse();
+        moreHours();
         pauses();
         gaps();
         randomDays();
@@ -1094,5 +1194,66 @@ public class CoreTest {
 
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);
+    }
+
+    /** a charge at kw from the wall with this share reaching the battery, read every 5 s; asleep from..to % */
+    private static Sessions.Session charge(Sessions t, long at, float from, float to, float kw, float share, float gapFrom, float gapTo) {
+        float soc = from;
+        while (soc < to) {
+            if (!(soc >= gapFrom && soc < gapTo)) t.update(Decoder.decode(realAc().set("DISPLAY_SOC", (int) (soc * 2)).set("OBC_ACPWRDIS", Math.round(kw * 10)), at));
+            soc += kw * share * 5 / 3600 / 77.4f * 100;
+            at += 5000;
+        }
+        return t.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", Math.round(to * 2)), at));
+    }
+
+    /** what comes from the wall: measured on AC, remembered for charges it can't watch, none on DC */
+    private static void losses() {
+        long day = 24 * 3600000L, t0 = 1796680907864L;
+        Mem m = new Mem();
+        Sessions t = new Sessions(m);
+        t.homeRate = 0.20f;
+        Sessions.Session e = charge(t, t0, 50, 52, 7, 0.87f, 0, 0);
+        check(e != null && Math.abs(e.wallKwh / e.kwh - 1.15f) < 0.001 && Float.isNaN(e.wallFull), "wall: a short charge uses the usual 15 %");
+        check(Math.abs(e.cost - e.wallKwh * 0.20f) < 0.001, "wall: the cost is for what came from the wall");
+        e = charge(t, t0 + day, 40, 70, 7, 0.80f, 0, 0);
+        check(e != null && Math.abs(e.wallKwh / e.kwh - 1.25f) < 0.01, "wall: 80 % reaching the battery is measured: " + e.wallKwh / e.kwh);
+        Sessions.Session r = Sessions.Session.parse(e.csv());
+        check(Math.abs(r.wallKwh - e.wallKwh) < 0.01 && Math.abs(r.wallFull - e.wallFull) < 0.1, "wall: kept with the session");
+        e = charge(t, t0 + 2 * day, 50, 52, 7, 0.95f, 0, 0);
+        check(Math.abs(e.wallKwh / e.kwh - 1.25f) < 0.01, "wall: a short charge after it uses what was measured");
+        // climate running through the only charge measured: that one's own cost, but not the pattern for others
+        Sessions w = new Sessions(new Mem());
+        e = charge(w, t0, 40, 60, 7, 0.55f, 0, 0);
+        check(e != null && Math.abs(e.wallKwh / e.kwh - 1 / 0.55f) < 0.03, "wall: a charge with the heater running costs what it took");
+        e = charge(w, t0 + day, 50, 52, 7, 0.55f, 0, 0);
+        check(e != null && Math.abs(e.wallKwh / e.kwh - 1.35f) < 0.01, "wall: and the next one isn't priced like it");
+        Sessions.Session bad = Sessions.Session.parse(e.csv() + "x");
+        check(bad != null && bad.kwh > 0, "wall: a damaged loss figure doesn't cost the session");
+        // asleep from 48 % to 62 %: measured from the part it saw, used for all of it
+        e = charge(t, t0 + 3 * day, 40, 70, 7, 0.90f, 48, 62);
+        check(e != null && Math.abs(e.kwh - 0.30f * 77.4f) < 0.5 && Math.abs(e.wallKwh / e.kwh - 1 / 0.9f) < 0.01, "wall: a gap doesn't count as a loss: " + e.wallKwh / e.kwh);
+        // the car's reading below what the battery gained can't be right: not used, not remembered
+        e = charge(new Sessions(new Mem()), t0, 40, 60, 7, 1.3f, 0, 0);
+        check(e != null && Float.isNaN(e.wallFull) && Math.abs(e.wallKwh / e.kwh - 1.15f) < 0.001, "wall: an impossible reading isn't used");
+        Sessions.Session old = Sessions.Session.parse("1,2,ac,50.0,60.0,7.74,1.32,,0,Daily");
+        check(old != null && Float.isNaN(old.wallKwh) && old.cost == 1.32f, "wall: sessions from before keep their cost");
+        // DC: the cost stays energy x rate
+        Mem d = new Mem();
+        Sessions q = new Sessions(d);
+        for (int i = 0; i <= 40; i++) q.update(Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 60 + i), t0 + i * 10000L));
+        e = q.close();
+        check(e != null && "dc".equals(e.kind) && Float.isNaN(e.wallKwh) && Math.abs(e.cost - e.kwh * q.publicRate) < 0.001, "wall: nothing added on DC");
+        // a fast charge whose start wasn't seen: that part at the DC rate too
+        Sessions z = new Sessions(new Mem());
+        z.homeRate = 0.10f; z.publicRate = 0.50f;
+        for (int i = 0; i < 3; i++) z.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 60).set("ODOMETER", 100000), t0 - 15000 + i * 5000L));
+        for (int i = 0; i <= 40; i++) z.update(Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 80 + i).set("ODOMETER", 100000), t0 + 6 * 60000L + i * 10000L));
+        e = z.close();
+        check(e != null && "dc".equals(e.kind) && e.soc0 == 30 && Math.abs(e.cost - e.kwh * 0.50f) < 0.01, "a fast charge seen late: all of it at the DC rate: " + (e == null ? "none" : e.soc0 + " " + e.cost / e.kwh));
+        // free hours stay free
+        t.where = "Work"; t.whereRate = 0f;
+        e = charge(t, t0 + 5 * day, 40, 60, 7, 0.85f, 0, 0);
+        check(e != null && e.cost == 0f && e.wallKwh > e.kwh, "wall: a free place stays free");
     }
 }

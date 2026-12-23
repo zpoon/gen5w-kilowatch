@@ -39,8 +39,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.0 released 2026-12-21; the next is 0.1.1, a full release with no beta (owner's
-  call, 2026-12-21). Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.1 released 2026-12-22; the next is 0.1.2, a full release. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -77,12 +76,12 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   writer. `Plans`: four quick presets (limits and current only; the Plan page's Edit button turns on edit mode, `planEdit`, where a tap on a preset opens its sheet, `presetSheet`, and on a place the places editor, instead of sending it; "+ Add place" there; per-card Edit buttons were too small to hit on a car; sheet: name, AC/DC limit, current, Reset to the one it came with; saved as `preset<i>`, removed when back as it came) and places (Home, Work and up to `MAX_OWN` = 7 of the owner's
   own, then "Anywhere else" always last; each with an optional cost per kWh, `ChargePlan.rate`,
   used for sessions logged while the car is at its spot: `Session.where`/`rate`; and optional
-  time-of-use hours, `core/TimeOfUse`: one window on chosen days with its own rate, e.g. free
+  time-of-use hours, `core/TimeOfUse`: up to `MAX` = 6 windows (the object is the first, `more` the rest; first match wins; #54) on chosen days, each with its own rate, e.g. free
   solar hours; `Sessions.price` prices each rise in the level by the time it went in, a
   charged-while-off session splits by the share of its time in the window; `Session.touKwh`/
-  `touRate`; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
+  `touRate` (the average when `touMixed`)/`freeKwh`; prices are typed as dollars or cents, `typedRate`, and rate boxes never open empty: the head unit's number keys had no decimal point then; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
   Charging, Plan + places editor, History + session, Settings: six sections on the left,
-  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates, Remote access with its three pages in `remotePage`, Help), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
+  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates and battery, Remote access with its three pages in `remotePage`, Help), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
   Settings > Keys and pop-ups, `chargeEndPopup`, on by default). `core/PlugReminder` +
@@ -97,11 +96,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   the position; exported with the logs): the usual departure per weekday at each own place
   (unplugging after a stay of 3 h or more; a day's own departures from 3, else its group's,
   weekdays or weekend, from 4; at least 60 % within 2 h of the median; the early quarter is taken),
-  the place's AC speed (median of its last sessions of an hour or more) and an outing's usual use.
+  the place's AC speed (median of its last sessions of an hour or more; at Home the owner can type the charger's own figure, `smartKw`, planned at x 1/1.15 (`Wall`), not below the learned one unless the figure typed is, and at most 15 % over it, `Habits.planKw`) and an outing's usual use.
   `core/JustInTime` plans the night: start = departure - margin (30 min, not a choice; a longer `smartBuffer` from 0.1.0 is kept) -
   energy needed / speed x 1.15 - 10 min, in 10-minute steps; window to departure + 2 h; only for a
   departure within the next day, and not for under 30 min of waiting. Never below the floor
-  (`smartFloor` 30/40/50 %, default 30): plugged in below it, "Ready just in time" sends nothing and the car's own schedule decides (at once, or the owner's off-peak hours; the car's
+  (`smartFloor`, 30-80 % in 5 % steps, default and lowest 30): plugged in below it, "Ready just in time" sends nothing and the car's own schedule decides (at once, or the owner's off-peak hours; the car's
   schedule can't "charge to the floor, then wait" without the head unit awake mid-charge); the other parts still apply. With the owner's own
   off-peak schedule on it only starts later inside it (never outside; the owner's end kept with
   "only"). `SmartCharge` carries it out through the car's own off-peak schedule
@@ -156,8 +155,20 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`tonightOpen`, `tonightSheet`: each night as the battery level, waiting flat, an eased rise while charging, flat at the end level; the night 9 PM-6 AM shaded; figures: time less waiting charged, tonight's limit, warm-up; gradients kept in `sheetShaders`) from the Charging page's headline chip and Settings > Smart
   charging. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
   `tests/smart`; CI).
+- Battery size (`core/PackSize`, 2026-12-22, an EV6 owner's report: 43.3 kWh shown, 35.4 on OBD): `BMS_EVENERGYCAPA`
+  is the size when new (77.4 whatever the wear). Every kWh uses `Snapshot.capacityKwh`: the owner's own size
+  (`packOwn`, Settings > Rates and battery), else new x the car's battery health (`HS_BMS_SOH`, the telematics CAN
+  service's `getXEV_Bms_GDS_SOH`, whole %, only while on, the last kept in `packHealth`; 0 on a 2022 EV6, Battery
+  Watchdog #31), else new. Logged sessions keep their kWh; Smart charging's learned speed is worked out from the
+  level's rise at the size now, so a new size doesn't make it start late.
+- Charging losses (`core/Wall`, 2026-12-23): AC sessions cost what came from the wall (`Session.wallKwh`, CSV column 17), `kwh`
+  stays what the battery gained. Measured by adding up the car's AC power (`OBC_ACPWRDIS`) between two steps of the level at least
+  5 points apart, with no reading missing for over a minute; kept per session as kWh for a full battery (`wallFull`, column 18, so a changed pack
+  size doesn't spoil it). Not measured (a short charge, or one while the head unit was off): the middle of the last eight, else 1.15 (two owners'
+  charges in our logs: 84 and 87 % reached the battery; Ioniq5_CAN's 95 % is the converter alone). DC, and "away" faster than 12 kW: nothing added.
+  Sessions from before 0.1.2 keep their cost.
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
-  plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
+  plugged in above 90 % (`careHigh`: 80/85/90, the chip on the chart; worked out again from the logs) and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
   the unplug level). Only from when trips.csv started; time unplugged isn't seen.
 - Simpler screens (owner's call, 2026-12-21; nothing removed): say each thing once, show a part's
@@ -198,19 +209,19 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   car's route conditioning as paytondev's Launchpad does (GPL-3.0 since 2026-12-08, `NOTICE.md`):
   route distance 9, time 18, station (2, 3); distance and time again every 5 s; cancel 2047,
   1023, station (0, 0). Only with the car READY, Battery conditioning on, the indicator off, the
-  battery under 21 °C, and "allow changes" on. Cancelled on the owner's tap, no confirmation in
+  battery under 21 °C and at 20 % or more, not in utility mode (`VCU_UTILMODUSMSTA` 2; both limits from Ioniq5_CAN's manual, 2026-12-23), and "allow changes" on. Cancelled on the owner's tap, no confirmation in
   2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
-- `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Two actions:
+- `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Three actions (the third, `...action.OPEN`, opens the screen; also `openOnPlug`, off by default: opens on a plug-in seen while the screen is on, without keeping it on until it's touched, `MainActivity.keepOn`; a plug signal missing from the last reading doesn't count):
   `com.nemesis.kilowatch.action.PRECONDITION` (`PrecondControl.toggle` with the latest reading,
   as the button does) and `...action.CHARGE_PORT` (`ChargePort.toggle`: closes while the door reads open and nothing is
   plugged in, opens otherwise, each with its own checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
   `star_key` offers both in ButtonSettings (HMG-API's launcher receiver sends the broadcast).
   Without HMG-API (NEMESIS package), Settings > Keys and pop-ups gives each key Off / Precondition /
-  Charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
+  Charge port / Open Kilowatch: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
   `setCustomKey`, no caller check, takes effect at once; the car's own previous action kept in
   `starPrev`); the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the
-  service): `StarKey.setWheel` writes `files/star-wheel` ("on|port|off <time>"), and the
+  service): `StarKey.setWheel` writes `files/star-wheel` ("on|port|open|off <time>"), and the
   package's root service `package/svc/star-wheel.sh` applies each new request once (the car's
   own previous action in `star-wheel.prev`, last request in `star-wheel.seen`, state folder), so a
   key changed later in the car's settings stays. preun.sh puts a key that points at either
@@ -232,12 +243,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
-- `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
-  partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
-  `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
-  time asleep, wake lock and alarms. To learn whether the readings keep coming while the car
-  charges with the head unit off; before it, the unit woke itself every 30 min for ~2 h after
-  switch-off, then stayed down (Dec 8 logs).
+- Timed climate is on hold (owner's call, 2026-12-23), not in 0.1.2: branch `timed-climate` (PR #50), where it stands in its
+  `notes/climate-wake-carryover.md`. A car asleep reads 0 on every signal (`Snapshot.asleep`): nothing is logged, compared or sent then.
+- `Awake`: `power.log` only (always, exported): service starts with uptime, screen off/on, gaps with time asleep. The
+  "Stay awake while charging" test (a wake lock and a 5-minute alarm, 2026-12-09) was taken out in 0.1.2 (owner, 2026-12-23): short
+  wakes by the MICOM's timer (Nightshift, on hold) should do for reports over Wi-Fi and be easier on the 12 V battery. Not known
+  yet: whether Wi-Fi comes up on such a wake, and whether it can wake again and again. Without it, the unit woke itself every
+  30 min for ~2 h after switch-off, then stayed down (Dec 8 logs).
+- DC limits are 100 % in every preset and place Kilowatch comes with, except Battery care (80 %): idle fees (owner, 2026-12-23).
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).
@@ -263,7 +276,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   preuninstall, then `pm uninstall` of its app (deleting the app's data), then installing the
   new one. So `package/scripts/preun.sh` copies the app's `files/` and `shared_prefs/` to
   `/data/nemesis/state/kilowatch/keep` and `post.sh` puts them back (owner from the data
-  folder; only into a fresh install). Test: `tests/test_keep.sh`. Works from the first version
+  folder; never over a history the app has; its settings alone don't count, as an update installed while Android starts
+  lets the new app write them first, which lost the owner's data on 2026-12-22; checked, 3 tries, one copy left in `keep.last`).
+  `tools/rescue-stick` puts a copy left behind back from USB. Tests: `tests/test_keep.sh`, `tests/test_rescue.sh`. Works from the first version
   with preun.sh onward (test13): updating from an older one still loses the data. HMG-API mod
   updates use `pm install -r` and keep it anyway.
 - Build: `tools/build_apk.sh` (d8 crashes on JDK 21 with inner classes: it uses JDK 17),
@@ -309,5 +324,6 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Unit and whether an app may call the service: TO CHECK on AC at home (Help's "Charging
   readings" line). The battery's own current and voltage may be in its diagnosis answers (the DC log stick). Range added (range now
   minus at plug-in, `Session.range0/range1`, in memory only) is shown with the energy added.
+- Planned for 0.1.3 (owner, 2026-12-23): stop and resume a charge from Home Assistant, `notes/home-assistant-stop.md`.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

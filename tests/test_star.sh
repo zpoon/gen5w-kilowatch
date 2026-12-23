@@ -85,4 +85,15 @@ $SH "$ROOT/package/scripts/post.sh" >/dev/null
 $SH "$ROOT/package/scripts/post.sh" >/dev/null
 [ "$(prop persist.sys.key.custom)" = "$STAR" ] || fail "an empty note from an older version means Precondition"
 echo "ok   updates keep each key's action (older empty notes: Precondition)"
+OPEN=com.nemesis.kilowatch.action.OPEN
+printf %s com.example.mine > "$T/props/persist.sys.key.swrccustom"
+echo "open 11" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = "$OPEN" ] || fail "open: the wheel key opens Kilowatch"
+$SH "$ROOT/package/scripts/preun.sh"
+[ "$(prop persist.sys.key.swrccustom)" = com.mobis.intent.action.SWRC_CUSTOM_SHORTCUT ] || fail "open key back to None"
+$SH "$ROOT/package/scripts/post.sh" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = "$OPEN" ] || fail "an update keeps the open key"
+echo "off 12" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
+[ "$(prop persist.sys.key.swrccustom)" = com.example.mine ] || fail "off after open: the car's own choice"
+echo "ok   star keys can open Kilowatch"
 echo "all passed"

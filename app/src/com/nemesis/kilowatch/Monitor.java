@@ -64,9 +64,13 @@ public final class Monitor extends Service {
         }
     }
 
+    private static int savedHealth;   // the battery health kept in the settings, for when the car is off
+
     static Sessions sessions(Context c) {
         if (sessions == null) sessions = new Sessions(new FileStore(c.getFilesDir()));
         SharedPreferences p = c.getSharedPreferences("settings", MODE_PRIVATE);
+        com.nemesis.kilowatch.core.PackSize.own = p.getFloat("packOwn", Float.NaN);
+        if (com.nemesis.kilowatch.core.PackSize.health == 0) com.nemesis.kilowatch.core.PackSize.health = savedHealth = p.getInt("packHealth", 0);
         sessions.homeRate = p.getFloat("homeRate", 0.17f);
         sessions.publicRate = p.getFloat("publicRate", 0.48f);
         sessions.place = p.getString("lastPlan", "");
@@ -111,12 +115,25 @@ public final class Monitor extends Service {
     private void sample() {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        int soh = com.nemesis.kilowatch.core.PackSize.health;
+        if (soh != savedHealth) {
+            savedHealth = soh;
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("packHealth", soh).apply();
+        }
         // the session log comes first: nothing before it may stop it
         try { whereForSessions(); } catch (RuntimeException e) { status = "places: " + HevSource.root(e); }
         boolean clock = Sessions.clockSet(s.time);   // not yet right after a restart, sometimes
         if (first && clock && !Float.isNaN(s.soc)) {
             first = false;
             sessions.recover();   // left open when the head unit went off
+            int n = sessions.dropFromZero();
+            if (n > 0) CarWriter.log(this, "history: " + n + " charge from 0% taken out (the car was asleep and read 0)");
+        }
+        if (s.asleep) {   // no readings: nothing is logged, compared or sent to the car on zeros
+            Awake.tick(this, s);
+            status = "car asleep";
+            logRaw(s);
+            return;
         }
         if (!odoChecked) fixOdometer(s);   // before anything new is logged
         if (Float.isNaN(s.powerKw)) {   // DC: estimated from how fast the level rises
@@ -131,6 +148,7 @@ public final class Monitor extends Service {
             Sessions.Session a = sessions.missed();   // charged while the head unit was off or asleep
             if (a != null) awaySession = a;
         }
+        openOnPlug(latest, s);
         latest = s;
         Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
@@ -142,6 +160,19 @@ public final class Monitor extends Service {
         SmartCharge.step(this, s);   // after the place's own settings
         status = "ok";
         logRaw(s);
+    }
+
+    /**
+     * "Open Kilowatch when you plug in" (off by default): on the change from unplugged to plugged in, seen
+     * between two readings in a row, with the head unit's screen on. A plug already in at a start doesn't count.
+     */
+    private void openOnPlug(Snapshot last, Snapshot s) {
+        if (last == null || last.raw.get("STD_CHA") == null) return;   // a plug not read is no plug-out: a dropped reading would open it
+        if (last.plugged || !s.plugged || fast || s.time - last.time > 60000 || s.time < last.time) return;
+        if (!getSharedPreferences("settings", MODE_PRIVATE).getBoolean("openOnPlug", false)) return;
+        try {
+            if (((android.os.PowerManager) getSystemService(POWER_SERVICE)).isScreenOn()) StarKey.open(this, true);
+        } catch (Throwable t) { CarWriter.log(this, "open on plug-in: " + HevSource.root(t)); }
     }
 
     // ------------------------------------------------------------ places by position

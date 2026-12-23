@@ -31,7 +31,11 @@ public final class Decoder {
         }
 
         int soc2 = get(s, "DISPLAY_SOC");
-        if (soc2 >= 0 && soc2 <= 200) s.soc = soc2 / 2f;
+        // 0 is what it reads before the car has said anything: with the head unit woken by its timer and
+        // the car asleep, every signal stayed 0 for minutes, and the drive after it looked like a charge from
+        // 0 % (2026-12-22). A battery really at 0 % shows again from 0.5 %.
+        if (soc2 > 0 && soc2 <= 200) s.soc = soc2 / 2f;
+        s.asleep = soc2 == 0 && Integer.valueOf(0).equals(s.raw.get("ODOMETER"));
 
         s.targetAc = percent(get(s, "TARGET_SOC_SLOW"));      // 200 on a car set to 100 %: half steps
         s.targetDc = percent(get(s, "TARGET_SOC_QUICK"));
@@ -40,6 +44,10 @@ public final class Decoder {
         int cap = get(s, "BMS_EVENERGYCAPA");
         s.capacityKwh = sane(cap, 30, 130) ? cap : sane(cap, 300, 1300) ? cap / 10f
             : sane(cap, 15000, 65000) ? cap / 500f : Float.NaN;
+        // that's the size when new: 77.4 on an EV6 whose OBD app says about 65 (owner report, 2026-12-22)
+        s.capacityNewKwh = s.capacityKwh;
+        PackSize.seen(get(s, "HS_BMS_SOH"));
+        s.capacityKwh = PackSize.usable(s.capacityNewKwh);
 
         // Plugged in and charging, from an Ioniq 5 US 260903 log (Level 2 AC, 2026-12-07):
         // at plug-in STD_CHA 0 -> 1, then CHG_STS 0 -> 1 and OBC_ACPWRDIS ramping to 66.
@@ -100,6 +108,7 @@ public final class Decoder {
         s.heaterW = watts(get(s, "XEV_BATHEATPWRMONCON_W"));
         s.lowVoltW = Float.NaN;  // LDC_LOADPWRSUMVAL only counts up (an energy total), not watts
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
+        s.utility = get(s, "VCU_UTILMODUSMSTA") == 2;
         s.park = get(s, "MICOM_GEAR_P") == 1;
         int door = get(s, "BCM_CDM_STATE");
         s.portDoor = door == 1 || door == 2 ? door : 0;

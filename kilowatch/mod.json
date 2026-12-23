@@ -1,7 +1,7 @@
 {
   "id": "kilowatch",
   "name": "Kilowatch",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "hmgapi": ">=1.1.0",
   "system": {
     "model": [
@@ -50,6 +50,11 @@
         "id": "charge_port",
         "title": "Kilowatch: Charge port",
         "broadcast": "com.nemesis.kilowatch.action.CHARGE_PORT"
+      },
+      {
+        "id": "open",
+        "title": "Kilowatch: Open",
+        "broadcast": "com.nemesis.kilowatch.action.OPEN"
       }
     ]
   }

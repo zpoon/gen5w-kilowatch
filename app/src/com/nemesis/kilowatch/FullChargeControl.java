@@ -80,10 +80,10 @@ final class FullChargeControl {
         for (int i = 0; i < all.length - 1; i++) {
             ChargePlan p = all[i];
             float base = Float.isNaN(p.rate) ? home : p.rate;
-            boolean cheap = p.tou.on && (p.tou.rate <= 0 || Float.isNaN(base) || p.tou.rate < base);
-            if (!cheap) continue;
+            com.nemesis.kilowatch.core.TimeOfUse cheap = p.tou.cheaper(base);
+            if (cheap == null) continue;
             f.anyCheap = true;
-            if (p.name.equals(Monitor.place)) f.cheapHere = p.tou;
+            if (p.name.equals(Monitor.place)) f.cheapHere = cheap;
         }
     }
 

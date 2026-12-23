@@ -17,7 +17,9 @@ import java.lang.reflect.Method;
  *   getVCMS_EvsePwrDis() when that is 0. So during a DC charge they should hold the charger's
  *   power. All three are doubles, already scaled by the service (unit TO CHECK: the AC one
  *   against the EV service's OBC_ACPWRDIS while AC charging at home). getXEV_BatPwrSum_Kwh()
- *   (float) and getVCMS_ChgAlarm_Stat/Subcode() (bytes) too.
+ *   (float) and getVCMS_ChgAlarm_Stat/Subcode() (bytes) too,
+ *   and the main battery's health, getXEV_Bms_GDS_SOH() (int, %; 0 on cars that don't send it,
+ *   as Battery Watchdog found on a 2022 EV6), for PackSize.
  * - The body control service's getVCMS_ChgPwrDerating() and getCHRG_ChgPwrDiffFlag() (ints,
  *   from its cache). The telematics app treats derating going from 0 to 1 or 2 as an
  *   "abnormal charge delay": the car is holding the charging power back.
@@ -31,14 +33,14 @@ final class ChargeInfo {
     private ChargeInfo() { }
 
     static final String EVSE = "HS_VCMS_EVSEPWRDIS", MAINS = "HS_CCM_EVSEMAINSPWR", AC = "HS_OBC_ACPWRDIS",
-        BATSUM = "HS_XEV_BATPWRSUM_KWH", ALARM = "HS_VCMS_CHGALARM_STAT", ALARM_SUB = "HS_VCMS_CHGALARM_SUBCODE",
+        BATSUM = "HS_XEV_BATPWRSUM_KWH", ALARM = "HS_VCMS_CHGALARM_STAT", ALARM_SUB = "HS_VCMS_CHGALARM_SUBCODE", SOH = "HS_BMS_SOH",
         DERATING = "BCM_VCMS_CHGPWRDERATING", DIFF = "BCM_CHRG_CHGPWRDIFFFLAG";
-    static final String[] NAMES = { EVSE, MAINS, AC, BATSUM, ALARM, ALARM_SUB, DERATING, DIFF };
+    static final String[] NAMES = { EVSE, MAINS, AC, BATSUM, ALARM, ALARM_SUB, SOH, DERATING, DIFF };
 
-    /** the service getter behind each name (EVSE..ALARM_SUB), and how its answer is kept */
+    /** the service getter behind each name (EVSE..SOH), and how its answer is kept */
     private static final String[] GETTERS = { "getVCMS_EvsePwrDis", "getCCM_EvseMainsPwr", "getOBC_AcPwrDis",
-        "getXEV_BatPwrSum_Kwh", "getVCMS_ChgAlarm_Stat", "getVCMS_ChgAlarm_Subcode" };
-    private static final int[] SCALE = { 100, 100, 100, 10, 1, 1 };
+        "getXEV_BatPwrSum_Kwh", "getVCMS_ChgAlarm_Stat", "getVCMS_ChgAlarm_Subcode", "getXEV_Bms_GDS_SOH" };
+    private static final int[] SCALE = { 100, 100, 100, 10, 1, 1, 1 };
 
     static volatile String error;          // why a reading isn't there (Diagnostics)
     private static final Integer[] vals = new Integer[NAMES.length];
@@ -74,7 +76,7 @@ final class ChargeInfo {
         try {
             bcmAll();
         } catch (Throwable t) {
-            vals[6] = vals[7] = null;
+            vals[7] = vals[8] = null;
             bcm = null;
             err = (err == null ? "" : err + "; ") + "body control service: " + HevSource.root(t);
         }
@@ -88,6 +90,7 @@ final class ChargeInfo {
             if (hscan == null) throw new IllegalStateException("not running");
         }
         for (int i = 0; i < GETTERS.length; i++) {
+            if (kinds[i] == 0) continue;
             Parcel data = Parcel.obtain(), reply = Parcel.obtain();
             try {
                 data.writeInterfaceToken(desc);
@@ -115,7 +118,13 @@ final class ChargeInfo {
         int[] c = new int[GETTERS.length];
         char[] k = new char[GETTERS.length];
         for (int i = 0; i < GETTERS.length; i++) {
-            Method m = itf.getMethod(GETTERS[i]);   // a getter: no arguments
+            Method m;
+            try {
+                m = itf.getMethod(GETTERS[i]);   // a getter: no arguments
+            } catch (NoSuchMethodException e) {
+                if (!NAMES[i].equals(SOH)) throw e;
+                continue;   // the battery health is an extra: the rest works without it (kind 0)
+            }
             Class<?> r = m.getReturnType();
             k[i] = r == double.class ? 'D' : r == float.class ? 'F' : r == byte.class ? 'B' : r == int.class ? 'I' : '?';
             if (k[i] == '?') throw new IllegalStateException(GETTERS[i] + " returns " + r);
@@ -132,8 +141,8 @@ final class ChargeInfo {
             bcm = Class.forName("com.hkmc.bcm.IBCMService$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
         }
         Class<?> itf = Class.forName("com.hkmc.bcm.IBCMService");
-        vals[6] = (Integer) itf.getMethod("getVCMS_ChgPwrDerating").invoke(bcm);
-        vals[7] = (Integer) itf.getMethod("getCHRG_ChgPwrDiffFlag").invoke(bcm);
+        vals[7] = (Integer) itf.getMethod("getVCMS_ChgPwrDerating").invoke(bcm);
+        vals[8] = (Integer) itf.getMethod("getCHRG_ChgPwrDiffFlag").invoke(bcm);
     }
 
     private static Object field(Class<?> c, String name) throws Exception {

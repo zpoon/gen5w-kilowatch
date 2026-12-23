@@ -76,8 +76,10 @@ final class SmartCharge {
 
     static final int[] EXTRAS = { 20, 30, 40 };
     /** "Ready just in time" never holds a charge back below this level: the car's own schedule decides, as without Kilowatch */
-    static final int[] FLOORS = { 30, 40, 50 };
-    static int floor(Context c) { return Math.max(FLOORS[0], prefs(c).getInt("smartFloor", FLOORS[0])); }
+    static final int FLOOR_MIN = 30, FLOOR_MAX = 80;
+    static int floor(Context c) { return Math.max(FLOOR_MIN, Math.min(FLOOR_MAX, prefs(c).getInt("smartFloor", FLOOR_MIN))); }
+    /** the home charger's speed as the owner typed it (kW), NaN: learned */
+    static float ownKw(Context c) { return prefs(c).getFloat("smartKw", Float.NaN); }
     /** just enough for tomorrow: the AC limit lowered to a usual day's use plus extra */
     static boolean enough(Context c) { return prefs(c).getBoolean("smartEnough", false); }
     static int extra(Context c) { return Math.max(EXTRAS[0], prefs(c).getInt("smartExtra", EXTRAS[0])); }
@@ -206,8 +208,13 @@ final class SmartCharge {
     }
 
     static float rate(Context c, String where) {
+        return Habits.planKw(where.equals(home(c)) ? ownKw(c) : Float.NaN, learnedRate(c, where));
+    }
+
+    private static float learnedRate(Context c, String where) {
         try {
-            return Habits.rateKw(Monitor.sessions(c).history(), where);
+            Snapshot s = Monitor.latest;
+            return Habits.rateKw(Monitor.sessions(c).history(), where, s == null || Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh);
         } catch (Throwable t) {
             return Float.NaN;
         }

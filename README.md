@@ -78,7 +78,8 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 - **Settings for each place you charge.** Home, Work and up to seven of your own, plus "Anywhere else".
 - **Sent automatically when you arrive.** Save a spot (park there, tap *Save this spot*, pick a radius), and the place's limits, current and schedule go to the car when you get there. "Anywhere else" is sent when you plug in clearly away from all of them.
 - **A charging cost per place.** Free at work, your home rate at home: each session uses the cost of the place it charged at.
-- **Time-of-use costs.** Give a place hours with a different rate on chosen days, e.g. free from 9 AM to 5 PM while your solar covers it and your grid rate the rest of the time. Energy is priced by when it went in, so a charge that runs from the afternoon into the evening is split, and History shows how much came in free hours.
+- **Charging losses counted.** On AC, some of the power you pay for never reaches the battery. Kilowatch measures how much on your own car (about 15% until it has) and prices what came from the wall. DC sessions are priced on the energy added.
+- **Time-of-use costs.** Give a place up to six time windows with their own rates on chosen days, e.g. free from 9 AM to 5 PM while your solar covers it, or your plan's peak and off-peak hours, and your usual rate the rest of the time. Energy is priced by when it went in, so a charge that runs from the afternoon into the evening is split, and History shows how much came in free hours.
 - **Your position stays on the car.** It's only used to tell which place you're at, and is never logged, exported or sent anywhere.
 
 ![Places](docs/mockups/places.png)
@@ -86,8 +87,9 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 ### History and costs
 - **Every charging session** with energy, cost and where it charged; tap one for its power and battery graph.
 - **This month at a glance:** energy, cost, and how much was AC and DC, plus the last six months.
+- **kWh that fit your battery:** the car's battery health is counted in when the car gives it, or set your own usable size (Settings > Rates and battery).
 - **Your rates:** one for AC at home, one for DC, and any place's own.
-- **Battery care:** hours each month the battery sat plugged in at 90% or more, and its average level while plugged in, so you can see Smart charging's effect.
+- **Battery care:** hours each month the battery sat plugged in above 90% (or 80% or 85%, your choice), and its average level while plugged in, so you can see Smart charging's effect.
 - **Driving efficiency** from the odometer: mi/kWh (or kWh/100 km) over your recent driving, a monthly chart with the outside temperature to show the winter drop, and the drive before each charge on its session page.
 
 | History | Battery care |
@@ -106,7 +108,7 @@ All three are off by default. The phone page and Home Assistant need the head un
 | ![Remote page](docs/mockups/remote-page.png) |
 
 ### Made for the car's screen
-- **Everything in Settings,** in six sections: changing settings, smart charging, keys and pop-ups, rates, remote access (phone page, Home Assistant, your server) and help.
+- **Everything in Settings,** in six sections: changing settings, smart charging, keys and pop-ups, rates and battery, remote access (phone page, Home Assistant, your server) and help.
 - **Feels like the car's own apps:** taps click like the stock buttons (following the car's touch-sound setting), what you touch lights up straight away, screens slide in, and the car's top bar (time, back, home) stays visible.
 - **Smooth drawing** on the head unit's graphics chip. If anything looks wrong, switch off *Hardware drawing* in Settings > Help.
 
@@ -159,7 +161,7 @@ Updates show up in the Store the same way. The Store can lag a little behind the
 - **Changing settings is on from the start.** Kilowatch still only sends something when you tap it, or for places, full charges and Smart charging you set up. For read-only, switch off *Let Kilowatch change charge settings* in Settings > Changing settings.
 - **Smart charging learns per place,** so save your places' spots first: it needs to know where it is.
 - **Save a place's spot while parked there:** Plan > *Edit*, tap the place, *Save this spot*. Settings > Help shows whether the GPS has a position.
-- **Preconditioning needs the car on (READY)** and *Battery conditioning* switched on, which you can do from the Charge plan page.
+- **Preconditioning needs the car on (READY)** and *Battery conditioning* switched on, which you can do from the Charge plan page. The car also won't warm the battery below 20%, or in utility mode.
 - **The phone page, Home Assistant and your server need the head unit's Wi-Fi.** While it's connected to a network, wireless CarPlay can drop every minute or two, so you may want to turn it on only at home.
 - **The head unit sleeps when the car is off,** so live readings stop then. Charging that happens while it's asleep is still logged once it wakes.
 

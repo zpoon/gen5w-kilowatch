@@ -11,15 +11,19 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "0.1.1";
+    static final String ID = "0.1.2";
     static final String[] LINES = {
-        "Smart charging looks after your minimum: it never holds back a low battery (below 30%, or the level you choose), and waits only at Home.",
-        "Skip tonight, on the Charging page, puts your own schedule and limit back when plans change.",
-        "Raise your limit and tonight is planned again. If a night ends short, Smart charging pauses there and tells you.",
-        "Simpler screens: Settings in six sections, a shorter Plan page, and places with a line each for off-peak hours, departures and cost.",
-        "Not charging? Your range is now the big number, with the last session below it.",
-        "Fixed: some charges could be missing from History, mostly ones while the head unit slept.",
-        "Fixed: Smart charging could be cut short by the end of your own off-peak hours.",
+        "More accurate kWh on a battery with some wear: the car's battery health is counted in, or set your own usable size. Settings > Rates and battery.",
+        "AC charging costs now count the power lost while charging, measured on your car, so they match your bill more closely. Older sessions stay as they are.",
+        "Up to six time-of-use rates per place, and prices can be typed in cents (14 for $0.14). Plan > Edit > the place > Cost.",
+        "Fast charging now goes to 100% unless you choose less, so it doesn't stop early and cost idle fees. Presets and places you saved stay as they are.",
+        "Open Kilowatch from a star key, or by itself when you plug in: Settings > Keys and pop-ups.",
+        "Smart charging: choose the level it never holds back below (30% or more), and enter your charger's speed.",
+        "History: This month shows its dates, and Care can count from 80, 85 or 90%.",
+        "Precondition says straight away when the car won't do it: below 20%, or in utility mode.",
+        "Fixed: an update could leave your history and settings behind.",
+        "Log export says Saved only once the files are really on the drive.",
+        "Fixed: a false charge from 0% after the head unit woke while the car was asleep.",
     };
 
     /** true once after an update that brought new LINES */

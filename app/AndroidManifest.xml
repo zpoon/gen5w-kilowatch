@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.nemesis.kilowatch"
     android:versionCode="1"
-    android:versionName="0.1.1">
+    android:versionName="0.1.2">
   <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <!-- remote viewing (a page on the home network) and Home Assistant (MQTT); both off by default -->
@@ -11,8 +11,6 @@
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <!-- Save to USB: on these head units this permission gives the app the media_rw group -->
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-  <!-- "Stay awake while charging" (off by default): a wake lock while charging, a wake-up alarm while plugged in -->
-  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <!-- This head unit's activity manager checks GET_TASKS inside Activity.finish(): without it,
        the top bar's Back can crash the app (Battery Watchdog #37; HMG-API declares it too). -->
   <uses-permission android:name="android.permission.GET_TASKS" />
@@ -36,13 +34,13 @@
       </intent-filter>
     </activity>
     <service android:name=".Monitor" android:exported="false" />
-    <receiver android:name=".Awake$Alarm" android:exported="false" />
     <!-- the ★ key (kilowatch/mod.json "star_key", or Settings > Star keys): start or cancel
          preconditioning, or open the charge port (both with the same checks as the buttons) -->
     <receiver android:name=".StarKey" android:exported="true">
       <intent-filter>
         <action android:name="com.nemesis.kilowatch.action.PRECONDITION" />
         <action android:name="com.nemesis.kilowatch.action.CHARGE_PORT" />
+        <action android:name="com.nemesis.kilowatch.action.OPEN" />
       </intent-filter>
     </receiver>
     <receiver android:name=".Monitor$Boot" android:exported="true">

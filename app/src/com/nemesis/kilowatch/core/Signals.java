@@ -26,6 +26,8 @@ public final class Signals {
         "ODOMETER",
         // car on
         "EV_RDY", "VCU_RDY", "VCMS_RDY",
+        // utility mode: 2 on, as the car's own system service takes it (SystemService.IsEvUtilityMode)
+        "VCU_UTILMODUSMSTA",
         // V2L
         "VCMS_V2LMODE", "VCMS_V2L_EST_DISCHG_RMNTIME", "VCU_DTE_V2L_VAL", "CHRG_V2XDISCHRGLIMSOCVAL_SYNC",
         "VCMS_PWRDIS", "OBC_ACPWRDIS",
@@ -51,7 +53,7 @@ public final class Signals {
         // number, unit TO CHECK), battery energy total (x10), charging alarm; and the body control
         // service's charging power derating (0 normal) and power difference flag
         "HS_VCMS_EVSEPWRDIS", "HS_CCM_EVSEMAINSPWR", "HS_OBC_ACPWRDIS", "HS_XEV_BATPWRSUM_KWH",
-        "HS_VCMS_CHGALARM_STAT", "HS_VCMS_CHGALARM_SUBCODE", "BCM_VCMS_CHGPWRDERATING", "BCM_CHRG_CHGPWRDIFFFLAG",
+        "HS_VCMS_CHGALARM_STAT", "HS_VCMS_CHGALARM_SUBCODE", "HS_BMS_SOH", "BCM_VCMS_CHGPWRDERATING", "BCM_CHRG_CHGPWRDIFFFLAG",
         // efficiency
         "AVG_FCI", "TERM_AVG_FCI",
     };

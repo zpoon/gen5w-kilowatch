@@ -160,20 +160,49 @@ public final class Habits {
         return -1;
     }
 
-    /** a place's AC charging speed in kW from its sessions (median of the last 10 of an hour or more), NaN until 2 */
-    public static float rateKw(List<Sessions.Session> history, String where) {
+    /**
+     * a place's AC charging speed in kW from its sessions (median of the last 10 of an hour or more), NaN until 2.
+     * From the level's rise and the pack size used now, not the kWh logged: those may be from another size,
+     * and planning divides by this speed what it needs at the size now.
+     */
+    public static float rateKw(List<Sessions.Session> history, String where, float capKwh) {
         List<Float> r = new ArrayList<Float>();
         for (int i = history.size() - 1; i >= 0 && r.size() < 10; i--) {
             Sessions.Session s = history.get(i);
             if (!"ac".equals(s.kind) || !where.equals(s.where) || s.estimated) continue;
             float h = (s.end - s.start) / 3600000f;
             if (h < 1 || s.kwh < 3) continue;
-            float kw = s.kwh / h;
+            float kw = (s.soc1 - s.soc0) / 100f * capKwh / h;
             if (kw > 0.5f && kw < 25) r.add(kw);
         }
         if (r.size() < 2) return Float.NaN;
         Collections.sort(r);
         return r.get(r.size() / 2);
+    }
+
+    /** what a charger shows, times this, is about what reaches the battery (Wall: 84 and 87 % in owners' logs) */
+    static final float INTO_BATTERY = 1 / Wall.USUAL;
+
+    /**
+     * The speed to plan with: the owner's own figure (what the charger or the car shows while charging, NaN: none), less the
+     * losses. Never much faster than what was really seen there, so a number typed too high can't leave the car short; and
+     * not slower than that either, unless the owner's figure itself is lower (a slower charger now).
+     */
+    public static float planKw(float own, float learned) {
+        if (Float.isNaN(own)) return learned;
+        float kw = own * INTO_BATTERY;
+        if (Float.isNaN(learned)) return kw;
+        return Math.min(learned <= own ? Math.max(kw, learned) : kw, learned * 1.15f);
+    }
+
+    /** a speed the owner typed, 1-22 kW; NaN (go by what's learned) for nothing or anything else */
+    public static float typedKw(String t) {
+        try {
+            float v = Float.parseFloat(t.toLowerCase(Locale.US).replace("kw", "").replace(',', '.').trim());
+            return v >= 1 && v <= 22 ? v : Float.NaN;
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
     }
 
     /**

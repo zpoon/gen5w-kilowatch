@@ -13,6 +13,7 @@ public final class Snapshot {
     public long time;
     public State state = State.UNKNOWN;
 
+    public boolean asleep;                 // the car is asleep: every signal reads 0, nothing here is a reading
     public float soc = Float.NaN;          // %
     public int targetAc = -1, targetDc = -1; // %
     public boolean plugged, charging, fast, carOn;
@@ -26,10 +27,12 @@ public final class Snapshot {
     public boolean miles;                  // the car shows miles
     public boolean fahrenheit;             // the car shows °F (Decoder: its own setting, else region, else miles)
     public String tempUnitFrom = "";       // "car", "region" or "distance"
-    public float capacityKwh = Float.NaN;  // usable pack size, if the car says
+    public float capacityKwh = Float.NaN;  // usable pack size now (PackSize)
+    public float capacityNewKwh = Float.NaN;   // when new, if the car says
     public int v2lStopSoc = -1;
     public int v2lMinutesLeft = -1;
     public float climateW = Float.NaN, heaterW = Float.NaN, lowVoltW = Float.NaN;
+    public boolean utility;                // utility mode is on
     public boolean conditioning;           // the setting (EV settings › Battery conditioning)
     public boolean derated;                // the car says it's holding the charging power back (BCM_VCMS_CHGPWRDERATING != 0, while charging)
     public int portDoor;                   // the charge port door: 1 open, 2 closed (BCM_CDM_STATE, as the car's telematics app reads it), 0 not known
