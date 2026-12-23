@@ -14,6 +14,7 @@ final class WhatsNew {
     static final String ID = "0.1.2";
     static final String[] LINES = {
         "More accurate kWh on a battery with some wear: the car's battery health is counted in, or set your own usable size. Settings > Rates and battery.",
+        "AC charging costs now count the power lost while charging, measured on your car, so they match your bill more closely. Older sessions stay as they are.",
         "Fast charging now goes to 100% unless you choose less, so it doesn't stop early and cost idle fees. Presets and places you saved stay as they are.",
         "Open Kilowatch from a star key, or by itself when you plug in: Settings > Keys and pop-ups.",
         "Smart charging: choose the level it never holds back below (30% or more), and enter your charger's speed.",

@@ -1962,11 +1962,11 @@ final class DashView extends View {
         card(128, 24, 640, 696);
         Calendar cal = Calendar.getInstance();
         int month = cal.get(Calendar.MONTH), year = cal.get(Calendar.YEAR);
-        float kwh = 0, cost = 0, home = 0, free = 0;
+        float kwh = 0, cost = 0, home = 0, free = 0, wall = 0;
         if (h != null) for (Sessions.Session x : h) {
             cal.setTimeInMillis(x.end);
             if (cal.get(Calendar.MONTH) == month && cal.get(Calendar.YEAR) == year) {
-                kwh += x.kwh; cost += x.cost; if (!"dc".equals(x.kind)) home += x.kwh;
+                kwh += x.kwh; cost += x.cost; wall += Float.isNaN(x.wallKwh) ? x.kwh : x.wallKwh; if (!"dc".equals(x.kind)) home += x.kwh;
                 if (x.touRate == 0f) free += x.touKwh;
             }
         }
@@ -1975,7 +1975,8 @@ final class DashView extends View {
         label("This month \u00b7 " + new java.text.SimpleDateFormat("MMM", java.util.Locale.US).format(today.getTime()) + " 1" + (dom > 1 ? "\u2013" + dom : ""), 160, 70);
         float w = text(Format.num(kwh, 1), 160, 170, 72, TEXT, light, Paint.Align.LEFT);
         text("kWh", 160 + w + 8, 170, 26, DIM, regular, Paint.Align.LEFT);
-        text(Format.money(cost), 160, 260, 56, TEXT, light, Paint.Align.LEFT);
+        if (wall - kwh >= 0.05f) text("About " + Format.num(wall, 1) + " kWh with charging losses", 160, 198, 17, GREY, regular, Paint.Align.LEFT);
+        text(Format.money(cost), 160, 268, 56, TEXT, light, Paint.Align.LEFT);
         if (kwh > 0) {
             float f = home / kwh;
             r.set(160, 300, 608, 316); p.setColor(AMBER); c.drawRoundRect(r, 8, 8, p);
@@ -2078,10 +2079,10 @@ final class DashView extends View {
         text(kind(x) + (at.isEmpty() ? "" : " · " + at), 160, 120, 19, A, regular, Paint.Align.LEFT);
         float hours = (x.end - x.start) / 3600000f;
         float y = 186;
-        row("Started", Format.clock(x.start), 160, 608, y, TEXT, null); y += 56;
-        row("Ended", Format.clock(x.end), 160, 608, y, TEXT, null); y += 56;
+        row("Time", Format.clock(x.start) + " – " + Format.clock(x.end), 160, 608, y, TEXT, null); y += 56;
         row("Battery", Format.pct(x.soc0) + "% → " + Format.pct(x.soc1) + "%", 160, 608, y, TEXT, null); y += 56;
         row("Energy", Format.num(x.kwh, 1) + " kWh" + (x.estimated ? " (est.)" : ""), 160, 608, y, TEXT, null); y += 56;
+        if (x.wallKwh > x.kwh) { row("From the wall", "about " + Format.num(x.wallKwh, 1) + " kWh", 160, 608, y, TEXT, null); y += 56; }   // what the cost is for
         String costNote = !Float.isNaN(x.touRate) && x.touKwh >= 0.05f
             ? "  ·  " + Format.num(x.touKwh, 1) + " kWh " + (x.touRate <= 0 ? "free" : "at " + rateText(x.touRate))
             : Float.isNaN(x.rate) ? "" : "  ·  " + rateText(x.rate) + " here";
@@ -2508,7 +2509,7 @@ final class DashView extends View {
         row("DC (public)", String.format(java.util.Locale.US, "$%.2f/kWh", sp.getFloat("publicRate", 0.48f)), 664, 1856 + E, 230, TEXT, new Runnable() { public void run() {
             ask("DC rate, $ per kWh", String.valueOf(sp.getFloat("publicRate", 0.48f)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, rate(sp, "publicRate"));
         } });
-        wrap("Tap a rate to change it. These price every session; a place can have its own rate and free or cheap hours "
+        wrap("Tap a rate to change it. AC sessions are priced on what came from the wall, charging losses included; a place can have its own rate and free or cheap hours "
             + "(Plan, Edit, then the place).", 664, 300, 1100 + E, 20, DIM);
 
         final float own = sp.getFloat("packOwn", Float.NaN);

@@ -190,7 +190,7 @@ public final class Preview {
                     k.set(java.util.Calendar.DAY_OF_MONTH, 3 + n * 7);
                     Sessions.Session x = new Sessions.Session();
                     x.start = k.getTimeInMillis(); x.end = x.start + 3 * 3600000L; x.kind = "ac";
-                    x.soc0 = 40; x.soc1 = 80; x.kwh = 31; x.cost = 4.3f; x.where = "Home";
+                    x.soc0 = 40; x.soc1 = 80; x.kwh = 31; x.wallKwh = 35.6f; x.cost = 4.9f; x.where = "Home";
                     x.odoKm = odo; x.outC = outs[mth] + (n % 2 == 0 ? 1.5f : -1.5f);
                     fs.append(Sessions.LOG, x.csv());
                     odo += 40 / 100f * Decoder.DEFAULT_CAPACITY_KWH * miKwh[mth] * 1.609344f;   // 80 % -> 40 % again

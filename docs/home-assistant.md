@@ -58,7 +58,7 @@ Go to **Settings > Devices & services > MQTT** and open the **Kilowatch** device
 | AC charge limit, DC charge limit | % |
 | Range, Odometer | Miles or km, as the car shows |
 | Energy this session | kWh, while charging |
-| Energy this month, Charging cost this month | kWh, and in your own currency |
+| Energy this month, Charging cost this month | kWh into the battery, and in your own currency (AC counts charging losses) |
 | Energy in free hours this month | kWh, if one of your places has free hours |
 | Battery temperature (lowest cell), Outside temperature | Home Assistant shows them in your unit |
 | Driving efficiency | mi/kWh or kWh/100 km |
