@@ -52,11 +52,15 @@ final class ClimateTimer {
     private static final int KEEP_MODE = 3;       // the update app's "scheduled download" keep-power mode
     private static final long REARM_MS = 60000L;   // the timer seems to run from the power cut, not from when it was set: keep it fresh
 
+    private static final int BATTERY = 15, TIMER = 18;   // start reasons: the 12 V check, our timer
+
     static volatile boolean busy;                 // a run is on, from its first step to its last
     static volatile long until;                   // climate runs until then; 0 while it starts or stops
     private static volatile boolean stop;
     private static long armedAt, armedFor, lastTick;
     private static boolean wasOn, recovered;
+    private static int reason = -1;               // why the head unit started (logBoot)
+    private static boolean checked;
     private static PowerManager.WakeLock hold;
 
     // ------------------------------------------------------------ the plan
@@ -95,6 +99,8 @@ final class ClimateTimer {
         if (busy) return;
         if (!p.on || !CarWriter.allowed(c)) { disarm(c); release(); wasOn = s.carOn; return; }
         if (!Sessions.clockSet(now)) return;
+        long up = android.os.SystemClock.elapsedRealtime();
+        if (!checked && !s.carOn && reason == BATTERY && up > 50000 && up < 240000 && !p.soon(now, tz) && p.due(now, tz) == 0) { checked = true; check(c, now); return; }
 
         long missed = p.missed(now, tz);
         if (missed > 0) {
@@ -112,6 +118,10 @@ final class ClimateTimer {
             } else start(c, p, due);
             return;
         }
+        // woken for it by the timer: right away, a few minutes early. When the car itself asked for its
+        // network on a parked car (and got it) it was 16 s after the start; ours at the set time, 3 min
+        // after it, never came on (notes, "Third run")
+        if (reason == TIMER && !s.carOn && up < 120000 && p.soon(now, tz)) { start(c, p, p.next(now, tz)); return; }
         if (p.soon(now, tz)) hold(c); else release();
         // the wake is set as the car goes off, after every sleep, when the plan changes, and
         // every minute in between, so whatever it counts from, it's at most about a minute late
@@ -227,7 +237,7 @@ final class ClimateTimer {
         final boolean defrost = p.defrost;
         new Thread(new Runnable() {
             public void run() {
-                CarWriter.log(c, "timed climate: start (" + (due > 0 ? "at its time" : "owner") + "), temperature " + temp + ", defrost " + defrost + ", " + run + " min");
+                CarWriter.log(c, "timed climate: start (" + (due == 0 ? "owner" : due > System.currentTimeMillis() ? "as the head unit woke for it" : "at its time") + "), temperature " + temp + ", defrost " + defrost + ", " + run + " min");
                 String text;
                 try {
                     text = ClimateRun.run(new Real(c), new ClimateRun.Control() {
@@ -238,6 +248,35 @@ final class ClimateTimer {
                     text = "Climate: " + HevSource.root(t);
                 }
                 finish(c, text);
+            }
+        }, "kilowatch-climate").start();
+    }
+
+    /**
+     * The car wakes the head unit about 30 min after it's parked to check its 12 V battery, and puts its
+     * network on for 20 s by itself. Once that's off again, ours is tried: at most once a day, only the
+     * network, off again at once. If it comes on here but not after the timer, it's the start that
+     * matters and not how we ask. For finding that out; goes once climate works.
+     */
+    private static void check(final Context c, final long now) {
+        if (now - prefs(c).getLong("climateCheck", 0) < 20 * 3600000L) return;
+        prefs(c).edit().putLong("climateCheck", now).commit();
+        busy = true; stop = false;
+        new Thread(new Runnable() {
+            public void run() {
+                CarWriter.log(c, "timed climate: network check (the car woke for its 12 V check)");
+                try {
+                    Real car = new Real(c);
+                    for (int i = 0; i < 30 && car.networkOn(); i++) car.sleep(1000);
+                    if (car.networkOn()) car.log("network check: left alone, the car still has it on");
+                    else ClimateRun.tryNetwork(car, new ClimateRun.Control() {
+                        public boolean stopped() { return !CarWriter.allowed(c); }
+                        public void running(long t) { }
+                    });
+                } catch (Throwable t) {
+                    CarWriter.log(c, "timed climate: network check: " + HevSource.root(t));
+                }
+                busy = false;
             }
         }, "kilowatch-climate").start();
     }
@@ -302,9 +341,9 @@ final class ClimateTimer {
             set(bcm, BCM, "requestPreCranking", new Class<?>[] { boolean.class }, true);
         }
 
-        public void network(boolean on) throws Exception {
+        public void network(boolean on, int relay) throws Exception {
             if (on) {
-                set(can, CAN, "sendIG3RlyMode", new Class<?>[] { byte.class }, (byte) 3);
+                set(can, CAN, "sendIG3RlyMode", new Class<?>[] { byte.class }, (byte) relay);
                 set(can, CAN, "requestTMUIG3DrvState", new Class<?>[] { int.class }, 1);
                 set(ev, EV, "reqEVIG3Change", new Class<?>[] { boolean.class }, true);
                 return;
@@ -382,7 +421,8 @@ final class ClimateTimer {
     private static void logBoot(Context c) {
         try {
             Object sys = service("SYSTEM_SERVICE", "com.hkmc.micom.ISystemService");
-            Awake.log(c, "start reason " + Class.forName("com.hkmc.micom.ISystemService").getMethod("getMicomBootMode").invoke(sys));
+            reason = (Integer) Class.forName("com.hkmc.micom.ISystemService").getMethod("getMicomBootMode").invoke(sys);
+            Awake.log(c, "start reason " + reason);
         } catch (Throwable ignored) { }
     }
 

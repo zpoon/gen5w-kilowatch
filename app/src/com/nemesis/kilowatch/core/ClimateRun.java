@@ -18,8 +18,8 @@ public final class ClimateRun {
         void keepPower(boolean on) throws Exception;
         /** wakes the car's body bus, as the telematics app does before it asks for the network */
         void wakeBus() throws Exception;
-        /** the car's network with the car off (IG3), as the telematics app asks for it */
-        void network(boolean on) throws Exception;
+        /** the car's network with the car off (IG3), as the telematics app asks for it; relay: the mode it sends with that, 0 for off */
+        void network(boolean on, int relay) throws Exception;
         boolean networkOn() throws Exception;
         /** 1 READY, 0 not, -1 unknown */
         int ready() throws Exception;
@@ -52,6 +52,13 @@ public final class ClimateRun {
         public final String text;
         Result(boolean ran, String text) { this.ran = ran; this.text = text; }
     }
+
+    /**
+     * The relay modes to ask with, in turn. 0 is what the car's own 12 V check sends (its IG3Checker,
+     * mode 4), and the network came on with it at once on a parked car; 3 is the phone app's climate
+     * start, 1 its status refresh (notes/vehicle-commands.md, "Third run").
+     */
+    static final int[] RELAY = { 0, 3, 1 };
 
     private static final long STEP = 2000, WATCH = 5000;
 
@@ -109,7 +116,16 @@ public final class ClimateRun {
         return left == null ? r : new Result(r.ran, r.text + " " + left);
     }
 
-    /** asks for the car's network, three times over 20 s as the telematics app does */
+    /** only the network: asks for it, says in the log what came of it, and lets it go again */
+    public static boolean tryNetwork(Car car, Control ctl) {
+        String no;
+        try { no = open(car, ctl); } catch (Exception e) { no = why(e); }
+        car.log(no == null ? "network check: it came on" : "network check: " + no);
+        try { car.network(false, 0); } catch (Exception e) { car.log("network check, off: " + why(e)); }
+        return no == null;
+    }
+
+    /** asks for the car's network, three times over 21 s as the telematics app does */
     private static String open(Car car, Control ctl) throws Exception {
         try {
             car.wakeBus();
@@ -117,11 +133,12 @@ public final class ClimateRun {
             car.log("waking the bus: " + why(e));
         }
         car.sleep(1000);   // what the car's own remote lock leaves between the two
-        for (int i = 0; i < 20; i++) {
-            if (i % 3 == 0 && i < 9) car.network(true);
+        for (int i = 0; i < 7 * RELAY.length; i++) {
+            int relay = RELAY[i / 7];
+            if (i % 7 == 0) car.network(true, relay);
             car.sleep(1000);
             if (ctl.stopped()) return "stopped.";
-            if (car.networkOn()) { car.sleep(3000); return null; }   // the readings come in after it
+            if (car.networkOn()) { car.log("the network came on with relay mode " + relay + ", after " + (i % 7 + 1) + " s"); car.sleep(3000); return null; }   // the readings come in after it
         }
         return "the car's network didn't wake up.";
     }
@@ -164,7 +181,7 @@ public final class ClimateRun {
             }
             try { car.stopEnd(); } catch (Exception e) { bad = why(e); }
         }
-        try { car.network(false); } catch (Exception e) { bad = why(e); }
+        try { car.network(false, 0); } catch (Exception e) { bad = why(e); }
         try { car.keepPower(false); } catch (Exception e) { bad = why(e); }
         if (bad != null) car.log("putting things back: " + bad);
         return bad == null ? null : "Something didn't go back as it was: " + bad;

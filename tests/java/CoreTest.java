@@ -608,7 +608,8 @@ public class CoreTest {
         public void keepPower(boolean on) { keep = on; d(on ? "keep" : "letgo"); }
         boolean wakeThrows;
         public void wakeBus() { d("wake"); if (wakeThrows) throw new IllegalStateException("no such call"); }
-        public void network(boolean on) { if (!on || netWorks) net = on; d(on ? "net" : "netoff"); }
+        int needs = -1;   // the relay mode it takes, -1 any
+        public void network(boolean on, int relay) { if (!on || (netWorks && (needs < 0 || needs == relay))) net = on; d(on ? "net" + relay : "netoff"); }
         public boolean networkOn() { return net; }
         public int ready() { return readyAt >= 0 && mins() >= readyAt ? 1 : ready; }
         public boolean park() { return park; }
@@ -638,7 +639,7 @@ public class CoreTest {
         ClimateCar c = new ClimateCar();
         ClimateRun.Result r = ClimateRun.run(c, go, 16, true, 10);
         check(r.ran && r.text.equals("Climate ran for 10 min."), "a normal run: " + r.text);
-        check(c.did.toString().equals("keep wake net start16d " + back), "asked in the car's own order, all put back: " + c.did);
+        check(c.did.toString().equals("keep wake net0 start16d " + back), "asked in the car's own order, all put back: " + c.did);
         check(!c.air && !c.net && !c.keep, "nothing left on");
         check(until[0] > 0, "the screen knows until when");
 
@@ -658,7 +659,14 @@ public class CoreTest {
         }
         c = new ClimateCar(); c.netWorks = false;
         r = ClimateRun.run(c, go, 16, false, 10);
-        check(!r.ran && c.did.toString().equals("keep wake net net net netoff letgo "), "network never up: bus woken, three tries, then let go: " + c.did);
+        check(!r.ran && c.did.toString().equals("keep wake net0 net3 net1 netoff letgo "), "network never up: bus woken, three tries, then let go: " + c.did);
+        c = new ClimateCar(); c.needs = 3;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(r.ran && c.did.toString().startsWith("keep wake net0 net3 start16 "), "takes only mode 3: found on the second try");
+        c = new ClimateCar();
+        check(ClimateRun.tryNetwork(c, go) && c.did.toString().equals("wake net0 netoff ") && !c.net, "network check: on, and off again, nothing else");
+        c = new ClimateCar(); c.netWorks = false;
+        check(!ClimateRun.tryNetwork(c, go) && c.did.toString().endsWith("net1 netoff "), "network check failing: let go all the same");
         c = new ClimateCar(); c.wakeThrows = true;
         r = ClimateRun.run(c, go, 16, false, 10);
         check(r.ran, "the bus can't be woken: the network is still tried");

@@ -524,3 +524,19 @@ didn't wake up". Everything was taken back at 5:40:21; climate itself was never 
 - It starts nothing: starting is a request of its own (`requestStartEngine`), never called here.
 - The app only ever sends true, so nothing is taken back. `BCMService` drops it on a car without `isSupportMMCAN()`: logged.
 - Sent once per run, before the first network request, then 1 s. If the call fails, the network is asked for anyway.
+
+## Third run (2026-12-22, 9:00 PM), and the car doing it itself
+
+- The timer is now on time: set for 9:00 (3 min early), cold boot about 8:56:55, start reason 18.
+- `requestPreCranking` does nothing on this car: `isSupportMMCAN()` is false, `BCMService` drops it ("Not Support MMCAN").
+- The network didn't come on, asked for with relay mode 3 at 9:00:05, :08 and :11. The car was fully asleep: every EV reading was 0.
+- **The same evening the car's own software put it on three times** (7:26:22, 7:56:41, 8:51:12), parked and off, with start
+  reason 15 (`BATT_STATUS_ALARM`), each about 30 min after switch-off or the last one. One `TMU requested IG3 Control : true`,
+  `IG3TMUControlPin: 0` as for ours, then `IGN3Wire : true` within 0.1 s; off again 20 s later. So that pin's 0 isn't a no, and no
+  subscription is needed.
+- That is most likely `SASBatteryStatusWarningMGR` (`safetyAndSecurity/Mgr/ax`, `ai`; its own log lines aren't in ours): `IG3Checker.e(4)`,
+  which sends `sendIG3RlyMode(0)`, `requestTMUIG3DrvState(1)`, `reqEVIG3Change(true)`.
+- What was different from ours: relay mode 0, not 3; asked about 16 s after the start, not 3 min; and the start reason (the car may be awake already).
+- So now: relay modes 0, 3 and 1 in turn, 7 s each (all three values the telematics app sends itself; 0 is also "off"), as soon as the timer
+  has woken the head unit. And a check on a reason 15 start, once a day with Timed climate on: once the car's own network is off again,
+  ours is asked for and let go. It tells the start reason apart from how it's asked. To be removed once climate works.
