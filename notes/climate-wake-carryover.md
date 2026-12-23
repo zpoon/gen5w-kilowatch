@@ -117,3 +117,13 @@ A shared scheduler for this, Nightshift (github.com/zpoon/gen5w-nightshift), exi
 - `TMUService.requestPreCranking` is another message (`c5 4b 00 4b 21`), only for head units whose product name says "cs". Not these cars. **[code]**
 - Not known: what the MICOM does with it while its own CAN is down. It answered "BCAN_VALID 0" and nothing woke after 6 of them **[seen]**. Only its firmware can say.
 - An Ioniq 6 owner starts climate the same way right after locking, head unit still on, and needs the same IG3 request 3 times.
+
+## Wire recordings of Bluelink commands (2026-12-23)
+
+Source: github.com/tylerharvey/Ioniq5_CAN (MIT), `CAN_logs/WiCAN_MITM`: a recorder between an Ioniq 5's head unit and the car, so each side's messages can be told apart. Read by us; the message meanings are our reading, matched to the stock code's order and timing.
+
+- **Climate start:** the head unit sets one bit in 0x4F1 (byte 2, 0x10). The EV computers appear on the bus 0.07-0.08 s later (5 of 5 climate recordings that show it). About 1 s after the bit, 0x4A2 carries the climate command. No burst before it, so no `requestPreCranking`, as the code said. **[seen]**
+- So 0x4F1's bit is most likely `requestTMUIG3DrvState(1)`. It stays on about 8 s, then goes off; the EV computers stay on after that. **[guess for the name]**
+- **Remote lock/unlock:** a first burst in 0x4A2 (byte 4, 0xC3 -> 0x43 for 0.12 s), then the real command 1.0 s later: the order and gap of `requestPreCranking`. Nothing new appears on either car bus in that second; the EV computers come up about 0.08 s after the real command (3 of 3). So with the network awake the pre-crank does nothing visible. **[seen; that the burst is the pre-crank: guess]**
+- **Going to sleep:** two recordings end the same way: the car side's 0x516 and 0x561 change state, then both sides fall silent together. It looks like the car's gateway decides and the head unit follows. **[guess]**
+- **Not in any recording:** a wake from silence. In every one the network is already awake at the first message. A recording started before a Bluelink climate start on a car asleep for hours would show which side speaks first, which is the open question.
