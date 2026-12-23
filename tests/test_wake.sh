@@ -12,6 +12,8 @@ cat > "$T/bin/logcat" <<'X'
 echo "12-22 17:40:00.100 V/HEVService(  620): TMU requested IG3 Control : true"
 echo "12-22 17:40:00.120 V/HEVService(  620): [onEVIG3Responded] IG3TMUControlPin: 1, true"
 echo "12-22 17:40:00.130 V/HEVService(  620): TMU/APP->HEVService_[getHEVStatus] flag: X, return: 1"
+echo "12-22 17:40:01.000 D/TM_HSCANPacketRunner(  805): new buffer = [de][ad]"
+echo "12-22 17:40:01.100 D/TM_HSCANPacketRunner(  805): Send packet error : mConnected is false, mSocketConnected : true"
 echo "12-22 17:40:02.000 I/[IG3Checker](  805): Done. IG3 -> On"
 X
 chmod +x "$T/bin/"*
@@ -21,7 +23,8 @@ fail() { echo "FAIL $*"; cat "$T/data/files/wake.log"; exit 1; }
 run() { rm -f "$T/am"; $SH "$ROOT/package/svc/climate-wake.sh"; }
 now=$(date +%s); req="$T/data/files/climate-wake"
 run; [ ! -f "$T/am" ] || fail "nothing asked: nothing done"
-[ "$(grep -c 'network: ' "$T/data/files/wake.log")" = 3 ] || fail "the network's lines, and only those"
+[ "$(grep -c 'network: ' "$T/data/files/wake.log")" = 4 ] || fail "the network's lines, and only those"
+grep -q "new buffer" "$T/data/files/wake.log" && fail "raw messages are never logged"
 echo $((now + 600)) > "$req"; run; [ ! -f "$T/am" ] || fail "not before its time"
 echo $((now - 1300)) > "$req"; run; [ ! -f "$T/am" ] || fail "not long after it"
 echo "rubbish" > "$req"; run; [ ! -f "$T/am" ] || fail "a damaged file does nothing"

@@ -29,7 +29,8 @@ import java.util.TimeZone;
  *   telematics app sends for the phone app's remote start, which needs no cable;
  * - before that, waking the body bus: requestPreCranking(true), which that app sends before the
  *   IG3 request when it refreshes the car's status, and the car's service before a remote lock,
- *   lights or heating. It starts nothing: starting is requestStartEngine, never called here;
+ *   lights or heating. It starts nothing: starting is requestStartEngine, never called here.
+ *   Then requestVehicleStatusReq(1), that app's next step, which only asks for the car's status;
  * - the car's network with the car off: that app's IG3 request (its IG3Checker), on and off;
  * - waking the head unit: setDownloadReservationWithMinute, the power controller's timer the
  *   car's update app sets on switch-off for a scheduled download (hours and minutes from now,
@@ -337,8 +338,13 @@ final class ClimateTimer {
         /** only ever true, as the telematics app sends it; it never sends false */
         public void wakeBus() throws Exception {
             Object bcm = service("BCM_SERVICE", BCM);
-            log("body bus supported: " + Class.forName(BCM).getMethod("isSupportMMCAN").invoke(bcm));   // false: the service drops the request
-            set(bcm, BCM, "requestPreCranking", new Class<?>[] { boolean.class }, true);
+            log("body bus supported: " + bus(bcm));   // false: the service drops the first request
+            Exception first = null;
+            try { set(bcm, BCM, "requestPreCranking", new Class<?>[] { boolean.class }, true); } catch (Exception e) { first = e; }
+            // the telematics app's next step in its status refresh: asks the body for the car's status, and isn't
+            // dropped. Only ever 1, as that app sends it
+            set(bcm, BCM, "requestVehicleStatusReq", new Class<?>[] { byte.class }, (byte) 1);
+            if (first != null) throw first;
         }
 
         public void network(boolean on, int relay) throws Exception {
@@ -423,8 +429,12 @@ final class ClimateTimer {
             Object sys = service("SYSTEM_SERVICE", "com.hkmc.micom.ISystemService");
             reason = (Integer) Class.forName("com.hkmc.micom.ISystemService").getMethod("getMicomBootMode").invoke(sys);
             Awake.log(c, "start reason " + reason);
+            Awake.log(c, "body bus supported: " + bus(service("BCM_SERVICE", "com.hkmc.bcm.IBCMService")));
         } catch (Throwable ignored) { }
     }
+
+    /** the body control service's own flag; it comes from the MICOM's reply on which buses are valid, so it may be false while the car sleeps */
+    private static Object bus(Object bcm) throws Exception { return Class.forName("com.hkmc.bcm.IBCMService").getMethod("isSupportMMCAN").invoke(bcm); }
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
 }

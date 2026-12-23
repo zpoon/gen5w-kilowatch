@@ -108,6 +108,8 @@ public final class Monitor extends Service {
         }
     };
 
+    private Boolean asleep;
+
     private void sample() {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
@@ -120,6 +122,7 @@ public final class Monitor extends Service {
             int n = sessions.dropFromZero();
             if (n > 0) CarWriter.log(this, "history: " + n + " charge from 0% taken out (the car was asleep and read 0)");
         }
+        if (asleep == null || asleep != s.asleep) { asleep = s.asleep; Awake.log(this, s.asleep ? "car asleep: every signal is 0" : "car awake: signals read"); }
         if (s.asleep) {   // no readings: nothing is logged, compared or sent to the car on zeros
             Awake.tick(this, s);
             ClimateTimer.step(this, s);
