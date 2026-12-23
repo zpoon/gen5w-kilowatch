@@ -667,6 +667,17 @@ public class CoreTest {
         check(ClimateRun.tryNetwork(c, go) && c.did.toString().equals("wake net0 netoff ") && !c.net, "network check: on, and off again, nothing else");
         c = new ClimateCar(); c.netWorks = false;
         check(!ClimateRun.tryNetwork(c, go) && c.did.toString().endsWith("net1 netoff "), "network check failing: let go all the same");
+        c = new ClimateCar(); c.net = true;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(r.ran && c.did.toString().equals("keep net0 start16 " + back), "network on already: taken over, no waking");
+        c = new ClimateCar() { int n; boolean cut; public void start(int temp, boolean d) { if (++n > 1) super.start(temp, d); else d("lost"); }
+            public void sleep(long ms) { super.sleep(ms); if (n == 1 && !cut) { cut = true; net = false; } } };
+        c.net = true;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(r.ran && c.did.toString().equals("keep net0 lost net0 start16 " + back), "the car's check ends and takes the network: asked again, climate too: " + c.did);
+        c = new ClimateCar() { boolean cut; public void sleep(long ms) { super.sleep(ms); if (mins() >= 3 && !cut) { cut = true; net = false; } } };
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(r.ran && r.text.equals("Climate ran for 10 min.") && c.net == false && c.did.toString().contains("start16 net0 stop"), "network lost in the middle: asked again: " + c.did);
         c = new ClimateCar(); c.wakeThrows = true;
         r = ClimateRun.run(c, go, 16, false, 10);
         check(r.ran, "the bus can't be woken: the network is still tried");

@@ -100,7 +100,10 @@ final class ClimateTimer {
         if (busy) return;
         if (!p.on || !CarWriter.allowed(c)) { disarm(c); release(); wasOn = s.carOn; return; }
         if (!Sessions.clockSet(now)) return;
-        long up = android.os.SystemClock.elapsedRealtime();
+        long up = android.os.SystemClock.elapsedRealtime(), soonest = p.next(now, tz);
+        // the car woke itself for its 12 V check, with its network on for 20 s: a start in the next 10 min
+        // goes now, while it's there (notes, "Fourth run")
+        if (reason == BATTERY && !s.carOn && up < 120000 && soonest > now && soonest - now <= 600000L) { start(c, p, soonest); return; }
         if (!checked && !s.carOn && reason == BATTERY && up > 50000 && up < 240000 && !p.soon(now, tz) && p.due(now, tz) == 0) { checked = true; check(c, now); return; }
 
         long missed = p.missed(now, tz);
@@ -238,7 +241,7 @@ final class ClimateTimer {
         final boolean defrost = p.defrost;
         new Thread(new Runnable() {
             public void run() {
-                CarWriter.log(c, "timed climate: start (" + (due == 0 ? "owner" : due > System.currentTimeMillis() ? "as the head unit woke for it" : "at its time") + "), temperature " + temp + ", defrost " + defrost + ", " + run + " min");
+                CarWriter.log(c, "timed climate: start (" + (due == 0 ? "owner" : due > System.currentTimeMillis() ? "early, start reason " + reason : "at its time") + "), temperature " + temp + ", defrost " + defrost + ", " + run + " min");
                 String text;
                 try {
                     text = ClimateRun.run(new Real(c), new ClimateRun.Control() {

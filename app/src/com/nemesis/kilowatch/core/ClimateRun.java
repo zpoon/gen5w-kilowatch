@@ -83,10 +83,13 @@ public final class ClimateRun {
             } else {
                 asked = true;   // before it's sent: a failed call may still have reached the car
                 car.start(temp, defrost);
-                boolean on = false;
+                boolean on = false, lost = false;
                 for (long t = 0; t < 60000 && !on && !ctl.stopped(); t += STEP) {
                     car.sleep(STEP);
                     on = blowing(car);
+                    if (on) break;
+                    if (!keep(car)) lost = true;
+                    else if (lost) { lost = false; car.log("asking for climate again"); car.start(temp, defrost); }   // it may have been lost with the network
                 }
                 if (!on) {
                     r = new Result(false, ctl.stopped() ? "Stopped before climate started." : "The car didn't start climate.");
@@ -103,6 +106,7 @@ public final class ClimateRun {
                         if (car.ready() == 1) { driving = true; end = "Climate ran until the car was switched on."; break; }
                         float soc = car.soc();
                         if (!Float.isNaN(soc) && soc < ClimatePlan.MIN_SOC) { end = "Climate stopped: the battery is below " + ClimatePlan.MIN_SOC + "%."; break; }
+                        keep(car);
                         off = blowing(car) ? 0 : off + 1;
                         if (off >= 3) { end = "The car ended climate early."; break; }
                     }
@@ -116,6 +120,19 @@ public final class ClimateRun {
         return left == null ? r : new Result(r.ran, r.text + " " + left);
     }
 
+    private static int relay;   // what the network last came on with
+
+    /**
+     * Asks for the network again when it has gone off during a run: the car's own 12 V check lets it go
+     * after 20 s, ours or not. False while it's off.
+     */
+    private static boolean keep(Car car) throws Exception {
+        if (car.networkOn()) return true;
+        car.log("the network went off: asking again");
+        car.network(true, relay);
+        return false;
+    }
+
     /** only the network: asks for it, says in the log what came of it, and lets it go again */
     public static boolean tryNetwork(Car car, Control ctl) {
         String no;
@@ -127,6 +144,12 @@ public final class ClimateRun {
 
     /** asks for the car's network, three times over 21 s as the telematics app does */
     private static String open(Car car, Control ctl) throws Exception {
+        if (car.networkOn()) {   // the car has it on for its own check: take it over while it's there
+            relay = RELAY[0];
+            car.log("the network is on already");
+            car.network(true, relay);
+            return null;
+        }
         try {
             car.wakeBus();
         } catch (Exception e) {   // the network may come on without it
@@ -134,7 +157,7 @@ public final class ClimateRun {
         }
         car.sleep(1000);   // what the car's own remote lock leaves between the two
         for (int i = 0; i < 7 * RELAY.length; i++) {
-            int relay = RELAY[i / 7];
+            relay = RELAY[i / 7];
             if (i % 7 == 0) car.network(true, relay);
             car.sleep(1000);
             if (ctl.stopped()) return "stopped.";

@@ -557,3 +557,17 @@ didn't wake up". Everything was taken back at 5:40:21; climate itself was never 
 - **The car's own wakes stop after 2 hours:** 9 of 10 chains in the owner's log are exactly 4 cold starts 30:20 apart. No help for a morning start.
 - `setTmuRdy` (EV app, `0xc14`) tells the car whether its telematics are ready, depending on a setting we haven't traced. The network came on without
   a subscription, but the car might still refuse climate over it: look here if the network works and climate doesn't.
+
+## Fourth run (2026-12-22, 10:00 PM): not how, but when
+
+Build #135. The car's own 12 V check cold booted the head unit at 9:54:16 (reason 15), which then stayed up for the 10:00 start.
+
+- **In one and the same start** the car's request at 9:54:31 brought the network on within 0.1 s, and ours at 10:00:03 (relay mode 0, then 3 and 1,
+  7 s each) didn't. So it isn't the start reason, nor how it's asked: both stock battery routines (`safetyAndSecurity/Mgr/ai`, `c/a/z`
+  `BattDischargeNotiIG3Mgr`) use `IG3Checker.e(4)`, relay mode 0, the same three calls.
+- What's left is when: 15 s after the start, against 5 1/2 min. Most likely the bus is still awake then, and nobody hears us later.
+- `isSupportMMCAN()` was true this time (false after the timer's start), and `requestPreCranking` did go out: it didn't help by itself.
+- Since the next build: a start within 10 min of the car's own wake goes at once and takes over the network while it's on, which also tries climate
+  itself for the first time; and the network is asked for again when it drops during a run (that check lets it go after 20 s).
+- The plan for the next run, one parking: starts 35 and 50 min after switching off. The first is caught by the car's own wake at 30 min,
+  the second by our timer at 47 min, asked about 25 s after the start with the status request before it.
