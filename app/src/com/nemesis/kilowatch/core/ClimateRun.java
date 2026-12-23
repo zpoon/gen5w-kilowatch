@@ -18,6 +18,8 @@ public final class ClimateRun {
         void keepPower(boolean on) throws Exception;
         /** wakes the car's body bus, as the telematics app does before it asks for the network */
         void wakeBus() throws Exception;
+        /** the car answers: its bus is awake, or was when the head unit started. False after our own timer (notes, "Quick test on the car") */
+        boolean awake() throws Exception;
         /** the car's network with the car off (IG3), as the telematics app asks for it; relay: the mode it sends with that, 0 for off */
         void network(boolean on, int relay) throws Exception;
         boolean networkOn() throws Exception;
@@ -61,6 +63,7 @@ public final class ClimateRun {
     static final int[] RELAY = { 0, 3, 1 };
 
     private static final long STEP = 2000, WATCH = 5000;
+    static final int WAKES = 4;
 
     private ClimateRun() { }
 
@@ -133,15 +136,6 @@ public final class ClimateRun {
         return false;
     }
 
-    /** only the network: asks for it, says in the log what came of it, and lets it go again */
-    public static boolean tryNetwork(Car car, Control ctl) {
-        String no;
-        try { no = open(car, ctl); } catch (Exception e) { no = why(e); }
-        car.log(no == null ? "network check: it came on" : "network check: " + no);
-        try { car.network(false, 0); } catch (Exception e) { car.log("network check, off: " + why(e)); }
-        return no == null;
-    }
-
     /** asks for the car's network, three times over 21 s as the telematics app does */
     private static String open(Car car, Control ctl) throws Exception {
         if (car.networkOn()) {   // the car has it on for its own check: take it over while it's there
@@ -150,20 +144,39 @@ public final class ClimateRun {
             car.network(true, relay);
             return null;
         }
-        try {
-            car.wakeBus();
-        } catch (Exception e) {   // the network may come on without it
-            car.log("waking the bus: " + why(e));
-        }
+        boolean awake = awake(car);
+        wake(car);
         car.sleep(1000);   // what the car's own remote lock leaves between the two
+        // asleep: asked again every 3 s, as the stock surround view does, until it answers
+        for (int n = 1; !awake && n <= WAKES; n++) {
+            for (int i = 0; i < 3 && !awake; i++) {
+                if (ctl.stopped()) return "stopped.";
+                car.sleep(1000);
+                awake = awake(car);
+            }
+            if (awake) car.log("the car answered after " + n + " wake-up requests");
+            else if (n < WAKES) wake(car);
+            else car.log("the car didn't answer " + n + " wake-up requests");
+        }
         for (int i = 0; i < 7 * RELAY.length; i++) {
             relay = RELAY[i / 7];
-            if (i % 7 == 0) car.network(true, relay);
+            if (i % 7 == 0) {
+                if (!awake && i > 0) wake(car);
+                car.network(true, relay);
+            }
             car.sleep(1000);
             if (ctl.stopped()) return "stopped.";
             if (car.networkOn()) { car.log("the network came on with relay mode " + relay + ", after " + (i % 7 + 1) + " s"); car.sleep(3000); return null; }   // the readings come in after it
         }
         return "the car's network didn't wake up.";
+    }
+
+    private static boolean awake(Car car) {
+        try { return car.awake(); } catch (Exception e) { return false; }
+    }
+
+    private static void wake(Car car) {
+        try { car.wakeBus(); } catch (Exception e) { car.log("waking the bus: " + why(e)); }   // the network may come on without it
     }
 
     private static String check(Car car) throws Exception {

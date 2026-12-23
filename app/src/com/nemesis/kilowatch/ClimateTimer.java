@@ -32,6 +32,8 @@ import java.util.TimeZone;
  *   IG3 request when it refreshes the car's status, and the car's service before a remote lock,
  *   lights or heating. It starts nothing: starting is requestStartEngine, never called here.
  *   Then requestVehicleStatusReq(1), that app's next step, which only asks for the car's status;
+ *   While the car sleeps the service drops the first of those, so the same message goes out
+ *   directly ({@link Real#wakeDirect}: those exact bytes, nothing else; owner's OK, 2026-12-22);
  * - the car's network with the car off: that app's IG3 request (its IG3Checker), on and off;
  * - waking the head unit: setDownloadReservationWithMinute, the power controller's timer the
  *   car's update app sets on switch-off for a scheduled download (hours and minutes from now,
@@ -62,7 +64,6 @@ final class ClimateTimer {
     private static long armedAt, armedFor, lastTick;
     private static boolean wasOn, recovered;
     private static int reason = -1;               // why the head unit started (logBoot)
-    private static boolean checked;
     private static PowerManager.WakeLock hold;
 
     // ------------------------------------------------------------ the plan
@@ -107,7 +108,6 @@ final class ClimateTimer {
         // the car woke itself for its 12 V check, with its network on for 20 s: a start in the next 10 min
         // goes now, while it's there (notes, "Fourth run")
         if (reason == BATTERY && !s.carOn && up < 120000 && soonest > now && soonest - now <= 600000L) { start(c, p, soonest); return; }
-        if (!checked && !s.carOn && reason == BATTERY && up > 50000 && up < 240000 && !p.soon(now, tz) && p.due(now, tz) == 0) { checked = true; check(c, now); return; }
 
         long missed = p.missed(now, tz);
         if (missed > 0) {
@@ -294,7 +294,11 @@ final class ClimateTimer {
         long since = Sessions.clockSet(now) ? now - prefs(c).getLong(TEST_AT, now) : -1;
         boolean fresh = !tried && up < ClimateTest.BOOT && (reason == TIMER || reason == BATTERY);
         switch (ClimateTest.next(step, s.carOn ? -1 : up - testOff, since, fresh)) {
-            case HOLD: hold(c); return;
+            case NEXT:   // switched off: the tries come after our timer
+                prefs(c).edit().putInt(TEST, ClimateTest.TIMER).commit();
+                CarWriter.log(c, "timed climate: quick test, the car is off");
+                armedAt = 0;
+                return;
             case ARM:
                 if (armedAt == 0 || up - armedAt > REARM_MS || armedAt > up) { testArm(c, ClimateTest.WAKE); armedAt = up; }
                 return;
@@ -339,7 +343,7 @@ final class ClimateTimer {
     private static synchronized void testDone(Context c, int step, boolean ran, String text) {
         SharedPreferences pr = prefs(c);
         String so = pr.getString(TEST_SAID, "");
-        pr.edit().putBoolean(OWNED, false).putString(TEST_SAID, so + (so.length() == 0 ? "" : " ") + step + ": " + text).commit();
+        pr.edit().putBoolean(OWNED, false).putString(TEST_SAID, so + (so.length() == 0 ? "" : " ") + (step - 1) + ": " + text).commit();
         until = 0;
         busy = false;
         armedAt = 0;   // the next reading sets the next wake
@@ -358,35 +362,6 @@ final class ClimateTimer {
                 new Class<?>[] { boolean.class, int.class, int.class }, true, 0, minutes);
         } catch (Throwable t) { err = ", not set: " + HevSource.root(t); }
         Awake.log(c, "quick test: wake in " + minutes + " min" + err);
-    }
-
-    /**
-     * The car wakes the head unit about 30 min after it's parked to check its 12 V battery, and puts its
-     * network on for 20 s by itself. Once that's off again, ours is tried: at most once a day, only the
-     * network, off again at once. If it comes on here but not after the timer, it's the start that
-     * matters and not how we ask. For finding that out; goes once climate works.
-     */
-    private static void check(final Context c, final long now) {
-        if (now - prefs(c).getLong("climateCheck", 0) < 20 * 3600000L) return;
-        prefs(c).edit().putLong("climateCheck", now).commit();
-        busy = true; stop = false;
-        new Thread(new Runnable() {
-            public void run() {
-                CarWriter.log(c, "timed climate: network check (the car woke for its 12 V check)");
-                try {
-                    Real car = new Real(c);
-                    for (int i = 0; i < 30 && car.networkOn(); i++) car.sleep(1000);
-                    if (car.networkOn()) car.log("network check: left alone, the car still has it on");
-                    else ClimateRun.tryNetwork(car, new ClimateRun.Control() {
-                        public boolean stopped() { return !CarWriter.allowed(c); }
-                        public void running(long t) { }
-                    });
-                } catch (Throwable t) {
-                    CarWriter.log(c, "timed climate: network check: " + HevSource.root(t));
-                }
-                busy = false;
-            }
-        }, "kilowatch-climate").start();
     }
 
     /** the head unit went down during a run: climate off, the car's network let go */
@@ -445,13 +420,36 @@ final class ClimateTimer {
         /** only ever true, as the telematics app sends it; it never sends false */
         public void wakeBus() throws Exception {
             Object bcm = service("BCM_SERVICE", BCM);
-            log("body bus supported: " + bus(bcm));   // false: the service drops the first request
+            Object up = bus(bcm);
+            log("body bus supported: " + up);
             Exception first = null;
-            try { set(bcm, BCM, "requestPreCranking", new Class<?>[] { boolean.class }, true); } catch (Exception e) { first = e; }
+            try {
+                if (Boolean.FALSE.equals(up)) wakeDirect();   // the service would drop it
+                else set(bcm, BCM, "requestPreCranking", new Class<?>[] { boolean.class }, true);
+            } catch (Exception e) { first = e; }
             // the telematics app's next step in its status refresh: asks the body for the car's status, and isn't
             // dropped. Only ever 1, as that app sends it
             set(bcm, BCM, "requestVehicleStatusReq", new Class<?>[] { byte.class }, (byte) 1);
             if (first != null) throw first;
+        }
+
+        /**
+         * requestPreCranking(true)'s own message, byte for byte (BCMService.sendCommand: C_PreCrankReq = 7, value 1), without the
+         * service's check that the car has already reported in. The stock FindMyVehicle sends it the same way ("BCAN_WAKEUP"). This is
+         * the only raw message Kilowatch sends: no arguments, so it can't become another one.
+         */
+        private void wakeDirect() throws Exception {
+            String itf = "com.hkmc.hscan.IHscanMicomService";
+            Object s = service("HSCAN_MICOM_SERVICE", itf);
+            CarWriter.log(c, "body wake-up request, sent directly");
+            Class.forName(itf).getMethod("sendPacket", byte.class, byte.class, byte.class, byte.class, byte.class, byte[].class)
+                .invoke(s, (byte) 0xC1, (byte) 0x44, (byte) 0, (byte) 0x44, (byte) 7, new byte[] { 1 });
+        }
+
+        public boolean awake() throws Exception {
+            if (Boolean.TRUE.equals(bus(service("BCM_SERVICE", BCM)))) return true;
+            Snapshot s = read();
+            return s != null && !s.asleep;
         }
 
         public void network(boolean on, int relay) throws Exception {

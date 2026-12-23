@@ -606,8 +606,10 @@ public class CoreTest {
         void d(String x) { did.append(x).append(' '); }
         int mins() { return air ? (int) ((t - airSince) / 60000) : -1; }
         public void keepPower(boolean on) { keep = on; d(on ? "keep" : "letgo"); }
-        boolean wakeThrows;
-        public void wakeBus() { d("wake"); if (wakeThrows) throw new IllegalStateException("no such call"); }
+        boolean wakeThrows, up = true;
+        int answers = -1, wakes;   // asleep: the wake-up request it answers
+        public boolean awake() { return up; }
+        public void wakeBus() { d("wake"); if (++wakes == answers) up = true; if (wakeThrows) throw new IllegalStateException("no such call"); }
         int needs = -1;   // the relay mode it takes, -1 any
         public void network(boolean on, int relay) { if (!on || (netWorks && (needs < 0 || needs == relay))) net = on; d(on ? "net" + relay : "netoff"); }
         public boolean networkOn() { return net; }
@@ -660,13 +662,15 @@ public class CoreTest {
         c = new ClimateCar(); c.netWorks = false;
         r = ClimateRun.run(c, go, 16, false, 10);
         check(!r.ran && c.did.toString().equals("keep wake net0 net3 net1 netoff letgo "), "network never up: bus woken, three tries, then let go: " + c.did);
+        c = new ClimateCar(); c.up = false; c.answers = 3;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(r.ran && c.did.toString().startsWith("keep wake wake wake net0 start16 "), "asleep: woken until it answers, then the network: " + c.did);
+        c = new ClimateCar(); c.up = false; c.netWorks = false;
+        r = ClimateRun.run(c, go, 16, false, 10);
+        check(!r.ran && c.did.toString().equals("keep wake wake wake wake net0 wake net3 wake net1 netoff letgo "), "never answers: a set number of requests, the network tried all the same, let go: " + c.did);
         c = new ClimateCar(); c.needs = 3;
         r = ClimateRun.run(c, go, 16, false, 10);
         check(r.ran && c.did.toString().startsWith("keep wake net0 net3 start16 "), "takes only mode 3: found on the second try");
-        c = new ClimateCar();
-        check(ClimateRun.tryNetwork(c, go) && c.did.toString().equals("wake net0 netoff ") && !c.net, "network check: on, and off again, nothing else");
-        c = new ClimateCar(); c.netWorks = false;
-        check(!ClimateRun.tryNetwork(c, go) && c.did.toString().endsWith("net1 netoff "), "network check failing: let go all the same");
         c = new ClimateCar(); c.net = true;
         r = ClimateRun.run(c, go, 16, false, 10);
         check(r.ran && c.did.toString().equals("keep net0 start16 " + back), "network on already: taken over, no waking");
@@ -716,14 +720,12 @@ public class CoreTest {
         final int w = ClimateTest.WAITING, t = ClimateTest.TIMER, l = ClimateTest.TIMER_LONG;
         check(ClimateTest.next(ClimateTest.OFF, 99999, 0, true) == ClimateTest.Do.NOTHING, "quick test: off");
         check(ClimateTest.next(w, -1, 60000, false) == ClimateTest.Do.NOTHING, "quick test: still driving");
-        check(ClimateTest.next(w, 5000, 60000, false) == ClimateTest.Do.HOLD, "quick test: just switched off");
-        check(ClimateTest.next(w, 40000, 60000, false) == ClimateTest.Do.RUN, "quick test: first try");
+        check(ClimateTest.next(w, 0, 60000, false) == ClimateTest.Do.NEXT, "quick test: switched off");
         check(ClimateTest.next(t, 200000, 300000, false) == ClimateTest.Do.ARM, "quick test: still up after it");
         check(ClimateTest.next(t, 0, -1, true) == ClimateTest.Do.RUN, "quick test: started by the timer, clock unset");
         check(ClimateTest.next(t, -1, 300000, true) == ClimateTest.Do.END_DRIVEN, "quick test: driven");
         check(ClimateTest.next(w, 40000, ClimateTest.GIVE_UP + 1, false) == ClimateTest.Do.END_LATE, "quick test: forgotten");
         check(ClimateTest.after(w) == t && ClimateTest.after(t) == l && ClimateTest.after(l) == ClimateTest.OFF, "quick test: steps");
-        check(ClimateTest.AFTER_OFF + 25000 < 180000, "quick test: first try ends its asking before the bus sleeps");
     }
 
     static void climatePlan() {

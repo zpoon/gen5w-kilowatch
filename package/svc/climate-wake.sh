@@ -45,7 +45,7 @@ lines=0; n=0; last=; android=
 network() {
     logcat -v time -s HEVService:V BCMService:V HscanMicomService:V TM_HSCANPacketRunner:V '[IG3Checker]:V' 2>/dev/null | while read -r l; do
         case "$l" in
-            *'TMU requested IG3'*|*IG3TMUControlPin*|*IGN3Wire*|*'[IG3Checker]'*|*'upport MMCAN'*|*'Micom is not ready'*|*'Send packet error'*) log "network: $l" ;;
+            *'TMU requested IG3'*|*IG3TMUControlPin*|*IGN3Wire*|*'[IG3Checker]'*|*'upport MMCAN'*|*'BCAN is Valid'*|*'BCAN_VALID'*|*'Micom is not ready'*|*'Send packet error'*) log "network: $l" ;;
         esac
     done
 }

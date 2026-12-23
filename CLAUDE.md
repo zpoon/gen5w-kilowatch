@@ -19,7 +19,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.
 - Timed climate (owner's call, 2026-12-22): `ClimateTimer` alone may call `requestImmediatelyAirCon`,
-  `requestPreCranking(true)` (wakes the body bus, never false; owner's OK, 2026-12-22), `requestVehicleStatusReq(1)` (asks the body for the car's status, only 1; owner's OK, 2026-12-22), the IG3 request (`sendIG3RlyMode`, `requestTMUIG3DrvState`, `reqEVIG3Change`), `requestPwrKeepStart/Stop(3)`
+  `requestPreCranking(true)` (wakes the body bus, never false; owner's OK, 2026-12-22), the same wake-up message sent directly through the hscan MICOM service while the body service would drop it (`Real.wakeDirect`: those exact bytes, the only raw message allowed anywhere; owner's OK, 2026-12-22), `requestVehicleStatusReq(1)` (asks the body for the car's status, only 1; owner's OK, 2026-12-22), the IG3 request (`sendIG3RlyMode`, `requestTMUIG3DrvState`, `reqEVIG3Change`), `requestPwrKeepStart/Stop(3)`
   and `setDownloadReservationWithMinute`, off by default, only with "allow changes" on; review in
   `notes/vehicle-commands.md` ("Timed climate").
 - Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
@@ -242,8 +242,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`climatePlan`). `package/svc/climate-wake.sh` (root, NEMESIS package only; `tests/test_wake.sh`) pokes the app at
   the time in `files/climate-wake` while the unit is still up (off means unpowered: only the MICOM timer wakes it, notes "What wakes the head unit") and logs sleeps and Android up/down to `files/wake.log`. After about 2 weeks off the
   head unit loses power completely (owner). Wakes in `power.log`, commands in `commands.log`.
-  Quick test (`core/ClimateTest`, button beside Start now, temporary, goes once climate works): three tries in one short parking (40 s after switch-off, then twice
-  after our timer), state in `climateTest`, results in `commands.log` ("quick test") and the "Last time" line.
+  Quick test (`core/ClimateTest`, button beside Start now, temporary, goes once climate works): two tries in one short parking, each after our timer,
+  the second only if the first failed, state in `climateTest`, results in `commands.log` ("quick test") and the "Last time" line.
 - `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with

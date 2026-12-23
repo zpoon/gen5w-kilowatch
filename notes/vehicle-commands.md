@@ -616,3 +616,9 @@ after the start, then, if that failed, four tries over about 2 min. 2 min of cli
   the MICOM has reported MM-CAN. `FindMyVehicle` (surround view from the phone) sends the very same message (`c1 44 00 44 07 [01]`) without that check and repeats it
   after 3 s ("BCAN_WAKEUP", "_RETRY", "_ADD"). `IHscanMicomService.sendPacket` (`Service.HSCAN_MICOM_SERVICE`, no permission check; the network messages already go through it)
   could carry that one message. NOT reviewed or used: a raw message route, so it needs the owner's OK, for these exact bytes only.
+
+### The wake-up request, sent directly (owner's OK, 2026-12-22; not yet on a car)
+
+`ClimateTimer.Real.wakeDirect`: `IHscanMicomService.sendPacket(0xC1, 0x44, 0, 0x44, 7, [1])`, exactly what `BCMService.requestPreCranking(true)` sends (`C_PreCrankReq`, ordinal
+7), only when `isSupportMMCAN()` is false and that service would drop it. No arguments. Asleep, it's asked up to 4 times, 3 s apart, until the car answers (that flag, or any
+EV reading), and once more before each other relay mode. Only in a climate start. The quick test is now two tries, both after our timer.

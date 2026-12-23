@@ -2538,7 +2538,7 @@ final class DashView extends View {
         // one line: what's happening, what stops it, or what's next, with its button
         int testing = ClimateTimer.testing(ctx);
         if (testing != com.nemesis.kilowatch.core.ClimateTest.OFF) {
-            text(ClimateTimer.busy ? "Quick test: trying now\u2026" : testing == com.nemesis.kilowatch.core.ClimateTest.WAITING ? "Quick test: switch the car off, get out and lock it. It takes about 20 minutes."
+            text(ClimateTimer.busy ? "Quick test: trying now\u2026" : testing == com.nemesis.kilowatch.core.ClimateTest.WAITING ? "Quick test: switch the car off, get out and lock it. It takes 10 to 25 minutes."
                 : "Quick test: waiting for the next try. Keep the car off and locked.", 664, y, 20, CYAN, regular, Paint.Align.LEFT);
             button("Cancel", 1696 + E, y - 32, 1856 + E, y + 20, false, true, new Runnable() { public void run() { ClimateTimer.testCancel(ctx); } });
         } else if (ClimateTimer.busy) {
