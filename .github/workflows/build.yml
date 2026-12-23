@@ -92,7 +92,9 @@ jobs:
           KWT_SH=mksh sh tests/test_wake.sh
 
       - name: Test Smart charging against a stand-in car
-        run: sh tests/test_smart.sh
+        run: |
+          sh tests/test_smart.sh
+          sh tests/test_climate.sh
 
       - name: Test the server
         run: python3 -I server/test_cloud.py
@@ -108,7 +110,9 @@ jobs:
           ANDROID_SDK="$ANDROID_SDK_ROOT" tools/build_apk.sh
 
       - name: Build NEMESIS package + USB bundle
-        run: tools/make_package.sh
+        run: |
+          ANDROID_SDK="$ANDROID_SDK_ROOT" sh tools/get_nightshift.sh
+          tools/make_package.sh
 
       # HMG-API's mod SDK, the release hmgapi-sdk.json pins (sha256 checked). Nothing from it
       # goes into our files but its signature and NEMESIS wrapper scripts.

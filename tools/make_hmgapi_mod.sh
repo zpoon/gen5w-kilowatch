@@ -54,6 +54,7 @@ mkdir -p "$M/app" "$M/icons"
 cp "$ROOT/kilowatch/icons/"*.png "$M/icons/"
 cp "$APK" "$M/app/kilowatch.apk"
 cp "$ROOT/LICENSE" "$M/LICENSE"
+cp -R "$ROOT/package/nightshift" "$M/nightshift"   # Nightshift reads our app's job from this
 python3 - "$ROOT/kilowatch/mod.json" "$M/mod.json" "$V" <<'PY'
 import json, sys
 src, dst, v = sys.argv[1:]

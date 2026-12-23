@@ -8,6 +8,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
   echo "missing package/app/kilowatch.apk - run tools/build_apk.sh and copy app/kilowatch.apk there first"; exit 1; }
 
 mkdir -p "$ROOT/dist"
+[ -f "$ROOT/dist/nightshift.zip" ] || { echo "missing dist/nightshift.zip - run tools/get_nightshift.sh first"; exit 1; }
 rm -f "$ROOT/dist/kilowatch.zip"
 # stamp the version into a staged copy of the package
 VER=$("$ROOT/tools/version.sh" name)
@@ -39,15 +40,28 @@ PY
 rm -rf "$STAGE"
 echo "wrote dist/kilowatch.zip (version $VER, package-version $PKGVER)"
 
-# USB bundle: NEMESIS.data (type=install) at root + the package zip under packages/
+# USB bundle: NEMESIS.data at root + the package zips under packages/. type=list, which opens the
+# stick's list in the Package Store: only there does Manager look for a missing dependency on the
+# stick (its PkgUpdates.usbRows), so with type=install Nightshift wouldn't be found offline.
 TMP="$ROOT/dist/usb-bundle"
 rm -rf "$TMP"; mkdir -p "$TMP/packages"
 cp "$ROOT/dist/kilowatch.zip" "$TMP/packages/kilowatch.zip"
+# what it depends on: NEMESIS Manager looks for it on the stick first (tools/get_nightshift.sh)
+cp "$ROOT/dist/nightshift.zip" "$TMP/packages/nightshift.zip"
 cat > "$TMP/NEMESIS.data" <<'EOF'
 [nemesis]
-version=1.0
-type=install
+version=1.1
+type=list
+
+[package.0]
 path=packages/kilowatch.zip
+name=Kilowatch
+short-desc=EV charging dashboard
+
+[package.1]
+path=packages/nightshift.zip
+name=Nightshift
+short-desc=Needed by Kilowatch: wakes the head unit for Timed climate
 EOF
 rm -f "$ROOT/dist/gen5w-Kilowatch-USB.zip"
 # zip the bundle's CONTENTS so NEMESIS.data lands at the USB root when extracted

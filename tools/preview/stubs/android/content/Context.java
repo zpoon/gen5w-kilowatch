@@ -20,7 +20,7 @@ public class Context {
     public static final String LOCATION_SERVICE = "location", POWER_SERVICE = "power", ALARM_SERVICE = "alarm";
     public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { return null; }
     public void unregisterReceiver(BroadcastReceiver r) { }
-    public Object getSystemService(String n) { return new android.location.LocationManager(); }
+    public Object getSystemService(String n) { return n.equals(POWER_SERVICE) ? new android.os.PowerManager() : new android.location.LocationManager(); }
     public android.content.pm.PackageManager getPackageManager() { return null; }
     public android.content.res.AssetManager getAssets() { return new android.content.res.AssetManager(); }
     public String getPackageName() { return "com.nemesis.kilowatch"; }

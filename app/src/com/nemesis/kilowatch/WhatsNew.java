@@ -13,7 +13,7 @@ final class WhatsNew {
 
     static final String ID = "0.1.2";
     static final String[] LINES = {
-        "Timed climate: warm or cool the parked car at set times on the days you choose, plugged in or not, with no phone or connection. Settings > Timed climate, off until you switch it on.",
+        "Timed climate: warm or cool the parked car at set times on the days you choose, plugged in or not, with no phone or connection. Settings > Timed climate, off until you switch it on. A second package, Nightshift, wakes the head unit for it.",
     };
 
     /** true once after an update that brought new LINES */

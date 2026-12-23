@@ -20,7 +20,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   once HMG-API offers them.
 - Timed climate (owner's call, 2026-12-22): `ClimateTimer` alone may call `requestImmediatelyAirCon`,
   `requestPreCranking(true)` (wakes the body bus, never false; owner's OK, 2026-12-22), the IG3 request (`sendIG3RlyMode`, `requestTMUIG3DrvState`, `reqEVIG3Change`), `requestPwrKeepStart/Stop(3)`
-  and `setDownloadReservationWithMinute`, off by default, only with "allow changes" on; review in
+  ("Start now" only), off by default, only with "allow changes" on; review in
   `notes/vehicle-commands.md` ("Timed climate").
 - Remote viewing shows the status behind a PIN, never on the CarPlay hotspot (192.168.0.1).
   Its one action is stop/resume a charge (owner's call, 2026-12-07): POST `/api/stop` and
@@ -236,11 +236,15 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
 - Timed climate (2026-12-22, Settings > Timed climate, `section` 6, third in the list by `SECTION_ORDER`; not yet on
-  a car): `core/ClimatePlan` (up to 6 `Start`s, each a time with its days or once, one climate for all; next/due/missed, `wakeIn`; pauses after `pauseAfter` starts tried without the car on, 3 by default, 1-14, or `pause` off), `core/ClimateRun` (the run against
+  a car): `core/ClimatePlan` (up to 6 `Start`s, each a time with its days or once, one climate for all; next/due/missed, pauses after `pauseAfter` starts tried without the car on, 3 by default, 1-14, or `pause` off), `core/ClimateRun` (the run against
   a `Car` interface, everything put back on every way out; tests `climatePlan`/`climateRun` in CoreTest),
   `ClimateTimer` (the calls, the wake, `climateOwned` recovery, `climateSaid`). The plan is one line in the settings
-  (`climatePlan`). `package/svc/climate-wake.sh` (root, NEMESIS package only; `tests/test_wake.sh`) pokes the app at
-  the time in `files/climate-wake` while the unit is still up (off means unpowered: only the MICOM timer wakes it, notes "What wakes the head unit") and logs sleeps and Android up/down to `files/wake.log`. After about 2 weeks off the
+  (`climatePlan`). Waking is Nightshift's (`depends=nightshift@>=0.1.1`, `zpoon/gen5w-nightshift`, 2026-12-22): never set the MICOM timer here.
+  `ClimateTimer.job` leaves the next start in `files/nightshift/climate.job`; a timed start runs only when Nightshift
+  calls `ClimateTimer$Alarm` (else it waits, then counts as missed); after a run the next job is written first, then `climate.done`.
+  `package/nightshift/app` (also staged into the HMG-API mod, which can't depend on it: the screen says "Needs Nightshift") names our app to it.
+  `nightshift.json` pins the commit CI builds for the USB bundle (`tools/get_nightshift.sh`). Test: `tests/test_climate.sh`.
+  `package/svc/wake-log.sh` only logs sleeps, Android up/down and the network's lines to `files/wake.log`. After about 2 weeks off the
   head unit loses power completely (owner). Wakes in `power.log`, commands in `commands.log`.
 - `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;

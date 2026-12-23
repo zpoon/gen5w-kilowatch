@@ -229,7 +229,9 @@ public final class Preview {
             c2.minutes = 17 * 60 + 10; c2.days[0] = c2.days[1] = c2.days[3] = true;
             c3.minutes = 10 * 60; c3.days[5] = c3.days[6] = true; c3.on = false;
             cp.starts.add(c3); cp.starts.add(c2);
-            ClimateTimer.set(ctx, cp);
+            v.section = 6;
+            ClimateTimer.set(ctx, cp); shot(v, out, "8g6-timed-climate-no-nightshift");
+            ClimateTimer.NIGHTSHIFT = "/";
             ctx.getSharedPreferences("settings", 0).edit().putString("climateSaid", (now - 9 * 3600000L) + "|Climate ran until the car was switched on.").apply();
             Monitor.latest = Decoder.decode(ac().set("DISPLAY_SOC", 126).set("EV_RDY", 0), now);
             v.section = 6; shot(v, out, "8g1-timed-climate-on");

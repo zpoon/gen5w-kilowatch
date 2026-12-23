@@ -415,25 +415,19 @@ the EV service and the battery at 20 % or more. Unknown is a no. Started = `getA
 **While it runs** (every 5 s): READY ends our request without switching climate off; blower off
 three times, battery under 20 %, Stop, or "allow changes" off end it. At most 30 min.
 
-**Waking the head unit:** `setDownloadReservationWithMinute(boolean on, int hour, int min)`
-(`ISystemService`, packet `0x18d`, no permission check): the power controller wakes the head unit
-that long from now. The update app (`HKMC_DMClient_OTA`, `OTAUpdateApp.onIgnitionChanged`) sets it on
-switch-off for a scheduled download, capped at 15 h. Set the same way here, 3 min before the start,
-as the car goes off, after each sleep and every 10 min; further off than 15 h, each wake sets the
-next. The start reason is then 18 (`RESERVATION_DOWNLOAD`): the update app does nothing on it
-unless it has a download scheduled (`ea()`), in which case that download may start early, or its own
-wake replaces ours. Only taken back when one of ours was set. An `AlarmManager` wake is set beside
-it for a head unit that is only suspended.
-
-**The package's root service** (`package/svc/climate-wake.sh`, NEMESIS package only) pokes the app at
-the wake time. It can only help while the head unit is still up after switching off: see the next
-section. `files/wake.log` shows it for each car.
+**Waking the head unit** is Nightshift's (`zpoon/gen5w-nightshift`, a NEMESIS package ours depends on; owner's call, 2026-12-22):
+the MICOM has one wake timer, and Nightshift shares it between packages. Kilowatch leaves it one job, the next
+start (`files/nightshift/climate.job`: `once`, 40 min at most, `late=20`, `unused=yes` as Timed climate has its own
+pause), and starts only when Nightshift calls `ClimateTimer$Alarm` at that time. After the run it writes the next
+start, then `climate.done`. With the 12 V battery low, Nightshift doesn't wake and doesn't call: the start is missed.
+Kilowatch no longer sets the MICOM timer, an Android alarm or a root poke itself (test builds up to #133 did; the two
+runs below are from those).
 
 **Two weeks off:** the head unit's power is cut completely after about 2 weeks with the car off
 (owner, 2026-12-22), so nothing can wake after that. Timed climate has paused by then (3 starts by default), unless the owner switched the pause off.
 
 **Staying awake:** `requestPwrKeepStart(3)` / `Stop(3)` (`IMicomPowerService`), the update app's
-mode for that wake, and a wake lock (40 min at most).
+mode for that wake: Nightshift asks for it at a set time, Kilowatch only for "Start now". And a wake lock for the run (40 min at most).
 
 **If something goes wrong**
 - Head unit goes down in a run: `climateOwned` was written first, so the next start stops climate
@@ -477,8 +471,8 @@ fetches the request itself over HTTPS. After 96 or 168 h the modem stops listeni
 to say so (17).
 
 **Timers in the MICOM:** `setUpdateReservation(on, 0-12)` (`0x157`) and
-`setDownloadReservationWithMinute(on, h, m)` (`0x18d`, boot mode 18, 20 if it failed), which Timed
-climate uses. No caller of `RTC_WAKEUP` (255) was found.
+`setDownloadReservationWithMinute(on, h, m)` (`0x18d`, boot mode 18, 20 if it failed), which Nightshift uses for Timed
+climate. No caller of `RTC_WAKEUP` (255) was found.
 
 **Staying up:** a start with the car off lasts about 2-3 minutes in an owner's log unless something keeps it:
 `requestPwrKeepStart(mode)` (`0x124`), 1 crash or SOS call, 2 stolen-car tracking, 3 scheduled download.

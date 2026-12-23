@@ -6,18 +6,13 @@ import java.util.List;
 import java.util.TimeZone;
 
 /**
- * Timed climate: when the cabin climate starts by itself, plugged in or not, and when the head
- * unit has to be awake for it. Plain Java; ClimateTimer does the car side.
+ * Timed climate: when the cabin climate starts by itself, plugged in or not. Plain Java;
+ * ClimateTimer does the car side, and Nightshift wakes the head unit for it.
  *
  * Up to MAX times of day, each on its own days, or once when it has none (it then switches itself
- * off); climate itself is the same for all. The head unit is woken LEAD
- * minutes before by the power controller's own timer (hours and minutes from now, at most
- * WAKE_MAX: the car's update app caps it at 15 hours). A start further off than that takes more
- * than one wake: each one sets the next.
+ * off); climate itself is the same for all.
  */
 public final class ClimatePlan {
-    public static final int WAKE_MAX = 15 * 60;       // minutes
-    public static final int LEAD = 3;                 // minutes awake before the start
     public static final long LATE = 20 * 60000L;      // a start missed by more than this is skipped
     public static final int PAUSE_DEFAULT = 3, PAUSE_MAX = 14;   // starts without the car used in between, then it pauses
     public static final int MIN_SOC = 20;             // % needed to start, and to go on
@@ -166,20 +161,6 @@ public final class ClimatePlan {
     public long due(long now, TimeZone tz) {
         long t = next(now, tz);
         return t > 0 && t <= now ? t : 0;
-    }
-
-    /** true just before a start: stay awake for it */
-    public boolean soon(long now, TimeZone tz) {
-        long t = next(now, tz);
-        return t > now && t - now <= (LEAD + 2) * 60000L;
-    }
-
-    /** minutes from now to the wake for the next start (WAKE_MAX: an earlier wake that sets the next); 0: none needed */
-    public int wakeIn(long now, TimeZone tz) {
-        long t = next(now, tz);
-        if (t <= now) return 0;
-        long m = (t - now) / 60000L - LEAD;
-        return m <= 0 ? 0 : (int) Math.min(m, WAKE_MAX);
     }
 
     /** the owner changed the plan: a start already past today isn't caught up, and a pause ends */

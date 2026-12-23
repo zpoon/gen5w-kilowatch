@@ -699,14 +699,12 @@ public class CoreTest {
         k.set(2026, java.util.Calendar.DECEMBER, 22, 17, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0);   // a Tuesday
         long tue5pm = k.getTimeInMillis(), h = 3600000L, min = 60000L;
         ClimatePlan p = new ClimatePlan();
-        check(p.next(tue5pm, tz) == 0 && p.wakeIn(tue5pm, tz) == 0, "off: nothing next, no wake");
+        check(p.next(tue5pm, tz) == 0, "off: nothing next");
         p.on = true; p.changed(tue5pm);
         for (int i = 0; i < 5; i++) p.starts.get(0).days[i] = true;
         long wed = tue5pm + 14 * h + 30 * min;
         check(p.next(tue5pm, tz) == wed, "weekdays 7:30 AM: tomorrow");
-        check(p.wakeIn(tue5pm, tz) == 14 * 60 + 27, "wakes 3 min before");
-        check(p.wakeIn(tue5pm - 3 * h, tz) == ClimatePlan.WAKE_MAX, "further off than the timer goes: 15 h, then again");
-        check(p.due(wed - min, tz) == 0 && p.soon(wed - min, tz), "a minute before: awake, not started");
+        check(p.due(wed - min, tz) == 0, "a minute before: not started");
         check(p.due(wed + 5000, tz) == wed && p.due(wed + 19 * min, tz) == wed, "due at its time, and up to 20 min late");
         check(p.missed(wed + 19 * min, tz) == 0 && p.missed(wed + 21 * min, tz) == wed, "later than that: missed");
         p.finished(wed, true, tz);

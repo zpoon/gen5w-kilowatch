@@ -2465,6 +2465,7 @@ final class DashView extends View {
         if (ClimateTimer.busy) return "Running now";
         com.nemesis.kilowatch.core.ClimatePlan p = ClimateTimer.plan(ctx);
         if (!p.on) return "Off";
+        if (!ClimateTimer.nightshift()) return "Needs Nightshift";
         if (p.paused()) return "Paused";
         long t = p.next(System.currentTimeMillis(), java.util.TimeZone.getDefault());
         return t > 0 ? "On: " + climateWhen(t) : "No time on";
@@ -2543,7 +2544,9 @@ final class DashView extends View {
             text("Not working: \u201cLet Kilowatch change charge settings\u201d is off.", 664, y, 20, AMBER, regular, Paint.Align.LEFT);
             button("Open setting", 1660 + E, y - 32, 1856 + E, y + 20, false, true, new Runnable() { public void run() { section = 0; } });
         } else {
-            if (pl.on && pl.paused()) {
+            if (pl.on && !ClimateTimer.nightshift()) {
+                text("Not working: it needs Nightshift, which wakes the head unit. It\u2019s in the Package Store.", 664, y, 20, AMBER, regular, Paint.Align.LEFT);
+            } else if (pl.on && pl.paused()) {
                 text("Paused after " + pl.idleRuns + (pl.idleRuns == 1 ? " start" : " starts") + " without the car being used.", 664, y, 20, AMBER, regular, Paint.Align.LEFT);
                 button("Go on", 1480 + E, y - 32, 1650 + E, y + 20, false, true, new Runnable() { public void run() { ClimateTimer.resume(ctx); } });
             } else {

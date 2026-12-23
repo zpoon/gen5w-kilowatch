@@ -62,6 +62,7 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 - **Timed climate** (Settings > Timed climate, off until you switch it on) warms or cools the parked car at the times you choose (up to six, each on its own days of the week, or just once), **plugged in or not**. It works from the car alone: no phone, no Bluelink, no connection.
 - Choose the temperature (62-82°F, 17-27°C), defrost, and 10, 20 or 30 minutes. *Start now* tries it straight away. Unplugged, it uses the main battery.
 - **It only starts with the car off, in Park and at 20% or more**, stops by itself below that, leaves climate alone once you switch the car on, and pauses after three starts without the car being used (change the number, 1 to 14, or switch the pause off), so it can't run every morning while you're away.
+- **It needs [Nightshift](https://github.com/zpoon/gen5w-nightshift)**, a small package that wakes the head unit while the car is parked and shares its one wake timer between packages. The NEMESIS package installs with it; with the HMG-API mod, install Nightshift yourself. It doesn't wake the head unit when the 12 V battery is low.
 - New in 0.1.2 and not confirmed on a car yet: [how it works, and what to check](notes/vehicle-commands.md#timed-climate-2026-12-22).
 
 ![Settings > Timed climate: weekdays at 7:30 AM and three evenings at 5:10 PM, 72°F for 10 minutes](docs/mockups/timed-climate.png)
@@ -154,7 +155,7 @@ Updates show up in the Store the same way. The Store can lag a little behind the
 **NEMESIS from a USB drive:**
 1. Download **gen5w-Kilowatch-USB.zip** from the [latest release](../../releases).
 2. Unzip it onto a USB drive formatted exFAT or FAT32, so `NEMESIS.data` and `packages/` are at the top level.
-3. With the car on, plug in the drive and confirm the install.
+3. With the car on, plug in the drive. The Package Store opens with what's on it: choose **Kilowatch** and tap **Install**. If Nightshift isn't installed yet, it offers to install that from the drive first.
 4. Open **Kilowatch** from NEMESIS Manager's home screen.
 
 **HMG-API:** install `kilowatch-<version>.zip` from the HMG-API app, or `kilowatch-<version>-nemesis.zip` from a USB drive. Use either the NEMESIS package or the HMG-API mod, not both.

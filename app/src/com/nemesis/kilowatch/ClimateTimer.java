@@ -1,7 +1,5 @@
 package com.nemesis.kilowatch;
 
-import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -31,14 +29,13 @@ import java.util.TimeZone;
  *   IG3 request when it refreshes the car's status, and the car's service before a remote lock,
  *   lights or heating. It starts nothing: starting is requestStartEngine, never called here;
  * - the car's network with the car off: that app's IG3 request (its IG3Checker), on and off;
- * - waking the head unit: setDownloadReservationWithMinute, the power controller's timer the
- *   car's update app sets on switch-off for a scheduled download (hours and minutes from now,
- *   up to 15 h). There is one such timer; the wake reason it gives (18) starts a download only
- *   if the update app has one scheduled. It is the only one of the three that can work once the
- *   head unit is off: it is then unpowered, and every wake is a cold boot (notes). The Android
- *   alarm and the NEMESIS package's root service (svc/climate-wake.sh) only help while it is
- *   still up after switching off;
- * - staying awake for it: requestPwrKeepStart/Stop(3), as the update app does on that wake.
+ * - keeping the head unit powered for a run the owner starts by hand: requestPwrKeepStart/Stop(3).
+ *
+ * Waking the head unit for a start, and keeping it on for it, is Nightshift's
+ * (github.com/zpoon/gen5w-nightshift, which our NEMESIS package needs): the head unit has one
+ * wake timer, and Nightshift shares it between packages. We leave it one job, the next start,
+ * in files/nightshift; at that time it calls {@link Alarm}, and we tell it when we're done. It
+ * decides whether a wake is allowed (12 V level, wakes a day), so a timed start waits for its call.
  *
  * Only with "Let Kilowatch change charge settings" on. A run is noted (climateOwned) before
  * anything is sent, so if the head unit goes down in the middle, the next start of the service
@@ -48,15 +45,15 @@ final class ClimateTimer {
     private ClimateTimer() { }
 
     static final String ACTION = "com.nemesis.kilowatch.CLIMATE";
-    private static final String PLAN = "climatePlan", OWNED = "climateOwned", ARMED = "climateArmed", SAID = "climateSaid";
+    private static final String PLAN = "climatePlan", OWNED = "climateOwned", BYHAND = "climateByHand", SAID = "climateSaid";
     private static final int KEEP_MODE = 3;       // the update app's "scheduled download" keep-power mode
-    private static final long REARM_MS = 60000L;   // the timer seems to run from the power cut, not from when it was set: keep it fresh
+    static final String JOB = "climate";          // files/nightshift/climate.job, and climate.done
 
     static volatile boolean busy;                 // a run is on, from its first step to its last
     static volatile long until;                   // climate runs until then; 0 while it starts or stops
     private static volatile boolean stop;
-    private static long armedAt, armedFor, lastTick;
-    private static boolean wasOn, recovered;
+    private static volatile boolean called;       // Nightshift's job is running: it waits for "done"
+    private static boolean recovered;
     private static PowerManager.WakeLock hold;
 
     // ------------------------------------------------------------ the plan
@@ -68,8 +65,7 @@ final class ClimateTimer {
     /** the owner changed it on the screen */
     static synchronized void set(Context c, ClimatePlan p) {
         p.changed(System.currentTimeMillis());
-        save(c, p);
-        armedAt = 0;   // the next reading sets the wake again
+        save(c, p);   // the next reading leaves Nightshift the new time
     }
 
     /** the owner's "Go on" after a pause */
@@ -90,18 +86,15 @@ final class ClimateTimer {
         }
         ClimatePlan p = plan(c);
         if (s.carOn && p.idleRuns > 0 && !busy) { p.idleRuns = 0; save(c, p); }   // driven: the count starts again
-        boolean gap = lastTick > 0 && now - lastTick > 60000;    // it slept
-        lastTick = now;
-        if (busy) return;
-        if (!p.on || !CarWriter.allowed(c)) { disarm(c); release(); wasOn = s.carOn; return; }
+        if (busy) return;   // its job stays as it is until the run is over
+        if (!p.on || !CarWriter.allowed(c)) { job(c, 0); return; }
         if (!Sessions.clockSet(now)) return;
 
         long missed = p.missed(now, tz);
         if (missed > 0) {
             p.finished(missed, false, tz);
             save(c, p);
-            if (!s.carOn) say(c, "Missed: the head unit wasn't awake at " + Format.clock(missed) + ".");
-            if (!p.on) return;   // nothing left on
+            if (!s.carOn) say(c, "Missed " + Format.clock(missed) + ": the head unit wasn't woken, or its 12 V battery was low.");
         }
         final long due = p.due(now, tz);
         if (due > 0) {
@@ -109,76 +102,57 @@ final class ClimateTimer {
                 p.finished(due, false, tz);
                 save(c, p);
                 say(c, "Skipped: the car was already on.");
-            } else start(c, p, due);
-            return;
+            } else {
+                if (called) start(c, p, due);
+                else job(c, due);   // its call is a moment away, or it won't come (12 V low)
+                return;
+            }
         }
-        if (p.soon(now, tz)) hold(c); else release();
-        // the wake is set as the car goes off, after every sleep, when the plan changes, and
-        // every minute in between, so whatever it counts from, it's at most about a minute late
-        long next = p.next(now, tz);
-        if (next == 0) { disarm(c); wasOn = s.carOn; return; }   // paused
-        if (!s.carOn && (wasOn || gap || armedAt == 0 || next != armedFor || now - armedAt > REARM_MS)) arm(c, p, now, tz, next);
-        wasOn = s.carOn;
+        job(c, p.next(now, tz));
     }
 
-    // ------------------------------------------------------------ waking up for it
+    // ------------------------------------------------------------ Nightshift
 
-    private static void arm(final Context c, ClimatePlan p, long now, TimeZone tz, long next) {
-        armedAt = now;
-        boolean news = next != armedFor;
-        armedFor = next;
-        final int m = p.wakeIn(now, tz);
-        if (m <= 0) return;   // none, or so close that it's awake for it
-        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        am.setExact(AlarmManager.RTC_WAKEUP, now + m * 60000L, alarm(c));
-        file(c, now + m * 60000L);
-        String err = null;
-        try {
-            prefs(c).edit().putBoolean(ARMED, true).commit();
-            call(service("SYSTEM_SERVICE", "com.hkmc.micom.ISystemService"), "com.hkmc.micom.ISystemService", "setDownloadReservationWithMinute",
-                new Class<?>[] { boolean.class, int.class, int.class }, true, m / 60, m % 60);
-        } catch (Throwable t) {
-            err = HevSource.root(t);
+    /** for the screen; the HMG-API mod can't require it as the NEMESIS package does */
+    static boolean nightshift() { return new java.io.File(NIGHTSHIFT).exists(); }
+    static String NIGHTSHIFT = "/data/nemesis/apps/nightshift/NEMESIS.data";   // the preview has its own
+
+    private static String wrote;   // the job as last written, "" none
+
+    /**
+     * The next start as Nightshift's job; 0: none. Its limit on days without the car doesn't
+     * count (unused=yes): Timed climate has its own pause, which the owner sets. Written before
+     * "done", which ends the call this start came from: the head unit may go off right after.
+     */
+    private static void job(Context c, long next) {
+        String t = next <= 0 ? "" : "once=" + next / 1000 + "\nbroadcast=" + c.getPackageName() + "/.ClimateTimer$Alarm\nmax=40\nlate="
+            + ClimatePlan.LATE / 60000 + "\nunused=yes\n";
+        java.io.File dir = new java.io.File(c.getFilesDir(), "nightshift");
+        Monitor.FileStore f = new Monitor.FileStore(dir);
+        if (wrote == null) { wrote = f.read(JOB + ".job"); if (wrote == null) wrote = ""; }
+        if (!t.equals(wrote)) {
+            dir.mkdirs();
+            if (t.isEmpty()) f.delete(JOB + ".job"); else f.write(JOB + ".job", t);
+            String now = f.read(JOB + ".job");
+            if (!t.equals(now == null ? "" : now)) { Awake.log(c, "timed climate: couldn't leave Nightshift the next start"); return; }
+            wrote = t;
+            Awake.log(c, t.isEmpty() ? "timed climate: no next start" : "timed climate: next start " + Format.clock(next) + ", left to Nightshift");
         }
-        if (news || err != null) Awake.log(c, "timed climate " + Format.clock(next) + ": wake in " + m / 60 + " h " + m % 60 + " min" + (err == null ? "" : ", not set: " + err));
+        if (called) { called = false; f.write(JOB + ".done", ""); release(); }
     }
 
-    /** takes our wake back, only if one of ours was set: the timer is shared with the update app */
-    private static void disarm(Context c) {
-        if (!prefs(c).getBoolean(ARMED, false)) return;
-        prefs(c).edit().putBoolean(ARMED, false).commit();
-        armedAt = armedFor = 0;
-        ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).cancel(alarm(c));
-        file(c, 0);
-        try {
-            call(service("SYSTEM_SERVICE", "com.hkmc.micom.ISystemService"), "com.hkmc.micom.ISystemService", "setDownloadReservationWithMinute",
-                new Class<?>[] { boolean.class, int.class, int.class }, false, 0, 0);
-            Awake.log(c, "timed climate: wake taken back");
-        } catch (Throwable t) {
-            Awake.log(c, "timed climate: wake not taken back: " + HevSource.root(t));
-        }
-    }
-
-    /** the wake time for the package's root service (svc/climate-wake.sh), in seconds; 0: none */
-    private static void file(Context c, long at) {
-        Monitor.FileStore f = new Monitor.FileStore(c.getFilesDir());
-        if (at > 0) f.write("climate-wake", String.valueOf(at / 1000)); else f.delete("climate-wake");
-    }
-
-    private static PendingIntent alarm(Context c) {
-        return PendingIntent.getBroadcast(c, 0, new Intent(ACTION).setClass(c, Alarm.class), PendingIntent.FLAG_UPDATE_CURRENT);
-    }
-
+    /** Nightshift's call at a start's time; the start itself comes with the next reading, checks included */
     public static final class Alarm extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent i) {
+            Awake.log(c, "timed climate: called by Nightshift");
+            called = true;
             hold(c);
-            Awake.log(c, "timed climate: wake-up alarm");
             c.startService(new Intent(c, Monitor.class));
         }
     }
 
-    /** awake with the screen off, for the minutes before a start and the run (40 min at most) */
+    /** awake with the screen off for a run (40 min at most) */
     private static synchronized void hold(Context c) {
         if (hold == null) {
             hold = ((PowerManager) c.getApplicationContext().getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kilowatch:climate");
@@ -186,13 +160,10 @@ final class ClimateTimer {
         }
         if (hold.isHeld()) return;
         hold.acquire(40 * 60000L);
-        keep(c, true);
     }
 
     private static synchronized void release() {
-        if (hold == null || !hold.isHeld()) return;
-        hold.release();
-        if (Monitor.app != null) keep(Monitor.app, false);
+        if (hold != null && hold.isHeld()) hold.release();
     }
 
     private static void keep(Context c, boolean on) {
@@ -220,7 +191,7 @@ final class ClimateTimer {
         busy = true; stop = false; until = 0;
         hold(c);
         // before anything is sent: a restart in the middle must not start it a second time
-        SharedPreferences.Editor e = prefs(c).edit().putBoolean(OWNED, true);
+        SharedPreferences.Editor e = prefs(c).edit().putBoolean(OWNED, true).putBoolean(BYHAND, due == 0);
         if (due > 0) { p.finished(due, true, TimeZone.getDefault()); e.putString(PLAN, p.encode()); }
         e.commit();
         final int temp = p.temp, run = p.run;
@@ -230,7 +201,7 @@ final class ClimateTimer {
                 CarWriter.log(c, "timed climate: start (" + (due > 0 ? "at its time" : "owner") + "), temperature " + temp + ", defrost " + defrost + ", " + run + " min");
                 String text;
                 try {
-                    text = ClimateRun.run(new Real(c), new ClimateRun.Control() {
+                    text = ClimateRun.run(new Real(c, due == 0), new ClimateRun.Control() {
                         public boolean stopped() { return stop || !CarWriter.allowed(c); }
                         public void running(long t) { until = t; }
                     }, temp, defrost, run).text;
@@ -245,12 +216,13 @@ final class ClimateTimer {
     /** the head unit went down during a run: climate off, the car's network let go */
     private static void recover(final Context c) {
         busy = true;
+        if (!prefs(c).getBoolean(BYHAND, false)) called = true;   // if Nightshift still waits for it: "done" once it's put back
         new Thread(new Runnable() {
             public void run() {
                 CarWriter.log(c, "timed climate: putting back a run the head unit went down in");
                 String left;
                 try {
-                    Real car = new Real(c);
+                    Real car = new Real(c, prefs(c).getBoolean(BYHAND, false));
                     boolean on = car.ready() == 1;   // the driver's by now: only our request is cleared
                     left = ClimateRun.close(car, true, on);
                 } catch (Throwable t) { left = HevSource.root(t); }
@@ -263,7 +235,7 @@ final class ClimateTimer {
         prefs(c).edit().putBoolean(OWNED, false).commit();
         say(c, text);
         until = 0;
-        synchronized (ClimateTimer.class) { armedAt = 0; busy = false; release(); }
+        synchronized (ClimateTimer.class) { busy = false; if (!called) release(); }
     }
 
     private static void say(Context c, String text) {
@@ -279,9 +251,10 @@ final class ClimateTimer {
             BCM = "com.hkmc.bcm.IBCMService";
         private final Context c;
         private final Object can, ev;
+        private final boolean byHand;
 
-        Real(Context c) throws Exception {
-            this.c = c;
+        Real(Context c, boolean byHand) throws Exception {
+            this.c = c; this.byHand = byHand;
             can = as(CAN, "tm_hscan_service");
             ev = service("HEV_SERVICE", EV);
         }
@@ -293,7 +266,8 @@ final class ClimateTimer {
             call(on, itf, name, t, v);
         }
 
-        public void keepPower(boolean on) { keep(c, on); }
+        /** at its time Nightshift keeps it on, maybe for others' jobs too: ours to ask, and take back, only by hand */
+        public void keepPower(boolean on) { if (byHand) keep(c, on); }
 
         /** only ever true, as the telematics app sends it; it never sends false */
         public void wakeBus() throws Exception {

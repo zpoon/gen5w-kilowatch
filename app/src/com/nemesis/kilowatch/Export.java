@@ -36,6 +36,8 @@ final class Export {
                 if (!src.exists()) continue;
                 try { copy(src, new File(dir, f)); n++; } catch (IOException e) { return "Couldn't write to the USB drive: " + e.getMessage(); }
             }
+            File ns = new File("/data/nemesis/state/nightshift/nightshift.log");   // who woke the head unit, and when
+            if (ns.canRead()) try { copy(ns, new File(dir, "nightshift.log")); n++; } catch (IOException e) { return "Couldn't write to the USB drive: " + e.getMessage(); }
             flush();   // the folder's own entries (names, sizes) too
             return n == 0 ? "Nothing to save yet." : "Saved " + n + " file" + (n == 1 ? "" : "s") + " to Kilowatch/export-" + stamp + " on the USB drive. You can take it out now.";
         }
