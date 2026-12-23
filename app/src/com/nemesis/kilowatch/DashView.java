@@ -2654,18 +2654,15 @@ final class DashView extends View {
                 sp.edit().putBoolean("hwDraw", on).apply();
                 useHardware(on);
             } });
-        final boolean awake = Awake.on(ctx);
-        switchRow("Stay awake while charging (test)", awake ? "On: the head unit stays awake while charging, and wakes every 5 min while plugged in."
-            : "The head unit sleeps as usual.", awake ? CYAN : DIM, awake, 468, new Runnable() { public void run() { Awake.set(ctx, !Awake.on(ctx)); } });
         String ci = ChargeInfo.error;
         text("Charging readings: " + (ci != null ? ci : s == null ? "not yet" : "charger " + raw(s, "HS_CCM_EVSEMAINSPWR") + " / "
             + raw(s, "HS_VCMS_EVSEPWRDIS") + " · AC " + raw(s, "HS_OBC_ACPWRDIS") + " (EV service " + raw(s, "OBC_ACPWRDIS")
-            + ") · derating " + raw(s, "BCM_VCMS_CHGPWRDERATING")), 664, 590, 17, GREY, regular, Paint.Align.LEFT);
+            + ") · derating " + raw(s, "BCM_VCMS_CHGPWRDERATING")), 664, 482, 17, GREY, regular, Paint.Align.LEFT);
         long ga = Monitor.fixAge();
         text("GPS: " + (ga == Long.MAX_VALUE ? Monitor.gps : "last position " + (ga < 60000 ? ga / 1000 + " s" : ga / 60000 + " min") + " ago"
-            + (Monitor.gps.startsWith("the head") || Monitor.gps.startsWith("no GPS") ? " · " + Monitor.gps : "")), 664, 622, 17, GREY, regular, Paint.Align.LEFT);
+            + (Monitor.gps.startsWith("the head") || Monitor.gps.startsWith("no GPS") ? " · " + Monitor.gps : "")), 664, 514, 17, GREY, regular, Paint.Align.LEFT);
         text("Reading the car: " + (Monitor.status == null ? "not yet" : Monitor.status) + (s == null ? "" : " · " + s.raw.size() + " values"),
-            664, 654, 17, GREY, regular, Paint.Align.LEFT);
+            664, 546, 17, GREY, regular, Paint.Align.LEFT);
     }
 
     private static String raw(Snapshot s, String name) {

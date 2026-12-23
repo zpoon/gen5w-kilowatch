@@ -240,12 +240,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
 - Timed climate is on hold (owner's call, 2026-12-23), not in 0.1.2: branch `timed-climate` (PR #50), where it stands in its
   `notes/climate-wake-carryover.md`. A car asleep reads 0 on every signal (`Snapshot.asleep`): nothing is logged, compared or sent then.
-- `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
-  partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
-  `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
-  time asleep, wake lock and alarms. To learn whether the readings keep coming while the car
-  charges with the head unit off; before it, the unit woke itself every 30 min for ~2 h after
-  switch-off, then stayed down (Dec 8 logs).
+- `Awake`: `power.log` only (always, exported): service starts with uptime, screen off/on, gaps with time asleep. The
+  "Stay awake while charging" test (a wake lock and a 5-minute alarm, 2026-12-09) was taken out in 0.1.2 (owner, 2026-12-23): short
+  wakes by the MICOM's timer (Nightshift, on hold) should do for reports over Wi-Fi and be easier on the 12 V battery. Not known
+  yet: whether Wi-Fi comes up on such a wake, and whether it can wake again and again. Without it, the unit woke itself every
+  30 min for ~2 h after switch-off, then stayed down (Dec 8 logs).
 - DC limits are 100 % in every preset and place Kilowatch comes with, except Battery care (80 %): idle fees (owner, 2026-12-23).
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
