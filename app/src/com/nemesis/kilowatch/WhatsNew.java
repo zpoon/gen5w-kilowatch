@@ -14,6 +14,9 @@ final class WhatsNew {
     static final String ID = "0.1.2";
     static final String[] LINES = {
         "More accurate kWh on a battery with some wear: the car's battery health is counted in, or set your own usable size. Settings > Rates and battery.",
+        "Fixed: an update could leave your history and settings behind.",
+        "Log export says Saved only once the files are really on the drive.",
+        "Fixed: a false charge from 0% after the head unit woke while the car was asleep.",
     };
 
     /** true once after an update that brought new LINES */

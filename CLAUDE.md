@@ -238,6 +238,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
+- Timed climate is on hold (owner's call, 2026-12-23), not in 0.1.2: branch `timed-climate` (PR #50), where it stands in its
+  `notes/climate-wake-carryover.md`. A car asleep reads 0 on every signal (`Snapshot.asleep`): nothing is logged, compared or sent then.
 - `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
@@ -269,7 +271,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   preuninstall, then `pm uninstall` of its app (deleting the app's data), then installing the
   new one. So `package/scripts/preun.sh` copies the app's `files/` and `shared_prefs/` to
   `/data/nemesis/state/kilowatch/keep` and `post.sh` puts them back (owner from the data
-  folder; only into a fresh install). Test: `tests/test_keep.sh`. Works from the first version
+  folder; never over a history the app has; its settings alone don't count, as an update installed while Android starts
+  lets the new app write them first, which lost the owner's data on 2026-12-22; checked, 3 tries, one copy left in `keep.last`).
+  `tools/rescue-stick` puts a copy left behind back from USB. Tests: `tests/test_keep.sh`, `tests/test_rescue.sh`. Works from the first version
   with preun.sh onward (test13): updating from an older one still loses the data. HMG-API mod
   updates use `pm install -r` and keep it anyway.
 - Build: `tools/build_apk.sh` (d8 crashes on JDK 21 with inner classes: it uses JDK 17),

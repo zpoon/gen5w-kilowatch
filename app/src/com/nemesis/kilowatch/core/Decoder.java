@@ -31,7 +31,11 @@ public final class Decoder {
         }
 
         int soc2 = get(s, "DISPLAY_SOC");
-        if (soc2 >= 0 && soc2 <= 200) s.soc = soc2 / 2f;
+        // 0 is what it reads before the car has said anything: with the head unit woken by its timer and
+        // the car asleep, every signal stayed 0 for minutes, and the drive after it looked like a charge from
+        // 0 % (2026-12-22). A battery really at 0 % shows again from 0.5 %.
+        if (soc2 > 0 && soc2 <= 200) s.soc = soc2 / 2f;
+        s.asleep = soc2 == 0 && Integer.valueOf(0).equals(s.raw.get("ODOMETER"));
 
         s.targetAc = percent(get(s, "TARGET_SOC_SLOW"));      // 200 on a car set to 100 %: half steps
         s.targetDc = percent(get(s, "TARGET_SOC_QUICK"));
