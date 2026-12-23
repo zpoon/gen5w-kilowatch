@@ -219,8 +219,31 @@ public final class Preview {
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
-        String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "help" };
+        String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "help", "timed-climate" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        {   // Timed climate: on for weekdays with its last run, running, and paused
+            com.nemesis.kilowatch.core.ClimatePlan cp = new com.nemesis.kilowatch.core.ClimatePlan();
+            cp.on = true;
+            for (int i = 0; i < 5; i++) cp.starts.get(0).days[i] = true;
+            com.nemesis.kilowatch.core.ClimatePlan.Start c2 = new com.nemesis.kilowatch.core.ClimatePlan.Start(), c3 = new com.nemesis.kilowatch.core.ClimatePlan.Start();
+            c2.minutes = 17 * 60 + 10; c2.days[0] = c2.days[1] = c2.days[3] = true;
+            c3.minutes = 10 * 60; c3.days[5] = c3.days[6] = true; c3.on = false;
+            cp.starts.add(c3); cp.starts.add(c2);
+            ClimateTimer.set(ctx, cp);
+            ctx.getSharedPreferences("settings", 0).edit().putString("climateSaid", (now - 9 * 3600000L) + "|Climate ran until the car was switched on.").apply();
+            Monitor.latest = Decoder.decode(ac().set("DISPLAY_SOC", 126).set("EV_RDY", 0), now);
+            v.section = 6; shot(v, out, "8g1-timed-climate-on");
+            ClimateTimer.busy = true; ClimateTimer.until = now + 8 * 60000L; shot(v, out, "8g2-timed-climate-running");
+            ClimateTimer.busy = false; ClimateTimer.until = 0;
+            for (int i = 0; i < 3; i++) cp.finished(now, true, java.util.TimeZone.getDefault());
+            ctx.getSharedPreferences("settings", 0).edit().putString("climatePlan", cp.encode()).apply();
+            shot(v, out, "8g3-timed-climate-paused");
+            cp.pause = false;
+            ClimateTimer.set(ctx, cp); shot(v, out, "8g4-timed-climate-no-pause");
+            ClimateTimer.testStart(ctx); shot(v, out, "8g6-quick-test"); ClimateTimer.testCancel(ctx);
+            v.climateEdit = c2.copy(); v.climateIdx = 2; shot(v, out, "8g5-timed-climate-time"); v.climateEdit = null;
+            ctx.getSharedPreferences("settings", 0).edit().remove("climatePlan").remove("climateSaid").apply();
+        }
         String[] rem = { "phone", "home-assistant", "server" };
         v.section = 4;
         ctx.getSharedPreferences("settings", 0).edit().putString("mqttUser", "kilowatch").putString("mqttPass", "x").apply();

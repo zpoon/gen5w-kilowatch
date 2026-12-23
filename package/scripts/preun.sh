@@ -51,6 +51,10 @@ for d in files shared_prefs; do
         if cat "$f" > "$KEEP.new/$d/${f##*/}"; then n=$((n + 1)); else bad=1; fi
     done
 done
+if [ "$bad" = 0 ] && [ "$n" -gt 0 ] && [ -s "$KEEP/files/sessions.csv" ] && [ ! -s "$KEEP.new/files/sessions.csv" ]; then
+    # a copy with a history that never went back, and an app without one: keep that history too
+    cat "$KEEP/files/sessions.csv" > "$KEEP.new/files/sessions.csv" && log "kept the history of an earlier copy"
+fi
 if [ "$bad" = 0 ] && [ "$n" -gt 0 ]; then
     rm -rf "$KEEP" && mv "$KEEP.new" "$KEEP" && log "kept $n files in $KEEP"
 else

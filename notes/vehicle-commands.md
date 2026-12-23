@@ -379,3 +379,256 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   whether a departure set this way changes when the car charges (the car's own departure-time
   charging) alongside the off-peak window Smart charging sets; both aim at the same time.
 
+## Timed climate (2026-12-22)
+
+Climate at a set time with the car parked and unplugged, from the car alone (owner's request and
+call). Read from the US Ioniq 5's own firmware (260903). **Run once on a car, not working yet: see "First run on a car".**
+
+**Why not a departure.** `setDepartTimeNClimateSet` hands the schedule to the VCU, whose software
+isn't in the head unit. The telematics app (`RemoteControlCompleteClimateMgr`, "EV COMPLETE
+CLIMATE") gives "Unpluged Cable" as the reason a climate run failed when nothing is plugged in,
+except for a remote start (its `RICL` flag). So a departure most likely needs the cable, and a
+remote start doesn't. The remote start's own cable check is only for `hdcev`.
+
+**The command:** `requestImmediatelyAirCon(int whereFrom, int reqType, int tempSet, boolean defrost)`
+on `tm_hscan_service` (`TM_HSCANServiceEV` in `com.infobank`; no permission check). As
+`RemoteControlImmediatelyClimateMgr` / `...CancelClimateMgr` use it:
+
+| Call | What for |
+|---|---|
+| `(1, 0, temp, defrost)` | start |
+| `(1, 1, 0, false)` | stop ("cancel - rising") |
+| `(0, 1, 0, false)` | end of the stop request ("cancel - falldown"), sent once the blower is off |
+
+Temperature: 6-26 = 62-82 °F, 17-27 °C, the same coding as a departure's (`ChargePlan.temp`). The
+service has two tables; 6-26 is what both take, so nothing else is sent. TO CHECK on a car.
+
+**The car's network (IG3) with the car off**, as that app's `IG3Checker` does before anything else:
+on is `sendIG3RlyMode(3)`, `requestTMUIG3DrvState(1)`, `reqEVIG3Change(true)`, at 0, 3 and 6 s, then
+up to 20 s for `getLastIGN3Status()`; off is `reqEVIG3Change(false)`, 1 s, `sendIG3RlyMode(0)`,
+`requestTMUIG3DrvState(0)`. Always taken back, whatever happened.
+
+**Checks before starting:** the app's own (gear 0 = P, `getEvRdy`, `getCfBmsFlt`), plus READY from
+the EV service and the battery at 20 % or more. Unknown is a no. Started = `getAirConOnOffStatus`
+1-10 within 60 s, as the app waits for.
+
+**While it runs** (every 5 s): READY ends our request without switching climate off; blower off
+three times, battery under 20 %, Stop, or "allow changes" off end it. At most 30 min.
+
+**Waking the head unit:** `setDownloadReservationWithMinute(boolean on, int hour, int min)`
+(`ISystemService`, packet `0x18d`, no permission check): the power controller wakes the head unit
+that long from now. The update app (`HKMC_DMClient_OTA`, `OTAUpdateApp.onIgnitionChanged`) sets it on
+switch-off for a scheduled download, capped at 15 h. Set the same way here, 3 min before the start,
+as the car goes off, after each sleep and every 10 min; further off than 15 h, each wake sets the
+next. The start reason is then 18 (`RESERVATION_DOWNLOAD`): the update app does nothing on it
+unless it has a download scheduled (`ea()`), in which case that download may start early, or its own
+wake replaces ours. Only taken back when one of ours was set. An `AlarmManager` wake is set beside
+it for a head unit that is only suspended.
+
+**The package's root service** (`package/svc/climate-wake.sh`, NEMESIS package only) pokes the app at
+the wake time. It can only help while the head unit is still up after switching off: see the next
+section. `files/wake.log` shows it for each car.
+
+**Two weeks off:** the head unit's power is cut completely after about 2 weeks with the car off
+(owner, 2026-12-22), so nothing can wake after that. Timed climate has paused by then (3 starts by default), unless the owner switched the pause off.
+
+**Staying awake:** `requestPwrKeepStart(3)` / `Stop(3)` (`IMicomPowerService`), the update app's
+mode for that wake, and a wake lock (40 min at most).
+
+**If something goes wrong**
+- Head unit goes down in a run: `climateOwned` was written first, so the next start stops climate
+  and lets the network go. Until then the car decides how long it runs: TO CHECK.
+- The telematics app switches IG3 off 2 s after one of its own remote requests ends: a phone request
+  during a run may end it ("The car ended climate early").
+- Car left for weeks: paused after 3 starts (tried, whether or not the car took them) without the car on in
+  between. The owner can set 1-14 or switch the pause off (2026-12-22); the 20 % floor always applies.
+- 12 V: one wake per run (or per 15 h). The main battery feeds the 12 V while IG3 is on: TO CHECK.
+
+**To check on a car, in this order:** Start now, unplugged (does it start, is the temperature right,
+does Stop stop it, is the car asleep again 10 min later); a time 2-3 h after leaving the car
+(`power.log`: start reason 18); a full night; then switching the car on in the middle of a run.
+
+
+## What wakes the head unit (2026-12-22)
+
+Read from the 260903 firmware and two owners' logs (Ioniq 5 US).
+
+**Off means unpowered, not asleep.** The power controller (MICOM) tells Android to go off; Android
+shuts down (`MicomPowerService$ShutdownThread`) and answers `SYS_SYSTEM_OFF_COMPLETE_C` (`0x109`), and
+the MICOM cuts the power. Every wake is a cold boot: one car's watchdog log has 47 starts in four
+days, each with Linux up about 3 s and the clock at 2015 (right again within about 11 s). QuickBoot isn't installed
+(`/system/bin/quickboot` missing). So nothing in Linux or Android can wake it: only the MICOM.
+
+**Why it started** is the boot mode (`SYS_BOOT_MODE_VEHICLE_STATUS`, `ISystemService.getMicomBootMode()`,
+broadcast `com.hkmc.mode.BOOT_MODE`):
+
+| | | | |
+|---|---|---|---|
+| 1 normal | 2 door unlock | 3 burglar alarm | 4 panic |
+| 5 SMS | 6 CD eject | 7 door open | 8 charging |
+| 9 update reservation | 10 rear seat alert | 11 welcome light | 12 12 V level alert |
+| 13 trunk open | 14 remote engine run | 15 battery status alarm | 16 dashcam or shock |
+| 17 modem's 96/168 h over | 18 download reservation | 20 its timer failed | 255 `RTC_WAKEUP` |
+
+**The modem** (LG Innotek, on USB) isn't seen waking the head unit itself: an SMS arrives as boot mode 5
+from the MICOM, so the modem must be powered on its own and signal the MICOM (by wire, inferred: the
+MICOM's software isn't in the firmware here). The SMS only says "wake up": the telematics app then
+fetches the request itself over HTTPS. After 96 or 168 h the modem stops listening, and the MICOM starts the head unit once
+to say so (17).
+
+**Timers in the MICOM:** `setUpdateReservation(on, 0-12)` (`0x157`) and
+`setDownloadReservationWithMinute(on, h, m)` (`0x18d`, boot mode 18, 20 if it failed), which Timed
+climate uses. No caller of `RTC_WAKEUP` (255) was found.
+
+**Staying up:** a start with the car off lasts about 2-3 minutes in an owner's log unless something keeps it:
+`requestPwrKeepStart(mode)` (`0x124`), 1 crash or SOS call, 2 stolen-car tracking, 3 scheduled download.
+
+## First run on a car (2026-12-22)
+
+2023 Ioniq 5 US 260903, unplugged. Car off 5:33:18 PM, start set for 5:40: the wake-up alarm and the root
+service both told the app at 5:36 (the head unit hadn't gone down yet), the run began at 5:40:00, the
+network was asked for three times, and `getLastIGN3Status` stayed false for 20 s: "the car's network
+didn't wake up". Everything was taken back at 5:40:21; climate itself was never asked for.
+
+- The request is the car's own: mode 3 is what its EV remote start passes (`a/b/w`; most others use 1 or 2),
+  and it waits for the same status (`onEVIG3Changed`, which is `mIsIGN3`).
+- Not known: whether the MICOM took the request (`[onEVIG3Responded] IG3TMUControlPin`), and what differs from a
+  phone app's start: there the MICOM has just cold booted the head unit for an SMS, here it was still up
+  after switch-off; the owner may also have been in the car, or the car not locked.
+- Since then `wake.log` has the head unit's lines about it ("network: ..."), for a phone app's start too, and
+  `commands.log` the status and relay mode as they change.
+- The next start's reason was 3 (`BALARM_STATUS`), and the alarm had gone off (owner): the reasons are right. He was in the locked car.
+- The MICOM timer wasn't proven by this run (the unit never went down before it): the second one did.
+
+## Second run (2026-12-22, 6:10 PM)
+
+- **The timer works:** car off 5:59:08, the head unit went down, and the MICOM cold booted it at 6:10:19 with start
+  reason 18. It was set for 7 minutes, so about 4 minutes late: as if it counted from the power cut (last seen up
+  6:02:14), not from when it was set. Since then it's set again every minute while the unit is still up.
+- **The network still didn't come on.** The request reached the MICOM (`TMU requested IG3 Control : true`), which
+  answered `IG3TMUControlPin: 0` each time, the same as to every "off": it doesn't act on that request here. Relay mode
+  (from the VCU) read 0. So a cold boot by itself doesn't make the difference.
+- Not known: whether this car has that pin at all (then the network comes from the CAN message, `sendIG3RlyMode`,
+  and the bus may be asleep), or whether the MICOM only allows it on a start by SMS or with an active subscription
+  (the owner has none). A phone app's start on a subscribed car would show it: `wake.log`.
+
+### `requestPreCranking(true)` (reviewed 2026-12-22, owner's OK; not yet on a car)
+
+`IBCMService`, body bus request `C_PreCrankReq` = 1; the framework itself calls it "BCAN_WAKEUP" (`FindMyVehicle`).
+
+- The telematics app's status refresh (`RemoteControlVehicleStatusMgr`, `c/a/au`) sends it on US, Canadian and Korean
+  cars right before its IG3 request, and its remote charge door (`RemoteControlChargeDoorMgr`, `a/b/as`) before anything else.
+  `BCMService` sends the same request before a remote lock, lights, heating, windows and engine start, some with
+  1 s before the command itself.
+- It isn't in the climate start itself (`a/b/w`), so that it's what is missing here is likely, not certain.
+- It starts nothing: starting is a request of its own (`requestStartEngine`), never called here.
+- The app only ever sends true, so nothing is taken back. `BCMService` drops it on a car without `isSupportMMCAN()`: logged.
+- Sent once per run, before the first network request, then 1 s. If the call fails, the network is asked for anyway.
+
+## Third run (2026-12-22, 9:00 PM), and the car doing it itself
+
+- The timer is now on time: set for 9:00 (3 min early), cold boot about 8:56:55, start reason 18.
+- `requestPreCranking` does nothing on this car: `isSupportMMCAN()` is false, `BCMService` drops it ("Not Support MMCAN").
+- The network didn't come on, asked for with relay mode 3 at 9:00:05, :08 and :11. The car was fully asleep: every EV reading was 0.
+- **The same evening the car's own software put it on three times** (7:26:22, 7:56:41, 8:51:12), parked and off, with start
+  reason 15 (`BATT_STATUS_ALARM`), each about 30 min after switch-off or the last one. One `TMU requested IG3 Control : true`,
+  `IG3TMUControlPin: 0` as for ours, then `IGN3Wire : true` within 0.1 s; off again 20 s later. So that pin's 0 isn't a no, and no
+  subscription is needed.
+- That is most likely `SASBatteryStatusWarningMGR` (`safetyAndSecurity/Mgr/ax`, `ai`; its own log lines aren't in ours): `IG3Checker.e(4)`,
+  which sends `sendIG3RlyMode(0)`, `requestTMUIG3DrvState(1)`, `reqEVIG3Change(true)`.
+- What was different from ours: relay mode 0, not 3; asked about 16 s after the start, not 3 min; and the start reason (the car may be awake already).
+- So now: relay modes 0, 3 and 1 in turn, 7 s each (all three values the telematics app sends itself; 0 is also "off"), as soon as the timer
+  has woken the head unit. And a check on a reason 15 start, once a day with Timed climate on: once the car's own network is off again,
+  ours is asked for and let go. It tells the start reason apart from how it's asked. To be removed once climate works.
+
+### More from the firmware and logs (2026-12-22, while the fourth run was on)
+
+- **How the network request travels.** `reqEVIG3Change` is a wire from the MICOM; its reply `IG3TMUControlPin` is 0 in every log here, also when the
+  network does come on, so on this car that wire probably does nothing. The other two (`TMU1.CF_TMU_IG3RLY`, `TMU1.CF_TMU_SEPZONEDISP`)
+  are messages the MICOM puts on the car's CAN bus. They can only work if it sends them and something on the bus is awake to hear them.
+- **After our timer the bus looked asleep:** every EV reading was 0 (`CHARGE_STATE` 31), the state before any message has come in. On the car's own 12 V
+  wakes, and even on a tailgate start (reason 13), readings had come in. Those on the 12 V wakes were read after the network was on, so that isn't proof.
+- **"MMCAN not supported" may mean "asleep".** `BCMService` sets that flag from a MICOM reply about which buses are valid (its log: "Support MMCAN and MMCAN is Valid"), so
+  it may be true on a normal start. `power.log` has the flag on every start, and whether the car's signals are all 0 ("car asleep").
+- **Since the next build** (owner's OK, 2026-12-22; not yet on a car), once per run right after `requestPreCranking`: `requestVehicleStatusReq(1)` (`HU_TeleVehicleStatusReq`, body bus). The telematics app sends it between `requestPreCranking` and the
+  network request in its status refresh (`c/a/au`, on some cars: `m.ct()`, not worked out for this one). `BCMService` sends it without the MMCAN check. It asks for a status, it moves nothing. The app only ever sends 1.
+- CAN messages are dropped with a log line if the MICOM isn't ready: `HscanMicomService` "Micom is not ready", `TM_HSCANPacketRunner` "Send packet error"
+  (flags only; never log that tag's other lines, they hold raw frames).
+- **The car's own wakes stop after 2 hours:** 9 of 10 chains in the owner's log are exactly 4 cold starts 30:20 apart. No help for a morning start.
+- `setTmuRdy` (EV app, `0xc14`) tells the car whether its telematics are ready, depending on a setting we haven't traced. The network came on without
+  a subscription, but the car might still refuse climate over it: look here if the network works and climate doesn't.
+
+## Fourth run (2026-12-22, 10:00 PM): not how, but when
+
+Build #135. The car's own 12 V check cold booted the head unit at 9:54:16 (reason 15), which then stayed up for the 10:00 start.
+
+- **In one and the same start** the car's request at 9:54:31 brought the network on within 0.1 s, and ours at 10:00:03 (relay mode 0, then 3 and 1,
+  7 s each) didn't. So it isn't the start reason, nor how it's asked: both stock battery routines (`safetyAndSecurity/Mgr/ai`, `c/a/z`
+  `BattDischargeNotiIG3Mgr`) use `IG3Checker.e(4)`, relay mode 0, the same three calls.
+- What's left is when: 15 s after the start, against 5 1/2 min. Most likely the bus is still awake then, and nobody hears us later.
+- `isSupportMMCAN()` was true this time (false after the timer's start), and `requestPreCranking` did go out: it didn't help by itself.
+- Since the next build: a start within 10 min of the car's own wake goes at once and takes over the network while it's on, which also tries climate
+  itself for the first time; and the network is asked for again when it drops during a run (that check lets it go after 20 s).
+- The plan for the next run, one parking: starts 35 and 50 min after switching off. The first is caught by the car's own wake at 30 min,
+  the second by our timer at 47 min, asked about 25 s after the start with the status request before it.
+
+### The 180 seconds (2026-12-22)
+
+[W-Floyd/go-micomd](https://github.com/W-Floyd/go-micomd) (MIT; generated with an LLM, says so itself) describes the MICOM's side from its firmware run in emulation
+(EV6, V002.208, `docs/messages.md`, "Power"). After the car goes off, reported as `0x8108` states: 0 s screen-off hold (4), **180 s the CAN bus
+sleeps (3)**, 360 s it asks the head unit to switch off (1), 450 s power cut (0). A car's settings may differ. Facts only, no code taken.
+
+- **It fits this car.** After switching off, the stock software sends its network "off" about 190 s after the network went off (189, 190, 190, 191, 190, 191 s, once 207), as if
+  answering that step.
+- So a request has to go out while the bus is awake: ours at 10:00 came 5 min 47 s after the start. How long the bus stays awake after a cold boot, and whether it
+  wakes at all for our timer, isn't known: that project hasn't looked at it.
+- `power.log` now has the state as it changes (`IMicomPowerService.getPowerStatus()`, read only; its numbers may not be the same as above).
+- That project lists our network and climate messages as `tmu-ig3-relay`, `tmu-aircon-ctrl` and so on, from the same stock code, none seen working on a car.
+
+### Quick test (2026-12-22, temporary)
+
+`core/ClimateTest`: one parking of about 20 min instead of an hour per try (Settings > Timed climate > Quick test). 40 s after switching off, while the bus should
+still be awake (no run so far asked within the first 180 s); then two starts by our timer, 4 min after the head unit was last seen up: one try about 25 s
+after the start, then, if that failed, four tries over about 2 min. 2 min of climate each. The same calls and checks as any run; the plan waits meanwhile.
+
+### Quick test on the car (2026-12-22, 10:37 PM, build #141): climate works
+
+- **Try 1 ran.** 2023 Ioniq 5 US 260903, unplugged, no Bluelink subscription, 42 s after switching off: network on within 1 s (relay mode 0), climate asked for,
+  blower 1 within 2 s, 2 min, stopped and everything let go. The owner heard it start and stop outside. `DATC_CLMTPWRCNSMPTN_W` rose from 0 to 178 (same unit
+  as while driving, TO CHECK), and `CF_LDC_12VCHARGE` was 1: the high-voltage side was on. The relay mode read back 8 while it ran.
+- **The network check at 10:31:49**, on the car's own 12 V wake (reason 15), also got it, 18 s after the car had let its own go. So on that wake our own
+  request works too, about a minute after the start; at 10:00 it was too late, 6 min after.
+- **Try 2, 26 s after our timer's start (reason 18), didn't:** every signal 0, `isSupportMMCAN()` false, `requestPreCranking` dropped by `BCMService` ("Not Support
+  MMCAN"); `requestVehicleStatusReq(1)`, which isn't dropped, didn't wake the bus either. So it isn't lateness there: our timer wakes the head unit only,
+  the car's own wake wakes the bus as well.
+- Try 3 never ran: the car was switched on first. Its wake was due about then: the timer comes about 4 min + 2.5 min after it's last set (set 10:42:36,
+  started 10:49:29), so a try takes about 9 min, and all three about 25, not 20.
+- Power states (`getPowerStatus`): 0 on, 2 then 6 on switching off, 7 and 255 as it goes down.
+
+### How Bluelink does it (firmware, 2026-12-22)
+
+- **The telematics app sends nothing we don't.** Its climate start (`a/b/w`) only asks for the network (`IG3Checker.e`, thread `util/az`: `sendIG3RlyMode`,
+  `requestTMUIG3DrvState(1)`, `reqEVIG3Change(true)` at 0, 3 and 6 s, 20 s of waiting), then climate. It only records the start reason (`BootReasonPicker`); no other
+  call depends on it, and no power-keep mode is used for it (1 is SOS/crash, 2 stolen-vehicle tracking).
+- So what differs is below Android: Bluelink's text message starts the head unit with reason 5, ours is 18. Most likely the MICOM wakes the car's bus itself for some
+  reasons (15 seen, 5 presumably) and not for 18. Not proven: no log of a reason 5 start yet. A subscriber's `wake.log` and `power.log` would show it.
+- **The body wake-up request has only been tried once on a sleeping bus** (10:00 PM, one request, not answered). After our timer it never went out: `BCMService` drops it until
+  the MICOM has reported MM-CAN. `FindMyVehicle` (surround view from the phone) sends the very same message (`c1 44 00 44 07 [01]`) without that check and repeats it
+  after 3 s ("BCAN_WAKEUP", "_RETRY", "_ADD"). `IHscanMicomService.sendPacket` (`Service.HSCAN_MICOM_SERVICE`, no permission check; the network messages already go through it)
+  could carry that one message. NOT reviewed or used: a raw message route, so it needs the owner's OK, for these exact bytes only.
+
+### The wake-up request, sent directly (owner's OK, 2026-12-22; not yet on a car)
+
+`ClimateTimer.Real.wakeDirect`: `IHscanMicomService.sendPacket(0xC1, 0x44, 0, 0x44, 7, [1])`, exactly what `BCMService.requestPreCranking(true)` sends (`C_PreCrankReq`, ordinal
+7), only when `isSupportMMCAN()` is false and that service would drop it. No arguments. Asleep, it's asked up to 4 times, 3 s apart, until the car answers (that flag, or any
+EV reading), and once more before each other relay mode. Only in a climate start. The quick test is now two tries, both after our timer.
+
+### The direct wake-up request on the car (2026-12-22, 11:32 PM, build #144): no answer
+
+- Our timer started the head unit at 11:32:28 (reason 18). The MICOM answered the body service's own check with "BCAN_VALID 0" every second: it's up and says the body bus
+  is down. `wakeDirect` went out 6 times over 27 s, and every signal stayed 0. The network didn't come on (relay modes 0, 3, 1). So that message doesn't wake this car's bus after
+  our timer. The driver's start at 11:49 gave "BCAN_VALID 1" at once.
+- **The second timer start never came** (due about 11:42, the driver got in at 11:49). It had last been set at 11:35:36, after the power state went to 7 and 5 s before the power
+  cut; all those that came had been set before 7. Since then it isn't set at 7 or 255. Or a second timer start in a row doesn't work at all: none has been seen yet.
+- Left to try: what the MICOM does with the bus per start reason (go-micomd's author runs its firmware in emulation; ask); an ordinary text message to the car
+  (reason 5, needs a working SIM and the car's number); the car's departure schedule as the waker.

@@ -34,7 +34,7 @@ import java.util.Map;
  * and, for calibrating the readings, every change in the raw signals (signals.csv,
  * 2 MB, then rotated). Also runs remote viewing and Home Assistant when they're on.
  * Never sends anything to the car itself: only CarWriter does (the Plan screen, places on
- * arrival, full charges).
+ * arrival, full charges) and ClimateTimer (timed climate).
  */
 public final class Monitor extends Service {
     static volatile Snapshot latest;
@@ -108,6 +108,8 @@ public final class Monitor extends Service {
         }
     };
 
+    private Boolean asleep;
+
     private void sample() {
         if (!car.connect()) { status = car.error; return; }
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
@@ -117,6 +119,16 @@ public final class Monitor extends Service {
         if (first && clock && !Float.isNaN(s.soc)) {
             first = false;
             sessions.recover();   // left open when the head unit went off
+            int n = sessions.dropFromZero();
+            if (n > 0) CarWriter.log(this, "history: " + n + " charge from 0% taken out (the car was asleep and read 0)");
+        }
+        if (asleep == null || asleep != s.asleep) { asleep = s.asleep; Awake.log(this, s.asleep ? "car asleep: every signal is 0" : "car awake: signals read"); }
+        if (s.asleep) {   // no readings: nothing is logged, compared or sent to the car on zeros
+            Awake.tick(this, s);
+            ClimateTimer.step(this, s);
+            status = "car asleep";
+            logRaw(s);
+            return;
         }
         if (!odoChecked) fixOdometer(s);   // before anything new is logged
         if (Float.isNaN(s.powerKw)) {   // DC: estimated from how fast the level rises
@@ -140,6 +152,7 @@ public final class Monitor extends Service {
         chargeEnded(s);
         geofence(s);
         SmartCharge.step(this, s);   // after the place's own settings
+        ClimateTimer.step(this, s);
         status = "ok";
         logRaw(s);
     }

@@ -31,3 +31,11 @@ kind=sh
 path=svc/star-wheel.sh
 uid=root
 mode=restart
+
+# pokes the app for Timed climate while the head unit is still up, and logs its sleeps
+[service.1]
+name=climate-wake
+kind=sh
+path=svc/climate-wake.sh
+uid=root
+mode=restart
