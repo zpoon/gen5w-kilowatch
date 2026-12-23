@@ -117,6 +117,15 @@ public final class Monitor extends Service {
         if (first && clock && !Float.isNaN(s.soc)) {
             first = false;
             sessions.recover();   // left open when the head unit went off
+            int n = sessions.dropFromZero();
+            if (n > 0) CarWriter.log(this, "history: " + n + " charge from 0% taken out (the car was asleep and read 0)");
+        }
+        if (s.asleep) {   // no readings: nothing is logged, compared or sent to the car on zeros
+            Awake.tick(this, s);
+            ClimateTimer.step(this, s);
+            status = "car asleep";
+            logRaw(s);
+            return;
         }
         if (!odoChecked) fixOdometer(s);   // before anything new is logged
         if (Float.isNaN(s.powerKw)) {   // DC: estimated from how fast the level rises

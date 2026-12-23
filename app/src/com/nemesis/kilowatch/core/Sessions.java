@@ -165,7 +165,9 @@ public final class Sessions {
         try {
             float cap = Float.parseFloat(p[3]);
             last = new Mark(Long.parseLong(p[0]), Float.parseFloat(p[1]), cap, p.length > 4 ? Float.parseFloat(p[4]) : Float.NaN);
+            if (!(last.soc > 0)) { last = null; return; }   // read while the car was asleep (before 0.1.2)
             base = p.length > 7 ? new Mark(Long.parseLong(p[5]), Float.parseFloat(p[6]), cap, Float.parseFloat(p[7])) : last;
+            if (!(base.soc > 0)) base = last;
         } catch (RuntimeException e) {
             last = base = null;   // from a version before 0.1.1 it's shorter; damaged: start over
         }
@@ -404,6 +406,21 @@ public final class Sessions {
     private void trimSamples() {
         List<Session> h = history();
         for (int i = 0; i < h.size() - KEEP_SAMPLES; i++) store.delete(h.get(i).samplesFile());
+    }
+
+    /** takes out "charged while off" sessions from exactly 0 %: the car was asleep and read 0 (0.1.1 and test builds); how many */
+    public int dropFromZero() {
+        String all = store.read(LOG);
+        if (all == null) return 0;
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (String l : all.split("\n")) {
+            String[] p = l.split(",", -1);
+            if (p.length > 4 && p[2].equals("away") && p[3].equals("0.0")) { n++; continue; }
+            if (!l.isEmpty()) b.append(l).append('\n');
+        }
+        if (n > 0) store.write(LOG, b.toString());
+        return n;
     }
 
     /**
