@@ -13,6 +13,7 @@ public final class Snapshot {
     public long time;
     public State state = State.UNKNOWN;
 
+    public boolean asleep;                 // the car is asleep: every signal reads 0, nothing here is a reading
     public float soc = Float.NaN;          // %
     public int targetAc = -1, targetDc = -1; // %
     public boolean plugged, charging, fast, carOn;

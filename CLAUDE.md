@@ -232,6 +232,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `setTargetSOC`, only with "allow changes" on; state in settings (`fullCharge`). A limit changed
   by hand after the car took 100 % ends it (left as set); a place sent on arrival keeps the 100 %
   (`keep`) and becomes the limit to go back to; a remote stop isn't a cancel.
+- Timed climate is on hold (owner's call, 2026-12-23), not in 0.1.2: branch `timed-climate` (PR #50), where it stands in its
+  `notes/climate-wake-carryover.md`. A car asleep reads 0 on every signal (`Snapshot.asleep`): nothing is logged, compared or sent then.
 - `Awake` (test, 2026-12-09): "Stay awake while charging" (Settings > Help, off by default): a
   partial wake lock while charging (14 h cap), a wake-up alarm every 5 min while plugged in;
   `power.log` (always, exported) records service starts with uptime, screen off/on, gaps with
