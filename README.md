@@ -129,7 +129,9 @@ Hyundai Ioniq 5, Ioniq 6 and Kia EV6 with the Gen5W navigation head unit, on any
 | Car | Status |
 |---|---|
 | Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. Smart charging is new: reports welcome |
-| Hyundai Ioniq 5, Ioniq 6, Kia EV6 (other regions and firmware) | Expected to work, not yet tested |
+| Hyundai Ioniq 5 (Canada, 260206) | Reported running by an owner: AC charging sessions logged and charge limits set |
+| Kia EV6 | Reported running by an owner |
+| Hyundai Ioniq 6, and other regions and firmware | Expected to work, not yet tested |
 
 DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Settings > Help > Save to USB).
 
