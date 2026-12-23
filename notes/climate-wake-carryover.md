@@ -127,3 +127,16 @@ Source: github.com/tylerharvey/Ioniq5_CAN (MIT), `CAN_logs/WiCAN_MITM`: a record
 - **Remote lock/unlock:** a first burst in 0x4A2 (byte 4, 0xC3 -> 0x43 for 0.12 s), then the real command 1.0 s later: the order and gap of `requestPreCranking`. Nothing new appears on either car bus in that second; the EV computers come up about 0.08 s after the real command (3 of 3). So with the network awake the pre-crank does nothing visible. **[seen; that the burst is the pre-crank: guess]**
 - **Going to sleep:** two recordings end the same way: the car side's 0x516 and 0x561 change state, then both sides fall silent together. It looks like the car's gateway decides and the head unit follows. **[guess]**
 - **Not in any recording:** a wake from silence. In every one the network is already awake at the first message. A recording started before a Bluelink climate start on a car asleep for hours would show which side speaks first, which is the open question.
+
+## What wakes the car, seen from the wire (2026-12-23)
+
+Sources: github.com/tylerharvey/egmpdbc (branch `testing`, `ioniq5-2022.dbc`, notes on 0x4F1) and github.com/L1Z3/wicant-i-precondition (branch `feat/remote-commands`, `main/climate.c`). Their tests, on an Ioniq 5; not repeated by us.
+
+- **Ordinary head-unit traffic wakes the car.** Their hardware put the head unit's own 0x4F1 status message (`00 C0 00...`, 8 bytes) on the car's side of M-CAN once a second; after the fifth the car woke, 3 of 3. One message, a quick burst of three, or a 2-byte version didn't. It slept again about 2 min later.
+- **A Bluelink climate start on a sleeping car:** the head unit's 0x4F1 goes from F0 (idle) to C0 for 3.0 s, then the 0x4A2 burst we take for `requestPreCranking`, then D0 (the network request). So the head unit does speak on a sleeping bus after a Bluelink start.
+- **Correction:** the section above says Bluelink's climate start doesn't use `requestPreCranking`. That holds for an awake car; on a sleeping one the burst is there. It comes after 3 s of ordinary traffic, so it still isn't what wakes the car.
+- **What this says about our timer:** after reason 18 we asked for the network for 21 s, then released it (which should read C0) with the head unit up for about 2 min more, twice; the car stayed asleep both times. If the MICOM had been sending its normal 0x4F1, that should have woken it. So after our timer the MICOM most likely isn't sending on M-CAN at all, and no request from Android can get out. **[inference]**
+- **The question is now:** what makes the MICOM switch its CAN on? The start reason (5, 15 yes; 18 no) is still the best guess.
+- **To settle it:** record the wire during one of our timer starts: silent, F0 or C0.
+- **12 V:** they saw a start accepted but climate not come on at 12.0-12.1 V; at 12.7 V and up it did. Check the 12 V level when a start fails.
+- **Hardware way round (untested):** their adapter could wake the car, then Kilowatch asks for climate as it does today.
