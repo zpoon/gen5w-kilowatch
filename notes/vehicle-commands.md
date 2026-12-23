@@ -604,3 +604,15 @@ after the start, then, if that failed, four tries over about 2 min. 2 min of cli
 - Try 3 never ran: the car was switched on first. Its wake was due about then: the timer comes about 4 min + 2.5 min after it's last set (set 10:42:36,
   started 10:49:29), so a try takes about 9 min, and all three about 25, not 20.
 - Power states (`getPowerStatus`): 0 on, 2 then 6 on switching off, 7 and 255 as it goes down.
+
+### How Bluelink does it (firmware, 2026-12-22)
+
+- **The telematics app sends nothing we don't.** Its climate start (`a/b/w`) only asks for the network (`IG3Checker.e`, thread `util/az`: `sendIG3RlyMode`,
+  `requestTMUIG3DrvState(1)`, `reqEVIG3Change(true)` at 0, 3 and 6 s, 20 s of waiting), then climate. It only records the start reason (`BootReasonPicker`); no other
+  call depends on it, and no power-keep mode is used for it (1 is SOS/crash, 2 stolen-vehicle tracking).
+- So what differs is below Android: Bluelink's text message starts the head unit with reason 5, ours is 18. Most likely the MICOM wakes the car's bus itself for some
+  reasons (15 seen, 5 presumably) and not for 18. Not proven: no log of a reason 5 start yet. A subscriber's `wake.log` and `power.log` would show it.
+- **The body wake-up request has only been tried once on a sleeping bus** (10:00 PM, one request, not answered). After our timer it never went out: `BCMService` drops it until
+  the MICOM has reported MM-CAN. `FindMyVehicle` (surround view from the phone) sends the very same message (`c1 44 00 44 07 [01]`) without that check and repeats it
+  after 3 s ("BCAN_WAKEUP", "_RETRY", "_ADD"). `IHscanMicomService.sendPacket` (`Service.HSCAN_MICOM_SERVICE`, no permission check; the network messages already go through it)
+  could carry that one message. NOT reviewed or used: a raw message route, so it needs the owner's OK, for these exact bytes only.
