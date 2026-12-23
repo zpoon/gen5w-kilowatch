@@ -93,6 +93,7 @@ final class ClimateTimer {
             logBoot(c);
             if (prefs(c).getBoolean(OWNED, false) && !busy) { recover(c); return; }
         }
+        logPower(c);
         ClimatePlan p = plan(c);
         if (s.carOn && p.idleRuns > 0 && !busy) { p.idleRuns = 0; save(c, p); }   // driven: the count starts again
         boolean gap = lastTick > 0 && now - lastTick > 60000;    // it slept
@@ -433,6 +434,19 @@ final class ClimateTimer {
             reason = (Integer) Class.forName("com.hkmc.micom.ISystemService").getMethod("getMicomBootMode").invoke(sys);
             Awake.log(c, "start reason " + reason);
             Awake.log(c, "body bus supported: " + bus(service("BCM_SERVICE", "com.hkmc.bcm.IBCMService")));
+        } catch (Throwable ignored) { }
+    }
+
+    private static int power = Integer.MIN_VALUE;
+
+    /**
+     * The power controller's state as it changes, in power.log (read only): it lets the car's bus sleep
+     * about 180 s after the car goes off, and after that nothing hears us (notes, "The 180 seconds")
+     */
+    private static void logPower(Context c) {
+        try {
+            int now = (Integer) Class.forName("com.hkmc.power.IMicomPowerService").getMethod("getPowerStatus").invoke(service("POWER_SERVICE", "com.hkmc.power.IMicomPowerService"));
+            if (now != power) { power = now; Awake.log(c, "power state " + now); }
         } catch (Throwable ignored) { }
     }
 

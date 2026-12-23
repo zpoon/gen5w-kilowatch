@@ -571,3 +571,16 @@ Build #135. The car's own 12 V check cold booted the head unit at 9:54:16 (reaso
   itself for the first time; and the network is asked for again when it drops during a run (that check lets it go after 20 s).
 - The plan for the next run, one parking: starts 35 and 50 min after switching off. The first is caught by the car's own wake at 30 min,
   the second by our timer at 47 min, asked about 25 s after the start with the status request before it.
+
+### The 180 seconds (2026-12-22)
+
+[W-Floyd/go-micomd](https://github.com/W-Floyd/go-micomd) (MIT; generated with an LLM, says so itself) describes the MICOM's side from its firmware run in emulation
+(EV6, V002.208, `docs/messages.md`, "Power"). After the car goes off, reported as `0x8108` states: 0 s screen-off hold (4), **180 s the CAN bus
+sleeps (3)**, 360 s it asks the head unit to switch off (1), 450 s power cut (0). A car's settings may differ. Facts only, no code taken.
+
+- **It fits this car.** After switching off, the stock software sends its network "off" about 190 s after the network went off (189, 190, 190, 191, 190, 191 s, once 207), as if
+  answering that step.
+- So a request has to go out while the bus is awake: ours at 10:00 came 5 min 47 s after the start. How long the bus stays awake after a cold boot, and whether it
+  wakes at all for our timer, isn't known: that project hasn't looked at it.
+- `power.log` now has the state as it changes (`IMicomPowerService.getPowerStatus()`, read only; its numbers may not be the same as above).
+- That project lists our network and climate messages as `tmu-ig3-relay`, `tmu-aircon-ctrl` and so on, from the same stock code, none seen working on a car.
