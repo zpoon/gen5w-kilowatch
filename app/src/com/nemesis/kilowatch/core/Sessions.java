@@ -239,6 +239,7 @@ public final class Sessions {
             if (!live && ref != null) missed = a;
             a.kind = s.state == Snapshot.State.DC || s.fast ? "dc" : "ac";
             a.place = place;
+            if ("dc".equals(a.kind)) finish(a, a.kwh > 0 ? a.kwh / (a.soc1 - a.soc0) * 100 : capacity(s));   // at the DC rate, now that it's known
             a.estimated = !live;
             a.lastSoc = s.soc;
             open = a;

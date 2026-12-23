@@ -167,7 +167,8 @@ public final class Monitor extends Service {
      * between two readings in a row, with the head unit's screen on. A plug already in at a start doesn't count.
      */
     private void openOnPlug(Snapshot last, Snapshot s) {
-        if (last == null || last.plugged || !s.plugged || fast || s.time - last.time > 60000 || s.time < last.time) return;
+        if (last == null || last.raw.get("STD_CHA") == null) return;   // a plug not read is no plug-out: a dropped reading would open it
+        if (last.plugged || !s.plugged || fast || s.time - last.time > 60000 || s.time < last.time) return;
         if (!getSharedPreferences("settings", MODE_PRIVATE).getBoolean("openOnPlug", false)) return;
         try {
             if (((android.os.PowerManager) getSystemService(POWER_SERVICE)).isScreenOn()) StarKey.open(this, true);

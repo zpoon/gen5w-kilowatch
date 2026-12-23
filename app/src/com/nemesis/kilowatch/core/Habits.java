@@ -180,17 +180,19 @@ public final class Habits {
         return r.get(r.size() / 2);
     }
 
-    /** what a charger shows, times this, is about what reaches the battery (an owner's 7.4 kW was learned as 7.1) */
-    static final float INTO_BATTERY = 0.96f;
+    /** what a charger shows, times this, is about what reaches the battery (Wall: 84 and 87 % in owners' logs) */
+    static final float INTO_BATTERY = 1 / Wall.USUAL;
 
     /**
      * The speed to plan with: the owner's own figure (what the charger or the car shows while charging, NaN: none), less the
-     * losses, but never much faster than what was really seen there, so a number typed too high can't leave the car short.
+     * losses. Never much faster than what was really seen there, so a number typed too high can't leave the car short; and
+     * not slower than that either, unless the owner's figure itself is lower (a slower charger now).
      */
     public static float planKw(float own, float learned) {
         if (Float.isNaN(own)) return learned;
         float kw = own * INTO_BATTERY;
-        return Float.isNaN(learned) ? kw : Math.min(kw, learned * 1.15f);
+        if (Float.isNaN(learned)) return kw;
+        return Math.min(learned <= own ? Math.max(kw, learned) : kw, learned * 1.15f);
     }
 
     /** a speed the owner typed, 1-22 kW; NaN (go by what's learned) for nothing or anything else */

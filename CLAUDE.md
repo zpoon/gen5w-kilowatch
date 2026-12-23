@@ -96,7 +96,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   the position; exported with the logs): the usual departure per weekday at each own place
   (unplugging after a stay of 3 h or more; a day's own departures from 3, else its group's,
   weekdays or weekend, from 4; at least 60 % within 2 h of the median; the early quarter is taken),
-  the place's AC speed (median of its last sessions of an hour or more; at Home the owner can type the charger's own figure, `smartKw`, planned at x 0.96 and at most 15 % over the learned one, `Habits.planKw`) and an outing's usual use.
+  the place's AC speed (median of its last sessions of an hour or more; at Home the owner can type the charger's own figure, `smartKw`, planned at x 1/1.15 (`Wall`), not below the learned one unless the figure typed is, and at most 15 % over it, `Habits.planKw`) and an outing's usual use.
   `core/JustInTime` plans the night: start = departure - margin (30 min, not a choice; a longer `smartBuffer` from 0.1.0 is kept) -
   energy needed / speed x 1.15 - 10 min, in 10-minute steps; window to departure + 2 h; only for a
   departure within the next day, and not for under 30 min of waiting. Never below the floor
@@ -212,7 +212,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   battery under 21 °C and at 20 % or more, not in utility mode (`VCU_UTILMODUSMSTA` 2; both limits from Ioniq5_CAN's manual, 2026-12-23), and "allow changes" on. Cancelled on the owner's tap, no confirmation in
   2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
-- `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Three actions (the third, `...action.OPEN`, opens the screen; also `openOnPlug`, off by default: opens on a plug-in seen while the screen is on, without keeping it on):
+- `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Three actions (the third, `...action.OPEN`, opens the screen; also `openOnPlug`, off by default: opens on a plug-in seen while the screen is on, without keeping it on until it's touched, `MainActivity.keepOn`; a plug signal missing from the last reading doesn't count):
   `com.nemesis.kilowatch.action.PRECONDITION` (`PrecondControl.toggle` with the latest reading,
   as the button does) and `...action.CHARGE_PORT` (`ChargePort.toggle`: closes while the door reads open and nothing is
   plugged in, opens otherwise, each with its own checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`

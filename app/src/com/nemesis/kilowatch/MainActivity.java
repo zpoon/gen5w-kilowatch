@@ -14,11 +14,37 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        if (!getIntent().getBooleanExtra("onPlug", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        keepOn(!byItself(getIntent()));
         view = new DashView(this);
         setContentView(view);
         startService(new Intent(this, Monitor.class));
         Monitor.sessions(this);
+    }
+
+    /** opened again while it was in the background: by whom decides again whether the screen stays on */
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        keepOn(!byItself(i));
+    }
+
+    /** touched: someone is using it, however it opened */
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        if (!kept) keepOn(true);
+    }
+
+    /** true when it came up on a plug-in ("Open Kilowatch when you plug in") */
+    private static boolean byItself(Intent i) { return i != null && i.getBooleanExtra("onPlug", false); }
+
+    private boolean kept;
+
+    private void keepOn(boolean on) {
+        kept = on;
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override

@@ -720,7 +720,8 @@ public class CoreTest {
         check(Care.monthly(ev, h, dec, 1, UTC, 80)[0][0] > 9 && Care.monthly(ev, h, dec, 1, UTC, 85)[0][0] == 0, "care: 81 % is above 80, not 85");
         check(Care.next(90) == 80 && Care.next(80) == 85 && Care.next(85) == 90, "care: the levels in turn");
         // charger speed
-        check(Math.abs(Habits.planKw(7.4f, Float.NaN) - 7.1f) < 0.01f && Habits.planKw(Float.NaN, 6.8f) == 6.8f, "speed: the owner's 7.4 kW plans at 7.1; none: learned");
+        check(Math.abs(Habits.planKw(7.4f, Float.NaN) - 6.43f) < 0.01f && Habits.planKw(Float.NaN, 6.8f) == 6.8f, "speed: the owner's 7.4 kW plans at 6.4; none: learned");
+        check(Habits.planKw(7.4f, 7.1f) == 7.1f && Math.abs(Habits.planKw(5f, 7.1f) - 4.35f) < 0.01f, "speed: not below what was seen, unless the figure typed is lower");
         check(Math.abs(Habits.planKw(11f, 7f) - 8.05f) < 0.01f, "speed: a figure far above what was seen is held back");
         check(Habits.typedKw("7,4 kW") == 7.4f && Float.isNaN(Habits.typedKw("")) && Float.isNaN(Habits.typedKw("74")), "speed: typed figures");
     }
@@ -1194,6 +1195,13 @@ public class CoreTest {
         for (int i = 0; i <= 40; i++) q.update(Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 60 + i), t0 + i * 10000L));
         e = q.close();
         check(e != null && "dc".equals(e.kind) && Float.isNaN(e.wallKwh) && Math.abs(e.cost - e.kwh * q.publicRate) < 0.001, "wall: nothing added on DC");
+        // a fast charge whose start wasn't seen: that part at the DC rate too
+        Sessions z = new Sessions(new Mem());
+        z.homeRate = 0.10f; z.publicRate = 0.50f;
+        for (int i = 0; i < 3; i++) z.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 60).set("ODOMETER", 100000), t0 - 15000 + i * 5000L));
+        for (int i = 0; i <= 40; i++) z.update(Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 80 + i).set("ODOMETER", 100000), t0 + 6 * 60000L + i * 10000L));
+        e = z.close();
+        check(e != null && "dc".equals(e.kind) && e.soc0 == 30 && Math.abs(e.cost - e.kwh * 0.50f) < 0.01, "a fast charge seen late: all of it at the DC rate: " + (e == null ? "none" : e.soc0 + " " + e.cost / e.kwh));
         // free hours stay free
         t.where = "Work"; t.whereRate = 0f;
         e = charge(t, t0 + 5 * day, 40, 60, 7, 0.85f, 0, 0);
