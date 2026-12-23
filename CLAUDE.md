@@ -97,11 +97,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   the position; exported with the logs): the usual departure per weekday at each own place
   (unplugging after a stay of 3 h or more; a day's own departures from 3, else its group's,
   weekdays or weekend, from 4; at least 60 % within 2 h of the median; the early quarter is taken),
-  the place's AC speed (median of its last sessions of an hour or more) and an outing's usual use.
+  the place's AC speed (median of its last sessions of an hour or more; at Home the owner can type the charger's own figure, `smartKw`, planned at x 0.96 and at most 15 % over the learned one, `Habits.planKw`) and an outing's usual use.
   `core/JustInTime` plans the night: start = departure - margin (30 min, not a choice; a longer `smartBuffer` from 0.1.0 is kept) -
   energy needed / speed x 1.15 - 10 min, in 10-minute steps; window to departure + 2 h; only for a
   departure within the next day, and not for under 30 min of waiting. Never below the floor
-  (`smartFloor` 30/40/50 %, default 30): plugged in below it, "Ready just in time" sends nothing and the car's own schedule decides (at once, or the owner's off-peak hours; the car's
+  (`smartFloor`, 30-80 % in 5 % steps, default and lowest 30): plugged in below it, "Ready just in time" sends nothing and the car's own schedule decides (at once, or the owner's off-peak hours; the car's
   schedule can't "charge to the floor, then wait" without the head unit awake mid-charge); the other parts still apply. With the owner's own
   off-peak schedule on it only starts later inside it (never outside; the owner's end kept with
   "only"). `SmartCharge` carries it out through the car's own off-peak schedule
@@ -163,7 +163,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Watchdog #31), else new. Logged sessions keep their kWh; Smart charging's learned speed is worked out from the
   level's rise at the size now, so a new size doesn't make it start late.
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
-  plugged in at 90 % or more and the average level while plugged in, from `trips.csv` and the
+  plugged in above 90 % (`careHigh`: 80/85/90, the chip on the chart; worked out again from the logs) and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
   the unplug level). Only from when trips.csv started; time unplugged isn't seen.
 - Simpler screens (owner's call, 2026-12-21; nothing removed): say each thing once, show a part's
@@ -207,16 +207,16 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   battery under 21 °C, and "allow changes" on. Cancelled on the owner's tap, no confirmation in
   2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
-- `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Two actions:
+- `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Three actions (the third, `...action.OPEN`, opens the screen; also `openOnPlug`, off by default: opens on a plug-in seen while the screen is on, without keeping it on):
   `com.nemesis.kilowatch.action.PRECONDITION` (`PrecondControl.toggle` with the latest reading,
   as the button does) and `...action.CHARGE_PORT` (`ChargePort.toggle`: closes while the door reads open and nothing is
   plugged in, opens otherwise, each with its own checks); what happened shows as the car's own toast. With HMG-API, `kilowatch/mod.json`
   `star_key` offers both in ButtonSettings (HMG-API's launcher receiver sends the broadcast).
   Without HMG-API (NEMESIS package), Settings > Keys and pop-ups gives each key Off / Precondition /
-  Charge port: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
+  Charge port / Open Kilowatch: the head unit's ★ from the app (`StarKey.setHeadUnit`: the mode service's
   `setCustomKey`, no caller check, takes effect at once; the car's own previous action kept in
   `starPrev`); the wheel's ★ only as root (`persist.sys.key.swrccustom`, no setter in the
-  service): `StarKey.setWheel` writes `files/star-wheel` ("on|port|off <time>"), and the
+  service): `StarKey.setWheel` writes `files/star-wheel` ("on|port|open|off <time>"), and the
   package's root service `package/svc/star-wheel.sh` applies each new request once (the car's
   own previous action in `star-wheel.prev`, last request in `star-wheel.seen`, state folder), so a
   key changed later in the car's settings stays. preun.sh puts a key that points at either
@@ -246,6 +246,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   time asleep, wake lock and alarms. To learn whether the readings keep coming while the car
   charges with the head unit off; before it, the unit woke itself every 30 min for ~2 h after
   switch-off, then stayed down (Dec 8 logs).
+- DC limits are 100 % in every preset and place Kilowatch comes with, except Battery care (80 %): idle fees (owner, 2026-12-23).
 - `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).

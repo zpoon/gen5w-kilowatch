@@ -43,6 +43,7 @@
       <intent-filter>
         <action android:name="com.nemesis.kilowatch.action.PRECONDITION" />
         <action android:name="com.nemesis.kilowatch.action.CHARGE_PORT" />
+        <action android:name="com.nemesis.kilowatch.action.OPEN" />
       </intent-filter>
     </receiver>
     <receiver android:name=".Monitor$Boot" android:exported="true">

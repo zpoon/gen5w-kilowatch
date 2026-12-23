@@ -90,7 +90,7 @@ final class Plans {
         if (n >= MAX_OWN) return -1;
         ChargePlan p = new ChargePlan();
         p.name = "Place " + (n + 1);
-        p.acLimit = 80; p.dcLimit = 80; p.current = 0;
+        p.acLimit = 80; p.dcLimit = 100; p.current = 0;
         prefs(c).edit().putString("place" + n, p.encode()).putInt("placeCount", n + 1).apply();
         listVersion++;
         return n;
@@ -107,7 +107,7 @@ final class Plans {
         listVersion++;
     }
 
-    /** DC at 100 % except Battery care: a fast charge that stops at a lower limit while still plugged in can cost idle fees (owner, 2026-12-23) */
+    /** DC at 100 % except Battery care, here and in the places below: a fast charge that stops at a lower limit while still plugged in can cost idle fees (owner, 2026-12-23) */
     private static ChargePlan defPreset(int i) {
         ChargePlan p = new ChargePlan();
         switch (i) {
@@ -123,7 +123,7 @@ final class Plans {
         ChargePlan p = new ChargePlan();
         p.name = i == 0 ? "Home" : i == 1 ? "Work" : "Place " + (i + 1);
         p.acLimit = i == 1 ? 70 : 80;
-        p.dcLimit = 80;
+        p.dcLimit = 100;
         p.current = 0;
         return p;   // off-peak and departures unset: left as the car has them until edited
     }
@@ -131,7 +131,7 @@ final class Plans {
     private static ChargePlan defElse() {
         ChargePlan p = new ChargePlan();
         p.name = "Anywhere else";
-        p.acLimit = 80; p.dcLimit = 80; p.current = 0;
+        p.acLimit = 80; p.dcLimit = 100; p.current = 0;
         return p;
     }
 

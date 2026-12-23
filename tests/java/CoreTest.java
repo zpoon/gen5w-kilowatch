@@ -691,15 +691,25 @@ public class CoreTest {
         Sessions.Session x = new Sessions.Session();
         x.kind = "ac"; x.start = jt(0, 18, 5); x.end = jt(0, 23, 0); x.soc0 = 40; x.soc1 = 100;
         h.add(x);
-        float[][] m = Care.monthly(ev, h, dec, 1, UTC);
+        float[][] m = Care.monthly(ev, h, dec, 1, UTC, 90);
         // 9 h resting at 100 %, plus the last sixth of 4 h 55 min of charging above 90 %
         check(Math.abs(m[0][0] - 9.82f) < 0.01f && Math.abs(m[0][1] - 14f) < 0.01f, "care: 9.8 h at 90 %+ of 14 h: " + m[0][0] + " of " + m[0][1]);
         check(Math.abs(Care.average(m[0]) - 89.1f) < 0.1f, "care: average level plugged in: " + Care.average(m[0]));
         // just in time: the same charge ending at 7:00, an hour before leaving
         x.start = jt(1, 2, 5); x.end = jt(1, 7, 0);
-        m = Care.monthly(ev, h, dec, 1, UTC);
+        m = Care.monthly(ev, h, dec, 1, UTC, 90);
         check(Math.abs(m[0][0] - 1.82f) < 0.01f, "care: charged just in time, 1.8 h at 90 %+: " + m[0][0]);
-        check(Care.monthly(ev, h, dec + 1, 1, UTC)[0][1] == 0, "care: other months empty");
+        check(Care.monthly(ev, h, dec + 1, 1, UTC, 90)[0][1] == 0, "care: other months empty");
+        // the owner's own level: only what's above it
+        ev.set(1, new Habits.Event(jt(1, 8, 0), false, "Home", 80)); x.end = jt(0, 23, 0); x.start = jt(0, 18, 5); x.soc1 = 80;
+        check(Care.monthly(ev, h, dec, 1, UTC, 80)[0][0] == 0, "care: resting at exactly 80 % isn't above 80");
+        ev.set(1, new Habits.Event(jt(1, 8, 0), false, "Home", 81)); x.soc1 = 81;
+        check(Care.monthly(ev, h, dec, 1, UTC, 80)[0][0] > 9 && Care.monthly(ev, h, dec, 1, UTC, 85)[0][0] == 0, "care: 81 % is above 80, not 85");
+        check(Care.next(90) == 80 && Care.next(80) == 85 && Care.next(85) == 90, "care: the levels in turn");
+        // charger speed
+        check(Math.abs(Habits.planKw(7.4f, Float.NaN) - 7.1f) < 0.01f && Habits.planKw(Float.NaN, 6.8f) == 6.8f, "speed: the owner's 7.4 kW plans at 7.1; none: learned");
+        check(Math.abs(Habits.planKw(11f, 7f) - 8.05f) < 0.01f, "speed: a figure far above what was seen is held back");
+        check(Habits.typedKw("7,4 kW") == 7.4f && Float.isNaN(Habits.typedKw("")) && Float.isNaN(Habits.typedKw("74")), "speed: typed figures");
     }
 
     static void exactMode() {

@@ -1926,8 +1926,13 @@ final class DashView extends View {
     /** History's battery care: hours plugged in at 90 % or more per month, the average level under each */
     private void careChart(List<Sessions.Session> h, String[] names, int lastMonth) {
         long now = System.currentTimeMillis();
+        final int high = prefs().getInt("careHigh", com.nemesis.kilowatch.core.Care.HIGH);
+        // the level it counts from: a tap goes to the next one
+        chip("> " + high + "%", 520, 616, 608, 648, true, new Runnable() { public void run() {
+            prefs().edit().putInt("careHigh", com.nemesis.kilowatch.core.Care.next(high)).apply(); careMonths = null;
+        } });
         if (careMonths == null || now - careAt > 30000) {
-            careMonths = com.nemesis.kilowatch.core.Care.monthly(SmartCharge.events(getContext()), h, lastMonth - 5, 6, java.util.TimeZone.getDefault());
+            careMonths = com.nemesis.kilowatch.core.Care.monthly(SmartCharge.events(getContext()), h, lastMonth - 5, 6, java.util.TimeZone.getDefault(), high);
             careAt = now;
         }
         float[][] m = careMonths;
@@ -1944,11 +1949,11 @@ final class DashView extends View {
             text(names[i], x + 23, 584, 16, DIM, regular, Paint.Align.CENTER);
         }
         if (!any) {
-            wrap("Fills in from now on: Kilowatch notes each plug-in and unplug, and counts the hours the battery sits at 90% or more.", 160, 470, 448, 16, GREY);
+            wrap("Fills in from now on: Kilowatch notes each plug-in and unplug, and counts the hours the battery sits above " + high + "%.", 160, 470, 448, 16, GREY);
             return;
         }
         float[] t = m[5];
-        text("This month: " + Math.round(t[0]) + " h at 90%+ while plugged in", 160, 640, 19, TEXT, regular, Paint.Align.LEFT);
+        text("This month: " + Math.round(t[0]) + " h above " + high + "% plugged in", 160, 640, 19, TEXT, regular, Paint.Align.LEFT);
         text("of " + Math.round(t[1]) + " h plugged in, " + Math.round(com.nemesis.kilowatch.core.Care.average(t)) + "% on average. Lower is gentler.", 160, 674, 16, GREY, regular, Paint.Align.LEFT);
     }
 
@@ -1965,7 +1970,9 @@ final class DashView extends View {
                 if (x.touRate == 0f) free += x.touKwh;
             }
         }
-        label("This month", 160, 70);
+        Calendar today = Calendar.getInstance();   // the calendar month so far
+        int dom = today.get(Calendar.DAY_OF_MONTH);
+        label("This month \u00b7 " + new java.text.SimpleDateFormat("MMM", java.util.Locale.US).format(today.getTime()) + " 1" + (dom > 1 ? "\u2013" + dom : ""), 160, 70);
         float w = text(Format.num(kwh, 1), 160, 170, 72, TEXT, light, Paint.Align.LEFT);
         text("kWh", 160 + w + 8, 170, 26, DIM, regular, Paint.Align.LEFT);
         text(Format.money(cost), 160, 260, 56, TEXT, light, Paint.Align.LEFT);
@@ -2285,7 +2292,7 @@ final class DashView extends View {
                         float y, final Choice ch) {
         text(name, 664, y, 24, TEXT, regular, Paint.Align.LEFT);
         String line = now == StarKey.PRECONDITION ? "Starts or cancels preconditioning."
-            : now == StarKey.PORT ? "Opens the charge port, or closes it while it's open (in Park)." : "Does what the car's own button settings say.";
+            : now == StarKey.OPEN ? "Opens Kilowatch's screen." : now == StarKey.PORT ? "Opens the charge port, or closes it while it's open (in Park)." : "Does what the car's own button settings say.";
         int lineColor = now != StarKey.OFF ? CYAN : GREY;
         long t = System.currentTimeMillis();
         if (pending != null) {   // the choice on its way shows at once; the line says how it's going
@@ -2303,9 +2310,9 @@ final class DashView extends View {
             line = fixed;
             lineColor = GREY;
         }
-        float[] w = { 110, 190, 230 };
+        float[] w = { 90, 170, 160, 196 };
         float x = 1856 + E;
-        float right = x - w[0] - w[1] - w[2] - 24;   // the line wraps before the buttons
+        float right = x - w[0] - w[1] - w[2] - w[3] - 24;   // the line wraps before the buttons
         wrap(line, 664, y + 34, right - 664, 19, lineColor);
         for (int i = w.length - 1; i >= 0; i--) {
             final int k = i;
@@ -2332,12 +2339,9 @@ final class DashView extends View {
         smartRow("Ready just in time", "At " + SmartCharge.home(ctx) + ", the car waits and finishes charging " + buf + " min before you usually leave."
             + (on ? " Plugged in below " + floor + "%, it isn't held back." : ""), on, 150, "smartOn");
         if (on) {
-            for (int i = 0; i < SmartCharge.FLOORS.length; i++) {
-                final int fl = SmartCharge.FLOORS[i];
-                float x = 1414 + E + i * 124;
-                button(fl + "%", x, 120, x + 112, 160, fl == floor, true, new Runnable() { public void run() { sp.edit().putInt("smartFloor", fl).apply(); } });
-            }
-            text("Don't hold back below", 1414 + E, 186, 17, GREY, regular, Paint.Align.LEFT);
+            stepper(1592 + E, 142, floor + "%", 80, new Runnable() { public void run() { sp.edit().putInt("smartFloor", Math.max(SmartCharge.FLOOR_MIN, floor - 5)).apply(); } },
+                new Runnable() { public void run() { sp.edit().putInt("smartFloor", Math.min(SmartCharge.FLOOR_MAX, floor + 5)).apply(); } });
+            text("Don't hold back below", 1414 + E, 190, 17, GREY, regular, Paint.Align.LEFT);
         }
         smartRow("Just enough for tomorrow", "Charges to what that day usually uses" + (enough ? " plus " + extra + "% spare" : " plus some spare") + ", never above your limit.",
             enough, 268, "smartEnough");
@@ -2370,7 +2374,18 @@ final class DashView extends View {
         long now = System.currentTimeMillis();
         if (learned == null || now - learnedAt > 30000) { learned = learn(ctx, s, now); learnedAt = now; }
         text("What Kilowatch has learned", 664, 514, 20, TEXT, regular, Paint.Align.LEFT);
-        float y = 546;
+        if (on) {
+            final float own = SmartCharge.ownKw(ctx);
+            button(Float.isNaN(own) ? "Set charger speed" : "Charger: " + Format.num(own, 1) + " kW", 1626 + E, 488, 1856 + E, 530, false, true, new Runnable() { public void run() {
+                ask(SmartCharge.home(ctx) + "'s charger, kW as shown while charging (empty: learn it)", Float.isNaN(own) ? "" : Format.num(own, 1),
+                    InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, new Answer() { public void got(String v) {
+                        float kw = com.nemesis.kilowatch.core.Habits.typedKw(v);
+                        if (Float.isNaN(kw)) sp.edit().remove("smartKw").apply(); else sp.edit().putFloat("smartKw", kw).apply();
+                        learned = null;
+                    } });
+            } });
+        }
+        float y = 550;
         for (String l : learned) { if (y > 650) break; y = wrap(l, 664, y, 1180 + E, 17, DIM) + 2; }
         // one line for what's stopping it, with the button that fixes it; else what it's doing now
         java.util.List<String> pausedAt = SmartCharge.pausedPlaces(ctx);
@@ -2435,7 +2450,8 @@ final class DashView extends View {
             float kw = SmartCharge.rate(ctx, name);
             if (i == 0) learnedHome = d.any();
             if (d.total == 0 && Float.isNaN(kw)) continue;
-            String speed = Float.isNaN(kw) ? "charging speed still to learn" : String.format(java.util.Locale.US, "charges at about %.1f kW", kw);
+            String speed = Float.isNaN(kw) ? "charging speed still to learn"
+                : String.format(java.util.Locale.US, i == 0 && !Float.isNaN(SmartCharge.ownKw(ctx)) ? "planned at %.1f kW into the battery" : "about %.1f kW reaches the battery", kw);
             out.add(name + ": " + (d.any() ? "you usually leave " + com.nemesis.kilowatch.core.Habits.describe(d)
                 : "still learning when you leave (" + d.total + (d.total == 1 ? " departure" : " departures") + " so far, needs 3 on a day)") + " · " + speed + ".");
         }
@@ -2480,8 +2496,9 @@ final class DashView extends View {
                     sp.edit().putInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.level(v)).apply();
                 } });
         } });
-        wrap("A star key does the same as its button on the Charging page, with the same checks. Pop-ups show only while the head unit is on.",
-            664, 610, 1100 + E, 19, GREY);
+        boolean op = sp.getBoolean("openOnPlug", false);
+        switchRow("Open Kilowatch when you plug in", "Comes up by itself, if the head unit's screen is on.", op ? CYAN : GREY, op, 594,
+            new Runnable() { public void run() { sp.edit().putBoolean("openOnPlug", !sp.getBoolean("openOnPlug", false)).apply(); } });
     }
 
     private void secRates(final SharedPreferences sp) {

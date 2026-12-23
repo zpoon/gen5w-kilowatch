@@ -148,6 +148,7 @@ public final class Monitor extends Service {
             Sessions.Session a = sessions.missed();   // charged while the head unit was off or asleep
             if (a != null) awaySession = a;
         }
+        openOnPlug(latest, s);
         latest = s;
         Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
@@ -159,6 +160,18 @@ public final class Monitor extends Service {
         SmartCharge.step(this, s);   // after the place's own settings
         status = "ok";
         logRaw(s);
+    }
+
+    /**
+     * "Open Kilowatch when you plug in" (off by default): on the change from unplugged to plugged in, seen
+     * between two readings in a row, with the head unit's screen on. A plug already in at a start doesn't count.
+     */
+    private void openOnPlug(Snapshot last, Snapshot s) {
+        if (last == null || last.plugged || !s.plugged || fast || s.time - last.time > 60000 || s.time < last.time) return;
+        if (!getSharedPreferences("settings", MODE_PRIVATE).getBoolean("openOnPlug", false)) return;
+        try {
+            if (((android.os.PowerManager) getSystemService(POWER_SERVICE)).isScreenOn()) StarKey.open(this, true);
+        } catch (Throwable t) { CarWriter.log(this, "open on plug-in: " + HevSource.root(t)); }
     }
 
     // ------------------------------------------------------------ places by position

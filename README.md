@@ -88,7 +88,7 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 - **This month at a glance:** energy, cost, and how much was AC and DC, plus the last six months.
 - **kWh that fit your battery:** the car's battery health is counted in when the car gives it, or set your own usable size (Settings > Rates and battery).
 - **Your rates:** one for AC at home, one for DC, and any place's own.
-- **Battery care:** hours each month the battery sat plugged in at 90% or more, and its average level while plugged in, so you can see Smart charging's effect.
+- **Battery care:** hours each month the battery sat plugged in above 90% (or 80% or 85%, your choice), and its average level while plugged in, so you can see Smart charging's effect.
 - **Driving efficiency** from the odometer: mi/kWh (or kWh/100 km) over your recent driving, a monthly chart with the outside temperature to show the winter drop, and the drive before each charge on its session page.
 
 | History | Battery care |

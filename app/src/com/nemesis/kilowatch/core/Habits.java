@@ -180,6 +180,29 @@ public final class Habits {
         return r.get(r.size() / 2);
     }
 
+    /** what a charger shows, times this, is about what reaches the battery (an owner's 7.4 kW was learned as 7.1) */
+    static final float INTO_BATTERY = 0.96f;
+
+    /**
+     * The speed to plan with: the owner's own figure (what the charger or the car shows while charging, NaN: none), less the
+     * losses, but never much faster than what was really seen there, so a number typed too high can't leave the car short.
+     */
+    public static float planKw(float own, float learned) {
+        if (Float.isNaN(own)) return learned;
+        float kw = own * INTO_BATTERY;
+        return Float.isNaN(learned) ? kw : Math.min(kw, learned * 1.15f);
+    }
+
+    /** a speed the owner typed, 1-22 kW; NaN (go by what's learned) for nothing or anything else */
+    public static float typedKw(String t) {
+        try {
+            float v = Float.parseFloat(t.toLowerCase(Locale.US).replace("kw", "").replace(',', '.').trim());
+            return v >= 1 && v <= 22 ? v : Float.NaN;
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
+    }
+
     /**
      * How much an outing usually uses, in % of the battery: the level at unplugging minus the
      * level at the next plug-in, within a day (median of the last 30); NaN until 5.

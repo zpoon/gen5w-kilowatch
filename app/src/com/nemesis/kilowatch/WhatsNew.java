@@ -14,7 +14,10 @@ final class WhatsNew {
     static final String ID = "0.1.2";
     static final String[] LINES = {
         "More accurate kWh on a battery with some wear: the car's battery health is counted in, or set your own usable size. Settings > Rates and battery.",
-        "Daily and Quiet now let fast charging go to 100%, so it doesn't stop early and cost idle fees. Presets you changed stay as they are.",
+        "Fast charging now goes to 100% unless you choose less, so it doesn't stop early and cost idle fees. Presets and places you saved stay as they are.",
+        "Open Kilowatch from a star key, or by itself when you plug in: Settings > Keys and pop-ups.",
+        "Smart charging: choose the level it never holds back below (30% or more), and enter your charger's speed.",
+        "History: This month shows its dates, and Care can count from 80, 85 or 90%.",
         "Fixed: an update could leave your history and settings behind.",
         "Log export says Saved only once the files are really on the drive.",
         "Fixed: a false charge from 0% after the head unit woke while the car was asleep.",
