@@ -590,3 +590,17 @@ sleeps (3)**, 360 s it asks the head unit to switch off (1), 450 s power cut (0)
 `core/ClimateTest`: one parking of about 20 min instead of an hour per try (Settings > Timed climate > Quick test). 40 s after switching off, while the bus should
 still be awake (no run so far asked within the first 180 s); then two starts by our timer, 4 min after the head unit was last seen up: one try about 25 s
 after the start, then, if that failed, four tries over about 2 min. 2 min of climate each. The same calls and checks as any run; the plan waits meanwhile.
+
+### Quick test on the car (2026-12-22, 10:37 PM, build #141): climate works
+
+- **Try 1 ran.** 2023 Ioniq 5 US 260903, unplugged, no Bluelink subscription, 42 s after switching off: network on within 1 s (relay mode 0), climate asked for,
+  blower 1 within 2 s, 2 min, stopped and everything let go. The owner heard it start and stop outside. `DATC_CLMTPWRCNSMPTN_W` rose from 0 to 178 (same unit
+  as while driving, TO CHECK), and `CF_LDC_12VCHARGE` was 1: the high-voltage side was on. The relay mode read back 8 while it ran.
+- **The network check at 10:31:49**, on the car's own 12 V wake (reason 15), also got it, 18 s after the car had let its own go. So on that wake our own
+  request works too, about a minute after the start; at 10:00 it was too late, 6 min after.
+- **Try 2, 26 s after our timer's start (reason 18), didn't:** every signal 0, `isSupportMMCAN()` false, `requestPreCranking` dropped by `BCMService` ("Not Support
+  MMCAN"); `requestVehicleStatusReq(1)`, which isn't dropped, didn't wake the bus either. So it isn't lateness there: our timer wakes the head unit only,
+  the car's own wake wakes the bus as well.
+- Try 3 never ran: the car was switched on first. Its wake was due about then: the timer comes about 4 min + 2.5 min after it's last set (set 10:42:36,
+  started 10:49:29), so a try takes about 9 min, and all three about 25, not 20.
+- Power states (`getPowerStatus`): 0 on, 2 then 6 on switching off, 7 and 255 as it goes down.
