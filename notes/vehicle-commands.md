@@ -540,3 +540,20 @@ didn't wake up". Everything was taken back at 5:40:21; climate itself was never 
 - So now: relay modes 0, 3 and 1 in turn, 7 s each (all three values the telematics app sends itself; 0 is also "off"), as soon as the timer
   has woken the head unit. And a check on a reason 15 start, once a day with Timed climate on: once the car's own network is off again,
   ours is asked for and let go. It tells the start reason apart from how it's asked. To be removed once climate works.
+
+### More from the firmware and logs (2026-12-22, while the fourth run was on)
+
+- **How the network request travels.** `reqEVIG3Change` is a wire from the MICOM; its reply `IG3TMUControlPin` is 0 in every log here, also when the
+  network does come on, so on this car that wire probably does nothing. The other two (`TMU1.CF_TMU_IG3RLY`, `TMU1.CF_TMU_SEPZONEDISP`)
+  are messages the MICOM puts on the car's CAN bus. They can only work if it sends them and something on the bus is awake to hear them.
+- **After our timer the bus looked asleep:** every EV reading was 0 (`CHARGE_STATE` 31), the state before any message has come in. On the car's own 12 V
+  wakes, and even on a tailgate start (reason 13), readings had come in. Those on the 12 V wakes were read after the network was on, so that isn't proof.
+- **"MMCAN not supported" may mean "asleep".** `BCMService` sets that flag from a MICOM reply about which buses are valid (its log: "Support MMCAN and MMCAN is Valid"), so
+  it may be true on a normal start. To log: the flag on every start.
+- **Not yet tried:** `requestVehicleStatusReq(1)` (`HU_TeleVehicleStatusReq`, body bus). The telematics app sends it between `requestPreCranking` and the
+  network request in its status refresh (`c/a/au`, on some cars: `m.ct()`, not worked out for this one). `BCMService` sends it without the MMCAN check. It asks for a status, it moves nothing.
+- CAN messages are dropped with a log line if the MICOM isn't ready: `HscanMicomService` "Micom is not ready", `TM_HSCANPacketRunner` "Send packet error"
+  (flags only; never log that tag's other lines, they hold raw frames).
+- **The car's own wakes stop after 2 hours:** 9 of 10 chains in the owner's log are exactly 4 cold starts 30:20 apart. No help for a morning start.
+- `setTmuRdy` (EV app, `0xc14`) tells the car whether its telematics are ready, depending on a setting we haven't traced. The network came on without
+  a subscription, but the car might still refuse climate over it: look here if the network works and climate doesn't.
