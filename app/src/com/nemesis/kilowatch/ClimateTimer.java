@@ -134,7 +134,7 @@ final class ClimateTimer {
         // every minute in between, so whatever it counts from, it's at most about a minute late
         long next = p.next(now, tz);
         if (next == 0) { disarm(c); wasOn = s.carOn; return; }   // paused
-        if (!s.carOn && (wasOn || gap || armedAt == 0 || next != armedFor || now - armedAt > REARM_MS)) arm(c, p, now, tz, next);
+        if (!s.carOn && !goingDown() && (wasOn || gap || armedAt == 0 || next != armedFor || now - armedAt > REARM_MS)) arm(c, p, now, tz, next);
         wasOn = s.carOn;
     }
 
@@ -300,7 +300,7 @@ final class ClimateTimer {
                 armedAt = 0;
                 return;
             case ARM:
-                if (armedAt == 0 || up - armedAt > REARM_MS || armedAt > up) { testArm(c, ClimateTest.WAKE); armedAt = up; }
+                if (!goingDown() && (armedAt == 0 || up - armedAt > REARM_MS || armedAt > up)) { testArm(c, ClimateTest.WAKE); armedAt = up; }
                 return;
             case END_DRIVEN: testEnd(c, "ended: the car was switched on."); return;
             case END_LATE: testEnd(c, "ended: it took too long."); return;
@@ -539,6 +539,12 @@ final class ClimateTimer {
     }
 
     private static int power = Integer.MIN_VALUE;
+
+    /**
+     * The head unit is about to lose power (7 "before system off", then 255). The timer isn't set again then: set 5 s before the
+     * cut on 2026-12-22, it never came, and the ones set before that had
+     */
+    private static boolean goingDown() { return power == 7 || power == 255; }
 
     /**
      * The power controller's state as it changes, in power.log (read only): it lets the car's bus sleep

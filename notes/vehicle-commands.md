@@ -622,3 +622,13 @@ after the start, then, if that failed, four tries over about 2 min. 2 min of cli
 `ClimateTimer.Real.wakeDirect`: `IHscanMicomService.sendPacket(0xC1, 0x44, 0, 0x44, 7, [1])`, exactly what `BCMService.requestPreCranking(true)` sends (`C_PreCrankReq`, ordinal
 7), only when `isSupportMMCAN()` is false and that service would drop it. No arguments. Asleep, it's asked up to 4 times, 3 s apart, until the car answers (that flag, or any
 EV reading), and once more before each other relay mode. Only in a climate start. The quick test is now two tries, both after our timer.
+
+### The direct wake-up request on the car (2026-12-22, 11:32 PM, build #144): no answer
+
+- Our timer started the head unit at 11:32:28 (reason 18). The MICOM answered the body service's own check with "BCAN_VALID 0" every second: it's up and says the body bus
+  is down. `wakeDirect` went out 6 times over 27 s, and every signal stayed 0. The network didn't come on (relay modes 0, 3, 1). So that message doesn't wake this car's bus after
+  our timer. The driver's start at 11:49 gave "BCAN_VALID 1" at once.
+- **The second timer start never came** (due about 11:42, the driver got in at 11:49). It had last been set at 11:35:36, after the power state went to 7 and 5 s before the power
+  cut; all those that came had been set before 7. Since then it isn't set at 7 or 255. Or a second timer start in a row doesn't work at all: none has been seen yet.
+- Left to try: what the MICOM does with the bus per start reason (go-micomd's author runs its firmware in emulation; ask); an ordinary text message to the car
+  (reason 5, needs a working SIM and the car's number); the car's departure schedule as the waker.
