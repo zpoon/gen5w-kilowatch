@@ -32,6 +32,7 @@ public final class Snapshot {
     public int v2lStopSoc = -1;
     public int v2lMinutesLeft = -1;
     public float climateW = Float.NaN, heaterW = Float.NaN, lowVoltW = Float.NaN;
+    public boolean utility;                // utility mode is on
     public boolean conditioning;           // the setting (EV settings › Battery conditioning)
     public boolean derated;                // the car says it's holding the charging power back (BCM_VCMS_CHGPWRDERATING != 0, while charging)
     public int portDoor;                   // the charge port door: 1 open, 2 closed (BCM_CDM_STATE, as the car's telematics app reads it), 0 not known

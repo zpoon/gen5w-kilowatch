@@ -160,7 +160,7 @@ Updates show up in the Store the same way. The Store can lag a little behind the
 - **Changing settings is on from the start.** Kilowatch still only sends something when you tap it, or for places, full charges and Smart charging you set up. For read-only, switch off *Let Kilowatch change charge settings* in Settings > Changing settings.
 - **Smart charging learns per place,** so save your places' spots first: it needs to know where it is.
 - **Save a place's spot while parked there:** Plan > *Edit*, tap the place, *Save this spot*. Settings > Help shows whether the GPS has a position.
-- **Preconditioning needs the car on (READY)** and *Battery conditioning* switched on, which you can do from the Charge plan page.
+- **Preconditioning needs the car on (READY)** and *Battery conditioning* switched on, which you can do from the Charge plan page. The car also won't warm the battery below 20%, or in utility mode.
 - **The phone page, Home Assistant and your server need the head unit's Wi-Fi.** While it's connected to a network, wireless CarPlay can drop every minute or two, so you may want to turn it on only at home.
 - **The head unit sleeps when the car is off,** so live readings stop then. Charging that happens while it's asleep is still logged once it wakes.
 

@@ -18,6 +18,7 @@ final class WhatsNew {
         "Open Kilowatch from a star key, or by itself when you plug in: Settings > Keys and pop-ups.",
         "Smart charging: choose the level it never holds back below (30% or more), and enter your charger's speed.",
         "History: This month shows its dates, and Care can count from 80, 85 or 90%.",
+        "Precondition says straight away when the car won't do it: below 20%, or in utility mode.",
         "Fixed: an update could leave your history and settings behind.",
         "Log export says Saved only once the files are really on the drive.",
         "Fixed: a false charge from 0% after the head unit woke while the car was asleep.",

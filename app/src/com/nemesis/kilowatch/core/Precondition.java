@@ -8,7 +8,8 @@ package com.nemesis.kilowatch.core;
  * The request is the car's own route conditioning (notes/vehicle-commands.md, "Conditioning
  * for a route"): the commands the navigation app sends with a route to a fast charger, as
  * paytondev's Launchpad sends them (Starter, in the app: PrecondControl). Starts only with the
- * car READY, Battery conditioning on, the indicator off and the battery under WARM_C; kept
+ * car READY and not in utility mode, Battery conditioning on, the indicator off, the battery
+ * under WARM_C and not under MIN_SOC; kept
  * alive every KEEP_MS; cancelled when the owner switches it off, when the indicator hasn't
  * come on within confirmMs, when the car stops conditioning, is switched off (not READY) or
  * the setting is turned off.
@@ -25,6 +26,8 @@ public final class Precondition {
 
     /** above this the battery management won't heat: the Ioniq 5 owner-reported 21 C (70 F) */
     public static final int WARM_C = 21;
+    /** at or below about this the car won't heat it (Ioniq5_CAN's manual: "higher than 20 %"); at 20 the car decides */
+    public static final float MIN_SOC = 20;
     /** a request the car hasn't confirmed by then is given up (the indicator didn't come on) */
     public static final long CONFIRM_MS = 2 * 60000L;
     /** the EV6 takes longer to confirm (Launchpad: five minutes) */
@@ -57,6 +60,8 @@ public final class Precondition {
         if (s.condActive < 0) return "The car isn't reporting its conditioning status.";
         if (s.condActive == 1) return null;   // already running: the switch just shows it
         if (s.battTempC != Integer.MIN_VALUE && s.battTempC >= WARM_C) return "The battery is already warm; the car won't heat it.";
+        if (s.soc < MIN_SOC) return "The battery is below 20%; the car won't heat it.";   // no reading (NaN): the car decides
+        if (s.utility) return "The car won't heat the battery in utility mode.";
         return null;
     }
 
@@ -164,7 +169,7 @@ public final class Precondition {
      */
     public boolean suggest(Snapshot s) {
         return s != null && phase == Phase.OFF && !running(s) && s.carOn && !s.charging && s.conditioning
-            && s.battTempC != Integer.MIN_VALUE && s.battTempC < COLD_C;
+            && !(s.soc < MIN_SOC) && !s.utility && s.battTempC != Integer.MIN_VALUE && s.battTempC < COLD_C;
     }
 
     /** the line under the switch */
@@ -178,6 +183,8 @@ public final class Precondition {
                 if (on) return "The car is conditioning the battery";
                 if (!note.isEmpty() && note.length() <= 40) return note;   // longer ones go to the notice line
                 if (s != null && s.battTempC != Integer.MIN_VALUE && s.battTempC >= WARM_C) return "Battery warm: no need";
+                if (s != null && s.soc < MIN_SOC) return "Needs 20% or more";
+                if (s != null && s.utility) return "Not in utility mode";
                 if (suggest(s)) return "Cold battery: warm it before a fast charge";
                 return "Warms the battery for fast charging";
         }

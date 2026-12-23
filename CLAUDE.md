@@ -204,7 +204,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   car's route conditioning as paytondev's Launchpad does (GPL-3.0 since 2026-12-08, `NOTICE.md`):
   route distance 9, time 18, station (2, 3); distance and time again every 5 s; cancel 2047,
   1023, station (0, 0). Only with the car READY, Battery conditioning on, the indicator off, the
-  battery under 21 °C, and "allow changes" on. Cancelled on the owner's tap, no confirmation in
+  battery under 21 °C and at 20 % or more, not in utility mode (`VCU_UTILMODUSMSTA` 2; both limits from Ioniq5_CAN's manual, 2026-12-23), and "allow changes" on. Cancelled on the owner's tap, no confirmation in
   2 min (5 on an EV6, `CVEV`), the car stopping, not READY or the setting off. One worker thread,
   in order; `precondOwned` is written before a start, so a restart cancels a left-over request.
 - `StarKey` (2026-12-18; charge port 2026-12-21): the ★ key. Three actions (the third, `...action.OPEN`, opens the screen; also `openOnPlug`, off by default: opens on a plug-in seen while the screen is on, without keeping it on):

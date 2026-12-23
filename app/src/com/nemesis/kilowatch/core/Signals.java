@@ -26,6 +26,8 @@ public final class Signals {
         "ODOMETER",
         // car on
         "EV_RDY", "VCU_RDY", "VCMS_RDY",
+        // utility mode: 2 on, as the car's own system service takes it (SystemService.IsEvUtilityMode)
+        "VCU_UTILMODUSMSTA",
         // V2L
         "VCMS_V2LMODE", "VCMS_V2L_EST_DISCHG_RMNTIME", "VCU_DTE_V2L_VAL", "CHRG_V2XDISCHRGLIMSOCVAL_SYNC",
         "VCMS_PWRDIS", "OBC_ACPWRDIS",

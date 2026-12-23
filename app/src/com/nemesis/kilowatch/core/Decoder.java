@@ -108,6 +108,7 @@ public final class Decoder {
         s.heaterW = watts(get(s, "XEV_BATHEATPWRMONCON_W"));
         s.lowVoltW = Float.NaN;  // LDC_LOADPWRSUMVAL only counts up (an energy total), not watts
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
+        s.utility = get(s, "VCU_UTILMODUSMSTA") == 2;
         s.park = get(s, "MICOM_GEAR_P") == 1;
         int door = get(s, "BCM_CDM_STATE");
         s.portDoor = door == 1 || door == 2 ? door : 0;
