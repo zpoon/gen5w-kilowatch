@@ -29,6 +29,7 @@ Kilowatch installs from the [NEMESIS](https://github.com/xwtk/hmg_nemesis) Packa
 - **Stop charging,** AC or fast charging, with one button (the car has none of its own). Kilowatch lowers the charge limit to just below the battery level, and puts your limits back when you unplug or tap *Put limits back*. Works above 50%, the car's lowest limit.
 - **A pop-up when a charge ends** while you're in the car: complete, or stopped short of the limit (over any screen; can be switched off).
 - **A plug-in reminder** (off until you switch it on): arriving at one of your places below a level you choose, the car's pop-up reminds you to plug in.
+- **Opens when you want it:** from a ★ key, or by itself when you plug in with the head unit's screen on (off until you switch it on). Both are in Settings > Keys and pop-ups.
 - **Charged while the car was off?** Kilowatch works out what was added from the battery level before and after, and logs it as a session.
 
 | Fast charging | Charge port |
@@ -39,7 +40,8 @@ Kilowatch installs from the [NEMESIS](https://github.com/xwtk/hmg_nemesis) Packa
 
 ### <img src="docs/smart-charging-icon.png" alt="" width="32" align="top"> Smart charging
 Kilowatch learns your routine from when you plug in and unplug at each of your places: when you usually leave (per day of the week), how fast each place charges, and how much a usual day out takes. Then, each part with its own switch in Settings > Smart charging (all off until you turn them on):
-- **Ready just in time:** the car waits, and charging ends 30 minutes before you usually leave, instead of the battery sitting full all night. It uses the car's own off-peak schedule, so it works while the head unit sleeps, and stays inside off-peak hours you've set yourself (finishing before they end). Below a level you choose (30, 40 or 50%) it never holds the charge back: the car charges as it would without Kilowatch (right away, or in your own off-peak hours). It holds back only at Home (your first place), since a shared or public charger may end an idle session or charge idle fees.
+- **Ready just in time:** the car waits, and charging ends 30 minutes before you usually leave, instead of the battery sitting full all night. It uses the car's own off-peak schedule, so it works while the head unit sleeps, and stays inside off-peak hours you've set yourself (finishing before they end). Below a level you choose (30 to 80%) it never holds the charge back: the car charges as it would without Kilowatch (right away, or in your own off-peak hours). It holds back only at Home (your first place), since a shared or public charger may end an idle session or charge idle fees.
+- **Your charger's speed:** Kilowatch learns it from your charges, or type what the charger or car shows (*Set charger speed*) and it plans with that, charging losses taken off.
 - **Just enough for tomorrow:** the AC limit goes down to what that day usually takes plus a margin (+20, 30 or 40%), or the car doesn't charge at all when the battery already covers it.
 - **Warm the car before I leave:** on cold nights (below 50°F, 32°F, or always), a departure with climate at your usual time and the temperature you choose, with defrost below freezing, so the car warms up from the wall.
 - **Tonight's plan** shows the night as a picture: what the car would do on its own next to what Smart charging set, and how much less time the battery waits charged.
@@ -59,7 +61,7 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 ![Settings > Smart charging: ready just in time, just enough for tomorrow, warm the car before I leave, and what Kilowatch has learned](docs/mockups/smart-charging.png)
 
 ### Warm the battery before a fast charge
-- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, choose *Precondition* for the head unit or steering wheel star key in Settings > Keys and pop-ups. A star key can open and close the charge port instead (*Kilowatch: Charge port*).
+- **One button to precondition.** Kilowatch asks the car to warm the battery the way its own navigation does when you route to a fast charger, with no route needed. Based on paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning). You can also put it on the ★ key: with HMG-API, choose *Kilowatch: Precondition* in the car's button settings; with the NEMESIS package, choose *Precondition* for the head unit or steering wheel star key in Settings > Keys and pop-ups. A star key can open and close the charge port instead (*Kilowatch: Charge port*), or open Kilowatch (*Kilowatch: Open*).
 - **Watch it warm:** a bar shows the battery temperature climbing to 70°F (21°C, where the car stops heating), with the time left.
 - **Stops on its own** when you tap it again, when the car is switched off, or if the car doesn't start conditioning within 2 minutes (5 on an EV6). The car always decides whether it actually heats.
 
@@ -67,7 +69,7 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 
 ### Charge your way
 - **Charge limits in 1% steps** for AC and DC (the car's own screen only goes in 10% steps), plus AC charging current, off-peak hours, two departure times with climate (and its temperature) and defrost, and battery conditioning on or off.
-- **Quick presets:** Daily, Road trip, Battery care and Quiet, one tap each. Tap *Edit*, then a preset, to rename it or change its limits and current.
+- **Quick presets:** Daily, Road trip, Battery care and Quiet, one tap each. Fast charging goes to 100% in all but Battery care (80%), so it doesn't stop early and cost idle fees. Tap *Edit*, then a preset, to rename it or change its limits and current.
 - **Every change goes straight to the car** when you tap it; a short pop-up shows what the car read back, and every change is logged.
 - **100% once:** charge to full for a trip, then your usual limits come back on their own.
 - **Full charge once a month** (optional): the owner's manual recommends charging to 100% once a month, on AC. Kilowatch raises the AC limit when it's due and puts your limit back once the battery is full.
@@ -88,7 +90,7 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 - **Every charging session** with energy, cost and where it charged; tap one for its power and battery graph.
 - **This month at a glance:** energy, cost, and how much was AC and DC, plus the last six months.
 - **kWh that fit your battery:** the car's battery health is counted in when the car gives it, or set your own usable size (Settings > Rates and battery).
-- **Your rates:** one for AC at home, one for DC, and any place's own.
+- **Your rates:** one for AC at home, one for DC, and any place's own. Type them in dollars or cents (0.14 or 14).
 - **Battery care:** hours each month the battery sat plugged in above 90% (or 80% or 85%, your choice), and its average level while plugged in, so you can see Smart charging's effect.
 - **Driving efficiency** from the odometer: mi/kWh (or kWh/100 km) over your recent driving, a monthly chart with the outside temperature to show the winter drop, and the drive before each charge on its session page.
 
@@ -127,7 +129,9 @@ Hyundai Ioniq 5, Ioniq 6 and Kia EV6 with the Gen5W navigation head unit, on any
 | Car | Status |
 |---|---|
 | Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. Smart charging is new: reports welcome |
-| Hyundai Ioniq 5, Ioniq 6, Kia EV6 (other regions and firmware) | Expected to work, not yet tested |
+| Hyundai Ioniq 5 (Canada, 260206) | Reported running by an owner: AC charging sessions logged and charge limits set |
+| Kia EV6 | Reported running by an owner |
+| Hyundai Ioniq 6, and other regions and firmware | Expected to work, not yet tested |
 
 DC charging and V2L readings are still being checked against real logs. If yours look wrong, please [open an issue](../../issues) with an export (Settings > Help > Save to USB).
 
@@ -153,7 +157,8 @@ Updates show up in the Store the same way. The Store can lag a little behind the
 
 **HMG-API:** install `kilowatch-<version>.zip` from the HMG-API app, or `kilowatch-<version>-nemesis.zip` from a USB drive. Use either the NEMESIS package or the HMG-API mod, not both.
 
-**Updating:** install the new version over the old one (from the Store, a USB drive or the HMG-API app). Your history, places and settings are kept. (Updating from a test build older than 0.1.0-beta starts fresh.)
+**Updating:** install the new version over the old one (from the Store, a USB drive or the HMG-API app). Your history, places and settings are kept. (Updating from a test build older than 0.1.0-beta starts fresh.) If an earlier update lost your history, run the [rescue stick](tools/rescue-stick) *before* installing a new version, as updating can overwrite the saved copy.
+
 **Uninstalling:** in NEMESIS Manager go to My Packages → Uninstall. A copy of your data stays on the head unit and comes back if you install again; delete `/data/nemesis/state/kilowatch/keep` to start fresh.
 
 ## Tips

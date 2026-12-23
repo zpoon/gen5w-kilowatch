@@ -17,7 +17,7 @@
   ],
   "license": "AGPL-3.0",
   "repo": "https://github.com/zpoon/gen5w-Kilowatch",
-  "description": "EV charging dashboard: charging power, time left, limits and range on the car's screen, charge presets and places you send to the car (off until you allow it), every session with its cost and a power graph, a status page for your phone on home Wi-Fi and Home Assistant over MQTT.",
+  "description": "EV charging dashboard: charging power, time left, limits and range on the car's screen, charge presets, places and Smart charging, every session with its cost and a power graph, a status page for your phone on home Wi-Fi and Home Assistant over MQTT.",
   "live": true,
   "apps": [
     {

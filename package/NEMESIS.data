@@ -5,7 +5,7 @@ name=Kilowatch
 type=application,service
 package-version=0.0.0
 short-desc=EV charging dashboard: live charging, sessions and costs
-detailed-desc=Charging power, time left, limits and range; charge presets and places sent to the car (off until you allow it); every session with its cost and graph; a status page for your phone on home Wi-Fi and Home Assistant (MQTT).
+detailed-desc=Charging power, time left, limits and range; charge presets, places and Smart charging; every session with its cost and graph; a status page for your phone on home Wi-Fi and Home Assistant (MQTT).
 # Only the E-GMP cars (Ioniq 5, Ioniq 6, EV6). os= globs ro.build.product; models= globs the unit's
 # onebin vehicle folder (ro.mobis.targetdir: neev23_us, ceev_ca, cvev_kr ...). Both must miss for
 # NEMESIS to call another car incompatible (os alone missing is only "partial").
