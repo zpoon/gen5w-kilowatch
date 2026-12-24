@@ -1,8 +1,8 @@
 package com.nemesis.kilowatch.core;
 
 /**
- * Where the power goes, for the Energy page: the last ten minutes in five-second steps, and this drive's
- * totals. In memory only. Order everywhere: drivetrain, climate, electronics, battery care.
+ * Where the power goes, for the Energy page: the last ten minutes in five-second steps.
+ * In memory only (the drive log is Drives). Order everywhere: drivetrain, climate, electronics, battery care.
  */
 public final class Power {
     public static final String[] NAMES = { "Drivetrain", "Climate", "Electronics", "Battery care" };
@@ -12,7 +12,6 @@ public final class Power {
     private final float[][] sum = new float[STEPS][4];
     private final int[] n = new int[STEPS];
     private final long[] slot = new long[STEPS];
-    private float startOdo = Float.NaN, lastOdo = Float.NaN, lastSum = Float.NaN;
 
     /** watts now, or null when the car doesn't give all four */
     public static float[] now(Snapshot s) {
@@ -29,17 +28,7 @@ public final class Power {
             for (int k = 0; k < 4; k++) sum[i][k] += w[k];
             n[i]++;
         }
-        // the car starts its totals again with each drive: from there the distance counts too. Joined in the
-        // middle of a drive (the head unit restarted), it isn't known
-        if (s.driveWh == null || Float.isNaN(s.odoKm)) return;
-        float t = s.driveWh[1] + s.driveWh[2];
-        if (Float.isNaN(lastSum) ? t <= 100 : t < lastSum) startOdo = s.odoKm;
-        lastSum = t;
-        lastOdo = s.odoKm;
     }
-
-    /** km of this drive, NaN when not known */
-    public float km() { return lastOdo - startOdo; }
 
     /** this drive's total in Wh, net of regen */
     public static float total(float[] wh) {

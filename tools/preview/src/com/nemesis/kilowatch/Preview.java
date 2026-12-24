@@ -124,12 +124,31 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
             .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
         shot(v, out, "13-cold-suggest");
+        // a week of drives, then the Energy page's drive under way
+        {
+            Monitor.FileStore fs = new Monitor.FileStore(ctx.getFilesDir());
+            StringBuilder db = new StringBuilder();
+            String[][] w = { { "Home", "Work", "21.4", "18" }, { "Work", "Home", "21.6", "26" }, { "Home", "", "6.2", "31" }, { "", "Home", "6.4", "20" } };
+            float odo = 11800, soc = 90;
+            for (int i = 0; i < 24; i++) {
+                String[] x = w[i % 4]; float km = Float.parseFloat(x[2]); int cl = Integer.parseInt(x[3]) + (i / 4) * 3;
+                int m = (int) (km * (150 + (i * 13) % 25)), c0 = (int) (km * cl), e0 = (int) (km * 9), b0 = i % 7 == 6 ? 700 : 0;
+                float use = (m + c0 + e0 + b0) / 774f;
+                long at = now - (24 - i) * 6 * 3600000L;
+                db.append(at).append(',').append(at + (long) (km * 95000)).append(',').append(odo).append(',').append(odo + km).append(',').append(soc).append(',')
+                    .append(soc - use).append(',').append(m).append(',').append(c0).append(',').append(e0).append(',').append(b0).append(",").append(6 - i / 3).append(",0.1420,").append(x[0]).append(',').append(x[1]).append('\n');
+                odo += km + 0.0f; soc -= use; if (soc < 30) soc = 90;
+            }
+            fs.write(com.nemesis.kilowatch.core.Drives.LOG, db.toString());
+            Monitor.drives = new com.nemesis.kilowatch.core.Drives(fs);
+        }
         // the Energy page: driving, regen, parked and heating the battery, no readings
         v.page = 4; shot(v, out, "16d-energy-no-readings");
         for (int i = 0; i <= 125; i++) {
             double q = i / 125.0;
             int kw = (int) Math.round(i < 8 ? 0 : 17 + 13 * Math.sin(q * 21) + 11 * Math.sin(q * 47 + 1) - (i % 31 < 5 ? 34 : 0));
             if (i > 120) kw = 18;
+            Monitor.drives.update(energy(kw, 62, 0, i, now - (125 - i) * 5000L), i < 5 ? "Home" : "", 0.142f);
             Monitor.power.add(Monitor.latest = energy(kw, 62 + (int) (26 * Math.cos(q * 5) + 6 * Math.sin(q * 40)), 0, i, now - (125 - i) * 5000L));
         }
         shot(v, out, "16-energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
@@ -202,6 +221,8 @@ public final class Preview {
         v.editing = false;
         v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");
+        tap(v, 900, 72); shot(v, out, "17-drives"); tap(v, 1200, 150); shot(v, out, "17b-drive"); v.height = 640; shot(v, out, "tb-drive"); v.height = 720;
+        tap(v, 240, 656); tap(v, 1780, 72); shot(v, out, "17c-drives-older"); tap(v, 760, 72);
         tap(v, 1200, 150); shot(v, out, "7-session");
         v.session = null; tap(v, 1200, 208); shot(v, out, "7b-session-time-of-use");
         v.session = null;
