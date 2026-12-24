@@ -35,6 +35,9 @@ public final class Snapshot {
     /** power now, as on the car's Electricity use screen: the motors (minus: regen) and the electronics */
     public float driveW = Float.NaN, electronicsW = Float.NaN;
 
+    /** this drive's energy in Wh, in Power's order; null when the car doesn't give it */
+    public float[] driveWh;
+
     /** battery care: heating and cooling the battery together; NaN when neither is known */
     public float batteryCareW() {
         return Float.isNaN(heaterW) ? coolW : Float.isNaN(coolW) ? heaterW : heaterW + coolW;

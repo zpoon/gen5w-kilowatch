@@ -112,6 +112,11 @@ public final class Decoder {
         s.electronicsW = gen2 ? watts(get(s, "PWR_OTHER_ECU"), 10, 1000) : Float.NaN;
         int m1 = get(s, "MCU_MG1PWRAVNKWVAL"), m2 = get(s, "MCU_MG2PWRAVNKWVAL");
         if (gen2 && (sane(m1, 0, 1023) || sane(m2, 0, 1023))) s.driveW = (motor(m1) + motor(m2)) * 1000f;
+        // this drive's totals in Wh, from the same method; the car starts them again when it's switched on
+        int c1 = get(s, "DATC_CLMTPWRSUM_W"), e1 = get(s, "LDC_LOADPWRSUMVAL"), h1 = get(s, "XEV_BATHEATPWRSUM_WH"), h2 = get(s, "DATC_BATTERYPOWSUM_WH");
+        int w1 = get(s, "MCU_MG1MOTPOWER_WH"), w2 = get(s, "MCU_MG2MOTPOWER_WH");
+        if (gen2 && sane(c1, 0, 65534) && sane(e1, 0, 65534) && (sane(w1, 0, 65534) || sane(w2, 0, 65534)))
+            s.driveWh = new float[] { motorWh(w1) + motorWh(w2), c1, e1 * 10f, (sane(h1, 0, 254) ? h1 * 100f : 0) + (sane(h2, 0, 65534) ? h2 : 0) };
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
         s.utility = get(s, "VCU_UTILMODUSMSTA") == 2;
         s.park = get(s, "MICOM_GEAR_P") == 1;
@@ -203,6 +208,11 @@ public final class Decoder {
     /** one motor's power in kW: ten bits with a sign, minus = regen; above that no value (a car without that motor) */
     static int motor(int raw) {
         return !sane(raw, 0, 1023) ? 0 : raw >= 512 ? raw - 1024 : raw;
+    }
+
+    /** one motor's energy this drive in Wh: sixteen bits with a sign; 65535 no value */
+    static int motorWh(int raw) {
+        return !sane(raw, 0, 65534) ? 0 : raw >= 32768 ? raw - 65536 : raw;
     }
 
     static boolean sane(int v, int lo, int hi) {

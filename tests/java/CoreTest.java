@@ -838,6 +838,30 @@ public class CoreTest {
         check(Float.isNaN(s.driveW) && Float.isNaN(s.usingW()), "energy now: no motor reading, no total");
         s = Decoder.decode(driving().set("DATC_CLMTPWRCNSMPTN_W", 205), 0);
         check(s.climateW == 4100, "energy now: climate over 200 (seen in a log) counts");
+        // the Energy page: ten minutes in 5 s steps, this drive's totals and distance
+        Power pw = new Power();
+        long t0 = at(0, 9, 0);
+        Fake d = driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", 0).set("PWR_OTHER_ECU", 30).set("XEV_BATHEATPWRMONCON_W", 0).set("DATC_BATTERYCOMPPWRCON_W", 0)
+            .set("MCU_MG1MOTPOWER_WH", 65535).set("XEV_BATHEATPWRSUM_WH", 1).set("DATC_BATTERYPOWSUM_WH", 20);
+        for (int i = 0; i <= 300; i++) {
+            if (i >= 200 && i < 220) continue;   // 100 s with nothing read
+            if (i == 290) continue;              // one reading missed
+            pw.add(Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", i % 50 == 0 ? 1024 - 40 : 20).set("MCU_MG2MOTPOWER_WH", i * 20).set("DATC_CLMTPWRSUM_W", i).set("LDC_LOADPWRSUMVAL", i / 10)
+                .set("ODOMETER", 100000 + i), t0 + i * 5000L));
+        }
+        float[][] v = pw.series(t0 + 300 * 5000L);
+        check(v.length == 120 && v[0] != null && v[0][0] == 20000 && v[119][0] == -40000, "energy page: ten minutes, the last is now");
+        check(v[19] == null == false && v[25] == null && v[39][0] == 20000 && v[109] != null, "energy page: a long gap stays empty, one missed reading doesn't");
+        check(Power.scale(v)[0] == 50 && Power.scale(v)[1] == -50 && Power.scale(new float[5][])[0] == 2, "energy page: the chart's scale");
+        check(Math.abs(pw.km() - 30) < 0.01, "energy page: 30 km this drive (" + pw.km() + ")");
+        s = Decoder.decode(d, t0);
+        check(s.driveWh[0] == 6000 && s.driveWh[1] == 300 && s.driveWh[2] == 300 && s.driveWh[3] == 120 && Power.total(s.driveWh) == 6720, "energy page: this drive's totals");
+        check(Decoder.decode(d.set("MCU_MG2MOTPOWER_WH", 65536 - 250), t0).driveWh[0] == -250, "energy page: a downhill drive can give back more than it used");
+        pw.add(Decoder.decode(d.set("DATC_CLMTPWRSUM_W", 0).set("LDC_LOADPWRSUMVAL", 0).set("ODOMETER", 100400), t0 + 3000000));
+        check(pw.km() == 0, "energy page: the next drive starts again");
+        Power mid = new Power(); mid.add(Decoder.decode(d.set("DATC_CLMTPWRSUM_W", 900), t0));
+        check(Float.isNaN(mid.km()), "energy page: joined mid-drive, the distance isn't guessed");
+        check(pw.series(t0 + 86400000L)[119] == null, "energy page: yesterday's readings are gone");
         s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 2).set("PWR_OTHER_ECU", 65535).set("XEV_BATHEATPWRMONCON_W", 255), 0);
         check(Float.isNaN(s.electronicsW) && Float.isNaN(s.heaterW), "energy now: no-value codes stay unknown");
     }

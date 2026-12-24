@@ -49,6 +49,7 @@ public final class Monitor extends Service {
     static volatile android.content.Context app;   // the application, for status readers without one
     static volatile String notice;          // what an automatic send did, for the Charging page
     static volatile long noticeTime;
+    static final com.nemesis.kilowatch.core.Power power = new com.nemesis.kilowatch.core.Power();   // for the Energy page
     private Geofence fence;
     static Sessions sessions;
 
@@ -151,6 +152,7 @@ public final class Monitor extends Service {
         }
         openOnPlug(latest, s);
         latest = s;
+        power.add(s);
         Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
         PrecondControl.step(this, s);
