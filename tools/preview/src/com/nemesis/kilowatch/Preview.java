@@ -33,7 +33,7 @@ public final class Preview {
     static Snapshot energy(int kw, int climate, int heat, int i, long t) {
         return Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
             .set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", (kw / 3) & 1023).set("MCU_MG2PWRAVNKWVAL", (kw - kw / 3) & 1023)
-            .set("DATC_CLMTPWRCNSMPTN_W", climate).set("PWR_OTHER_ECU", 31).set("DATC_BATTERYCOMPPWRCON_W", 0).set("XEV_BATHEATPWRMONCON_W", heat)
+            .set("DATC_CLMTPWRCNSMPTN_W", climate).set("PWR_OTHER_ECU", 31 + (i * 7) % 5).set("DATC_BATTERYCOMPPWRCON_W", 0).set("XEV_BATHEATPWRMONCON_W", heat)
             .set("MCU_MG1MOTPOWER_WH", i * 8).set("MCU_MG2MOTPOWER_WH", i * 18).set("DATC_CLMTPWRSUM_W", i * 4).set("LDC_LOADPWRSUMVAL", i / 9)
             .set("XEV_BATHEATPWRSUM_WH", 0).set("DATC_BATTERYPOWSUM_WH", 0).set("ODOMETER", 123000 + i * 209 / 125).set("XEV_MIN_BATT_TEMP", 18), t);
     }
@@ -130,7 +130,7 @@ public final class Preview {
             double q = i / 125.0;
             int kw = (int) Math.round(i < 8 ? 0 : 17 + 13 * Math.sin(q * 21) + 11 * Math.sin(q * 47 + 1) - (i % 31 < 5 ? 34 : 0));
             if (i > 120) kw = 18;
-            Monitor.power.add(Monitor.latest = energy(kw, 62 + (int) (18 * Math.cos(q * 5)), 0, i, now - (125 - i) * 5000L));
+            Monitor.power.add(Monitor.latest = energy(kw, 62 + (int) (26 * Math.cos(q * 5) + 6 * Math.sin(q * 40)), 0, i, now - (125 - i) * 5000L));
         }
         shot(v, out, "16-energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
         { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "16-energy-hw"); android.graphics.Canvas.hardware = hw0; }

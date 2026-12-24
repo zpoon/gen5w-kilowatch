@@ -65,16 +65,9 @@ public final class Power {
         return o;
     }
 
-    /** the chart's top and bottom in kW: round numbers that hold every step (the bottom is 0 without regen) */
-    public static int[] scale(float[][] series) {
-        float up = 0, down = 0;
-        for (float[] w : series) {
-            if (w == null) continue;
-            float u = 0;
-            for (float x : w) u += Math.max(0, x);
-            up = Math.max(up, u); down = Math.max(down, -w[0]);
-        }
-        return new int[] { round(up / 1000), down <= 0 ? 0 : -round(down / 1000) };
+    /** the chart's top and bottom in kW: round numbers that hold the highest and the lowest (0 without regen) */
+    public static int[] scale(float up, float down) {
+        return new int[] { round(up), down <= 0 ? 0 : -round(down) };
     }
 
     private static int round(float kw) {

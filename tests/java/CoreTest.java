@@ -852,7 +852,7 @@ public class CoreTest {
         float[][] v = pw.series(t0 + 300 * 5000L);
         check(v.length == 120 && v[0] != null && v[0][0] == 20000 && v[119][0] == -40000, "energy page: ten minutes, the last is now");
         check(v[19] == null == false && v[25] == null && v[39][0] == 20000 && v[109] != null, "energy page: a long gap stays empty, one missed reading doesn't");
-        check(Power.scale(v)[0] == 50 && Power.scale(v)[1] == -50 && Power.scale(new float[5][])[0] == 2, "energy page: the chart's scale");
+        check(Power.scale(21, 39)[0] == 50 && Power.scale(21, 39)[1] == -50 && Power.scale(0, 0)[0] == 2 && Power.scale(0, 0)[1] == 0, "energy page: the chart's scale");
         check(Math.abs(pw.km() - 30) < 0.01, "energy page: 30 km this drive (" + pw.km() + ")");
         s = Decoder.decode(d, t0);
         check(s.driveWh[0] == 6000 && s.driveWh[1] == 300 && s.driveWh[2] == 300 && s.driveWh[3] == 120 && Power.total(s.driveWh) == 6720, "energy page: this drive's totals");

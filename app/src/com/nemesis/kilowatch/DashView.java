@@ -961,7 +961,13 @@ final class DashView extends View {
     private final PathMeasure[] along = new PathMeasure[4];
     private final Shader[] ribbonShade = new Shader[4];
     private final boolean[] ribbonBack = new boolean[4];
-    private final Path[] area = { new Path(), new Path(), new Path(), new Path(), new Path() };   // the four above the line, then regen
+    // the last ten minutes, made once per reading: the chart's line and fill, and a trend line per reading
+    private static final int LINE_N = 40;     // a quarter minute each: calm enough to read at a glance
+    private final Path[] trend = { new Path(), new Path(), new Path(), new Path() };
+    private final float[] trendY = new float[4];
+    private Path curve = new Path(), under = new Path();
+    private Shader curveShade, underShade, gaugeShade;
+    private float curveAvg, curveX, curveY, peakX, peakY, peakKw, peakAgo;
     private final float[] dot = new float[2];
     private Shader energyGlow;
     private Snapshot flowOf, chartOf;         // the reading the paths were made for
@@ -973,6 +979,7 @@ final class DashView extends View {
         float[] w = com.nemesis.kilowatch.core.Power.now(s);
         float shift = E / 2;
         flowing = false;
+        if (chartOf != s || chartE != E) { history(s, 216, 1868 + E, 530, 664, FLOW_X + 32 + shift + TREND_X); chartOf = s; chartE = E; }
         flow(s, w, shift);
         driveCard(s, 1320 + shift, 1896 + E);
         powerChart(s, 1896 + E);
@@ -1001,8 +1008,6 @@ final class DashView extends View {
 
         if (flowOf != s || flowE != E) { ribbons(w, shift); flowOf = s; flowE = E; }
         long now = SystemClock.uptimeMillis();
-        float sum = 0;
-        if (w != null) for (float x : w) sum += Math.abs(x);
         for (int i = 0; i < 4; i++) {
             boolean on = w != null && Math.abs(w[i]) >= 10;
             float y = rowY(i);
@@ -1030,13 +1035,41 @@ final class DashView extends View {
             p.setColor(tint(color, on ? 0x2C : 0x14)); c.drawCircle(x, y, 32, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(tint(color, on ? 0xFF : 0x66)); c.drawCircle(x, y, 32, p);
             useIcon(i, x, y, on ? TEXT : GREY);
-            text(i == 0 && ribbonBack[0] && on ? "Drivetrain · regen" : com.nemesis.kilowatch.core.Power.NAMES[i], x + 52, y - 13, 19, DIM, regular, Paint.Align.LEFT);
+            text(i == 0 && ribbonBack[0] && on ? "Regen" : com.nemesis.kilowatch.core.Power.NAMES[i], x + 52, y - 13, 19, DIM, regular, Paint.Align.LEFT);
             // the motors come in whole kW, the rest finer
             float nw = text(w == null ? Format.DASH : Format.num(Math.abs(w[i]) / 1000f, i == 0 || !on ? 0 : 1), x + 51, y + 28, 42, on ? TEXT : GREY, light, Paint.Align.LEFT);
             if (w != null) text("kW", x + 51 + nw + 8, y + 28, 20, DIM, regular, Paint.Align.LEFT);
-            if (on && !ribbonBack[0]) text(share(w[i], sum), x + 330, y + 28, 22, DIM, regular, Paint.Align.RIGHT);
+            if (chartAny) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeWidth(7); p.setColor(tint(color, 0x22)); c.drawPath(trend[i], p);
+                p.setStrokeWidth(2.2f); p.setColor(tint(color, on ? 0xFF : 0x88)); c.drawPath(trend[i], p);
+                p.setStyle(Paint.Style.FILL); end(x + TREND_X + TREND_W, trendY[i], 4, color);
+            }
         }
         if (w == null) text("Shows while the car is on", 128, 118, 30, DIM, light, Paint.Align.LEFT);
+    }
+
+    private static final float TREND_X = 186, TREND_W = 154;
+
+    /** the end of a line: a ring in its colour round a light middle */
+    private void end(float x, float y, float size, int color) {
+        p.setColor(tint(color, 0x44)); c.drawCircle(x, y, size * 2.2f, p);
+        p.setColor(color); c.drawCircle(x, y, size + 1.5f, p);
+        p.setColor(0xFFF2FBFE); c.drawCircle(x, y, size - 1, p);
+    }
+
+    /** darker glass than the other pages' cards, with light along the top edge */
+    private void glass(float l, float t, float rr, float b) {
+        r.set(l, t, rr, b);
+        String key = "g" + (int) l + "," + (int) t + "," + (int) rr + "," + (int) b;
+        Shader g = cardShaders.get(key), e = cardShaders.get(key + "e");
+        if (g == null || e == null) {
+            cardShaders.put(key, g = new LinearGradient(l, t, l, b, 0xF20C2027, 0xF2070D11, Shader.TileMode.CLAMP));
+            cardShaders.put(key + "e", e = new LinearGradient(l, t, l, b, 0xFF2B5A62, 0xFF16242B, Shader.TileMode.CLAMP));
+        }
+        p.setStyle(Paint.Style.FILL); p.setShader(g); c.drawRoundRect(r, 18, 18, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setShader(e); c.drawRoundRect(r, 18, 18, p);
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
     }
 
     private static float rowY(int i) { return 74 + i * 102; }
@@ -1097,103 +1130,198 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
-    /** this drive: the car's own totals since it was switched on, one bar split by share, then each */
+    /** teal to lime, for the chart's line and the efficiency gauge */
+    private static final int[] GLOW = { 0xFF2AA3C7, 0xFF3FC9A0, 0xFFC6E84E };
+
+    /** this drive: the car's own totals since it was switched on, split by share, and its efficiency next to the usual */
     private void driveCard(Snapshot s, float l, float rr) {
-        card(l, 24, rr, 452);
+        glass(l, 24, rr, 452);
         float x = l + 28, end = rr - 28;
         label("This drive", x, 62);
         float[] wh = s.driveWh;
-        float total = wh == null ? Float.NaN : com.nemesis.kilowatch.core.Power.total(wh);
-        float bw = text(wh == null ? Format.DASH : (total < -50 ? "\u2212" : "") + Format.num(Math.abs(total) / 1000f, 1), x - 2, 136, 72, TEXT, light, Paint.Align.LEFT);
-        if (wh != null) text("kWh", x + bw + 8, 136, 26, DIM, regular, Paint.Align.LEFT);
-        float km = Monitor.power.km();
-        if (wh != null && km >= 1.6f && total > 100) {   // under a mile says nothing yet
-            String[] e = Format.efficiency(s, km, total / 1000f).split(" ", 2);
-            float uw = text(e.length > 1 ? e[1] : "", end, 136, 20, DIM, regular, Paint.Align.RIGHT);
-            text(e[0], end - uw - 8, 136, 44, TEXT, light, Paint.Align.RIGHT);
-            text(Format.num(s.miles ? km / 1.609344f : km, 1) + " " + Format.unit(s), end, 86, 19, DIM, regular, Paint.Align.RIGHT);
+        float total = wh == null ? Float.NaN : com.nemesis.kilowatch.core.Power.total(wh), km = Monitor.power.km();
+        float bw = text(wh == null ? Format.DASH : (total < -50 ? "\u2212" : "") + Format.num(Math.abs(total) / 1000f, 1), x - 2, 126, 60, TEXT, light, Paint.Align.LEFT);
+        if (wh != null) text("kWh", x + bw + 8, 126, 24, DIM, regular, Paint.Align.LEFT);
+        if (wh != null && !Float.isNaN(km)) {
+            float uw = text(Format.unit(s), end, 126, 20, DIM, regular, Paint.Align.RIGHT);
+            text(Format.num(s.miles ? km / 1.609344f : km, 1), end - uw - 8, 126, 36, TEXT, light, Paint.Align.RIGHT);
         }
+        // the split, as one tall bar
         float sum = 0;
         if (wh != null) for (float v : wh) sum += Math.max(0, v);
-        p.setColor(0xFF1E2C38);
-        if (sum <= 0) { r.set(x, 168, end, 188); c.drawRoundRect(r, 4, 4, p); }
+        if (sum <= 0) { p.setColor(0xFF12222A); r.set(x, 146, end, 176); c.drawRoundRect(r, 5, 5, p); }
         else {
             int parts = 0;
             for (float v : wh) if (v > 0) parts++;
             float room = end - x - 2 * (parts - 1) - 4 * parts, at = x;   // every part at least 4 wide, 2 between
             for (int i = 0; i < 4; i++) if (wh[i] > 0) {
                 float pw = 4 + room * wh[i] / sum;
-                r.set(at, 168, at + pw, 188); p.setColor(USE[i]); c.drawRoundRect(r, 4, 4, p);
+                r.set(at, 146, at + pw, 176); p.setColor(USE[i]); c.drawRoundRect(r, 5, 5, p);
                 at += pw + 2;
             }
         }
         for (int i = 0; i < 4; i++) {
-            float y = 240 + i * 54;
-            if (i > 0) { p.setColor(0xFF1E2A36); c.drawRect(x, y - 34, end, y - 33, p); }
-            r.set(x, y - 14, x + 14, y); p.setColor(USE[i]); c.drawRoundRect(r, 4, 4, p);
-            text(com.nemesis.kilowatch.core.Power.NAMES[i], x + 28, y, 21, 0xFFC3CCD5, regular, Paint.Align.LEFT);
-            text(wh == null ? Format.DASH : (wh[i] < 0 ? "\u2212" : "") + Format.num(Math.abs(wh[i]) / 1000f, 2) + " kWh", end - 92, y, 21, TEXT, regular, Paint.Align.RIGHT);
-            text(wh == null || sum <= 0 ? "" : share(Math.max(0, wh[i]), sum), end, y, 21, DIM, regular, Paint.Align.RIGHT);
+            float y = 212 + i * 37;
+            r.set(x, y - 13, x + 13, y); p.setColor(USE[i]); c.drawRoundRect(r, 4, 4, p);
+            text(com.nemesis.kilowatch.core.Power.NAMES[i], x + 26, y, 20, 0xFFC3CCD5, regular, Paint.Align.LEFT);
+            text(wh == null ? Format.DASH : (wh[i] < 0 ? "\u2212" : "") + Format.num(Math.abs(wh[i]) / 1000f, 2) + " kWh", end - 88, y, 20, TEXT, regular, Paint.Align.RIGHT);
+            text(wh == null || sum <= 0 ? "" : share(Math.max(0, wh[i]), sum), end, y, 20, DIM, regular, Paint.Align.RIGHT);
+        }
+        p.setColor(0xFF1B3038); c.drawRect(x, 344, end, 345, p);
+
+        // efficiency on a gauge from 1 to 6 mi/kWh (farther right is better in either unit), with the usual marked
+        boolean known = wh != null && km >= 1.6f && total > 100;   // under a mile says nothing yet
+        float[] usual = usualKm(s);
+        text("Efficiency", x, 380, 19, DIM, regular, Paint.Align.LEFT);
+        text(known ? Format.efficiency(s, km, total / 1000f) : "after the first " + (s.miles ? "mile" : "2 km"), end, 380, known ? 24 : 19, known ? TEXT : GREY, regular, Paint.Align.RIGHT);
+        p.setColor(0xFF0F1D24); r.set(x, 396, end, 418); c.drawRoundRect(r, 5, 5, p);
+        if (known) {
+            float at = gauge(x, end, km / (total / 1000f));
+            if (gaugeShade == null || chartE != gaugeE) { gaugeShade = new LinearGradient(x, 0, end, 0, GLOW, null, Shader.TileMode.CLAMP); gaugeE = chartE; }
+            p.setShader(gaugeShade); r.set(x, 396, Math.max(x + 6, at), 418); c.drawRoundRect(r, 5, 5, p); p.setShader(null);
+            p.setColor(0x66070D11);
+            for (int k = 1; k < 10; k++) { float g = x + (end - x) * k / 10; if (g < at - 3) c.drawRect(g, 396, g + 1.5f, 418, p); }
+            p.setColor(0xFFF2FBFE); r.set(at - 2, 391, at + 2, 423); c.drawRoundRect(r, 2, 2, p);
+        }
+        if (usual != null) {
+            float at = gauge(x, end, usual[0] / usual[1]);
+            p.setColor(DIM); c.drawRect(at - 1, 418, at + 1, 426, p);
+            String u = "usual " + Format.efficiency(s, usual[0], usual[1]).split(" ")[0];
+            p.setTextSize(16); p.setTypeface(regular);
+            float half = p.measureText(u) / 2;
+            text(u, Math.max(x + half, Math.min(end - half, at)), 442, 16, DIM, regular, Paint.Align.CENTER);
         }
     }
 
-    /** the last ten minutes, stacked; regen below the line */
+    private float gaugeE = -1;
+    private int usualN = -1;
+    private float[] usualIs;
+
+    /** {km, kWh} over about the last 300 miles between charges; worked out again after each charge */
+    private float[] usualKm(Snapshot s) {
+        List<Sessions.Session> h = Monitor.sessions == null ? null : Monitor.sessions.history();
+        if (h == null) return null;
+        if (h.size() != usualN) { usualN = h.size(); usualIs = Sessions.recent(h, capKwh(), 480); }
+        return usualIs;
+    }
+
+    private static float gauge(float l, float end, float kmPerKwh) {
+        return l + (end - l) * Math.max(0, Math.min(1, (kmPerKwh / 1.609344f - 1) / 5));
+    }
+
+    /** the last ten minutes: everything the car used less what came back, with the average and the peak */
     private void powerChart(Snapshot s, float rr) {
-        card(128, 472, rr, 696);
+        glass(128, 472, rr, 696);
         label("Last 10 minutes", 154, 506);
         float l = 216, end = rr - 28, top = 530, bottom = 664;
-        if (chartOf != s || chartE != E) { areas(s, l, end, top, bottom); chartOf = s; chartE = E; }
-        // the names with their colours, from the right
-        float x = end;
-        for (int i = 4; i >= 0; i--) {
-            if (i == 4 && chartScale[1] == 0) continue;
-            x -= text(i == 4 ? "Regen" : com.nemesis.kilowatch.core.Power.NAMES[i], x, 506, 17, DIM, regular, Paint.Align.RIGHT) + 20;
-            r.set(x, 494, x + 12, 506); p.setColor(i == 4 ? GREEN : USE[i]); c.drawRoundRect(r, 3, 3, p);
-            x -= 24;
-        }
         float span = chartScale[0] - chartScale[1], zero = top + (bottom - top) * chartScale[0] / span;
-        p.setColor(0xFF1A2530); c.drawRect(l, top, end, top + 1, p);
-        if (chartScale[1] < 0) c.drawRect(l, bottom, end, bottom + 1, p);
-        for (int i = 0; i < 5; i++) { p.setColor(i == 4 ? GREEN : USE[i]); c.drawPath(area[i], p); }
-        p.setColor(0xFF3A4957); c.drawRect(l, zero, end, zero + 1.5f, p);
+        p.setColor(0xFF13262E);
+        for (int k = 0; k <= 10; k++) { float x = l + (end - l) * k / 10; c.drawRect(x, top, x + 1, bottom, p); }
+        for (int k = 0; k <= 4; k++) { float y = top + (bottom - top) * k / 4; c.drawRect(l, y, end, y + 1, p); }
+        if (chartAny) {
+            p.setShader(underShade); c.drawPath(under, p); p.setShader(null);
+            float av = zero - curveAvg * (bottom - top) / span;
+            p.setColor(0x887FA3AB);
+            for (float x = l; x < end; x += 14) c.drawRect(x, av, Math.min(end, x + 7), av + 1.5f, p);
+        }
+        p.setColor(0xFF35505A); c.drawRect(l, zero, end, zero + 1.5f, p);
+        if (chartAny) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+            p.setShader(curveShade);
+            p.setStrokeWidth(12); p.setAlpha(0x26); c.drawPath(curve, p);
+            p.setStrokeWidth(3.4f); p.setAlpha(0xFF); c.drawPath(curve, p);
+            p.setShader(null); p.setStyle(Paint.Style.FILL);
+            end(curveX, curveY, 6, GLOW[2]);
+            text("Average " + Format.num(curveAvg, curveAvg < 10 ? 1 : 0) + " kW", end, 506, 18, 0xFFC3CCD5, regular, Paint.Align.RIGHT);
+            if (peakKw >= 5 && peakX < end - 60) {   // the peak, with a small flag beside it
+                end(peakX, peakY, 4, GLOW[1]);
+                String a = "Peak " + Format.num(peakKw, 0) + " kW", b = Math.max(1, Math.round(peakAgo)) + " min ago";
+                p.setTextSize(17); p.setTypeface(medium); float aw = p.measureText(a);
+                p.setTextSize(16); p.setTypeface(regular); float fw = aw + p.measureText(b) + 38;
+                float fx = peakX + 18 + fw > end ? peakX - 18 - fw : peakX + 18, fy = Math.max(top - 14, peakY - 18);
+                r.set(fx, fy, fx + fw, fy + 34); p.setColor(0xF00A171C); c.drawRoundRect(r, 8, 8, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f); p.setColor(tint(GLOW[1], 0x88)); c.drawRoundRect(r, 8, 8, p); p.setStyle(Paint.Style.FILL);
+                text(a, fx + 13, fy + 23, 17, TEXT, medium, Paint.Align.LEFT);
+                text(b, fx + 25 + aw, fy + 23, 16, DIM, regular, Paint.Align.LEFT);
+            }
+        } else text("Fills in while the car is on", (l + end) / 2, 604, 20, GREY, regular, Paint.Align.CENTER);
         text(chartScale[0] + " kW", l - 12, top + 6, 16, DIM, regular, Paint.Align.RIGHT);
         if (zero - top > 22) text("0", l - 12, zero + 6, 16, DIM, regular, Paint.Align.RIGHT);
         if (chartScale[1] < 0 && bottom - zero > 20) text("\u2212" + -chartScale[1], l - 12, bottom + 6, 16, DIM, regular, Paint.Align.RIGHT);
         text("10 min ago", l, 686, 16, DIM, regular, Paint.Align.LEFT);
         text("5", (l + end) / 2, 686, 16, DIM, regular, Paint.Align.CENTER);
         text("now", end, 686, 16, DIM, regular, Paint.Align.RIGHT);
-        if (!chartAny) text("Fills in while the car is on", (l + end) / 2, 604, 20, GREY, regular, Paint.Align.CENTER);
     }
 
-    private void areas(Snapshot s, float l, float end, float top, float bottom) {
+    /** the paths for the chart and the four trend lines */
+    private void history(Snapshot s, float l, float end, float top, float bottom, float trendL) {
         float[][] v = Monitor.power.series(s.time);
-        chartScale = com.nemesis.kilowatch.core.Power.scale(v);
-        float k = (bottom - top) / (chartScale[0] - chartScale[1]) / 1000f, zero = top + chartScale[0] * k * 1000f;
-        float step = (end - l) / (v.length - 1);
-        int[] order = { 2, 1, 3, 0 };   // the steady ones at the line, the drivetrain on top
-        chartAny = false;
-        for (int i = 0; i < 5; i++) area[i] = new Path();
-        for (int from = 0; from < v.length; from++) {
-            if (v[from] == null) continue;
-            int to = from;
-            while (to + 1 < v.length && v[to + 1] != null) to++;
-            if (to > from) {
-                chartAny = true;
-                float[] base = new float[v.length];
-                for (int o : order) {
-                    area[o].moveTo(l + from * step, zero - base[from] * k);
-                    float[] up = new float[v.length];
-                    for (int i = from; i <= to; i++) { up[i] = base[i] + Math.max(0, v[i][o]); area[o].lineTo(l + i * step, zero - up[i] * k); }
-                    for (int i = to; i >= from; i--) area[o].lineTo(l + i * step, zero - base[i] * k);
-                    area[o].close();
-                    base = up;
-                }
-                area[4].moveTo(l + from * step, zero);
-                for (int i = from; i <= to; i++) area[4].lineTo(l + i * step, zero + Math.max(0, -v[i][0]) * k);
-                area[4].lineTo(l + to * step, zero); area[4].close();
+        int each = v.length / LINE_N, first = -1;
+        float[][] q = new float[LINE_N][];   // {the four, everything}, a quarter minute each; the last ones end at now
+        float all = 0; int n = 0;
+        for (int i = 0; i < LINE_N; i++) {
+            int got = 0; float[] a = new float[5];
+            for (int k = i * each; k < (i + 1) * each; k++) if (v[k] != null) {
+                got++;
+                for (int o = 0; o < 4; o++) { a[o] += v[k][o]; a[4] += v[k][o]; }
             }
-            from = to;
+            if (got == 0) continue;
+            for (int o = 0; o < 5; o++) a[o] /= got * 1000f;
+            q[i] = a; all += a[4]; n++;
         }
+        int from = LINE_N;   // the unbroken stretch up to now, or the latest one
+        int to = LINE_N - 1;
+        while (to >= 0 && q[to] == null) to--;
+        for (from = to; from > 0 && q[from - 1] != null; from--) { }
+        chartAny = to > from && to >= 0;
+        chartScale = new int[] { 2, 0 };
+        if (!chartAny) return;
+        float up = 0, down = 0; int peak = from;
+        for (int i = from; i <= to; i++) {
+            up = Math.max(up, q[i][4]); down = Math.max(down, -q[i][4]);
+            if (q[i][4] > q[peak][4]) peak = i;
+        }
+        chartScale = com.nemesis.kilowatch.core.Power.scale(up, down);
+        all = 0; n = to - from + 1;
+        for (int i = from; i <= to; i++) all += q[i][4];
+        curveAvg = all / n;
+        float k = (bottom - top) / (chartScale[0] - chartScale[1]), zero = top + chartScale[0] * k, step = (end - l) / (LINE_N - 1);
+        float[] ys = new float[n];
+        for (int i = 0; i < n; i++) ys[i] = zero - q[from + i][4] * k;
+        curve = smooth(new Path(), l + from * step, step, ys);
+        under = smooth(new Path(), l + from * step, step, ys);
+        under.lineTo(l + to * step, zero); under.lineTo(l + from * step, zero); under.close();
+        curveX = l + to * step; curveY = ys[n - 1];
+        peakX = l + peak * step; peakY = ys[peak - from]; peakKw = q[peak][4]; peakAgo = (LINE_N - 1 - peak) / 4f;
+        curveShade = new LinearGradient(l, 0, end, 0, GLOW, null, Shader.TileMode.CLAMP);
+        float z = Math.max(0.02f, Math.min(0.98f, (zero - top) / (bottom - top)));   // fading towards the line from both sides
+        underShade = new LinearGradient(0, top, 0, bottom, new int[] { 0x903FC9A0, 0x103FC9A0, 0x704CC38A }, new float[] { 0, z, 1 }, Shader.TileMode.CLAMP);
+        // each reading on its own scale (at least half a kW high, so a steady one stays a calm line)
+        float ts = TREND_W / (LINE_N - 1);
+        for (int o = 0; o < 4; o++) {
+            float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
+            for (int i = from; i <= to; i++) { lo = Math.min(lo, q[i][o]); hi = Math.max(hi, q[i][o]); }
+            float room = Math.max(0.5f, hi - lo), mid = (lo + hi) / 2, y = rowY(o) + 8;
+            float[] t = new float[n];
+            for (int i = 0; i < n; i++) t[i] = y - (q[from + i][o] - mid) / room * 44;
+            trend[o] = smooth(new Path(), trendL + from * ts, ts, t);
+            trendY[o] = t[n - 1];
+        }
+    }
+
+    /** a line through every point that never swings past them (level at each turn) */
+    private static Path smooth(Path to, float x, float step, float[] y) {
+        int n = y.length;
+        float[] m = new float[n];
+        for (int i = 1; i < n - 1; i++) {
+            float a = y[i] - y[i - 1], b = y[i + 1] - y[i];
+            m[i] = a * b <= 0 ? 0 : 2 * a * b / (a + b);
+        }
+        if (n > 1) { m[0] = y[1] - y[0]; m[n - 1] = y[n - 1] - y[n - 2]; }
+        to.moveTo(x, y[0]);
+        for (int i = 1; i < n; i++)
+            to.cubicTo(x + (i - 1 + 1 / 3f) * step, y[i - 1] + m[i - 1] / 3, x + (i - 1 / 3f) * step, y[i] - m[i] / 3, x + i * step, y[i]);
+        return to;
     }
 
     // ---------------------------------------------------------------- plan: what the car has, presets, places
