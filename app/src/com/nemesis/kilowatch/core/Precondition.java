@@ -176,17 +176,17 @@ public final class Precondition {
     public String status(Snapshot s, long now) {
         boolean on = running(s);
         switch (phase) {
-            case STARTING: return "Starting… the car confirms within a minute or two";
+            case STARTING: return "Starting… up to 2 minutes";
             case STOPPING: return "Stopping…";
             case ON: return "Warming the battery · " + minutes(now - since);
             default:
-                if (on) return "The car is conditioning the battery";
-                if (!note.isEmpty() && note.length() <= 40) return note;   // longer ones go to the notice line
+                if (on) return "The car is warming it";
+                if (!note.isEmpty() && note.length() <= 30) return note;   // longer ones go to the notice line
                 if (s != null && s.battTempC != Integer.MIN_VALUE && s.battTempC >= WARM_C) return "Battery warm: no need";
                 if (s != null && s.soc < MIN_SOC) return "Needs 20% or more";
                 if (s != null && s.utility) return "Not in utility mode";
-                if (suggest(s)) return "Cold battery: warm it before a fast charge";
-                return "Warms the battery for fast charging";
+                if (suggest(s)) return "Cold: warm it to charge fast";
+                return "Warms it for fast charging";
         }
     }
 

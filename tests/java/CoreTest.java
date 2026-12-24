@@ -298,7 +298,7 @@ public class CoreTest {
         pc = new Precondition();
         pc.toggle(cold, st, 0);
         check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
-        check(new Precondition().suggest(cold) && new Precondition().status(cold, 0).startsWith("Cold battery"), "precondition: suggested on a cold battery, car on");
+        check(new Precondition().suggest(cold) && new Precondition().status(cold, 0).startsWith("Cold: warm it"), "precondition: suggested on a cold battery, car on");
         Snapshot mild = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 15), 0);
         check(!new Precondition().suggest(mild), "precondition: not suggested at 15 C");
         pc = new Precondition();

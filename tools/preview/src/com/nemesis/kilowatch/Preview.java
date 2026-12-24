@@ -299,7 +299,7 @@ public final class Preview {
         v.section = 2; shot(v, out, "8c2-star-keys-not-answering");
         StarKey.headPending = null; StarKey.wheelPending = null;
         // the wheel key's root service didn't answer (#36)
-        StarKey.wheelSaid = "No answer: this needs the Kilowatch NEMESIS package's service (with HMG-API, use the car's button settings).";
+        StarKey.wheelSaid = "No answer: this needs the NEMESIS package, or HMG-API.";
         StarKey.wheelSaidAt = System.currentTimeMillis();
         shot(v, out, "8c3-star-keys-wheel-no-answer");
         StarKey.wheelSaid = null;
@@ -433,10 +433,14 @@ public final class Preview {
         v.onTouchEvent(new MotionEvent(x, y));
     }
 
+    static int audit;
+
     static void shot(DashView v, File dir, String name) {
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
+        android.graphics.Audit.start();
         v.onDraw(new Canvas(img));
         if (dir == null) return;
+        if (!name.equals("0b-transition")) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
         try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
     }
 }

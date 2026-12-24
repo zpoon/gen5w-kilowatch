@@ -209,7 +209,7 @@ public final class StarKey extends BroadcastReceiver {
                 Monitor.notice(what != OFF ? "Wheel star key: " + NAMES[what] : "Wheel star key: back to the car's setting");
                 said(true, null);
             } else {
-                String m = "No answer: this needs the Kilowatch NEMESIS package's service (with HMG-API, use the car's button settings).";
+                String m = "No answer: this needs the NEMESIS package, or HMG-API.";
                 CarWriter.log(c, "wheel ★ key: no answer from the star-wheel service (asked for " + NAMES[what] + ")");
                 said(true, m);
                 Monitor.notice("Wheel star key: " + m);

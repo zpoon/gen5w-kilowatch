@@ -195,7 +195,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Plan: the car's settings in five rows, full charges (once, monthly) together under them. Charging: no
   state label over the car, no repeat of the limit and time in the status card; not charging, the range
   is the big number and the last session is below. The arrival line is "At Home · settings sent" when the car took
-  everything (`Monitor.took`), else what it said. New help text 17 px or larger (History and the preset sheet still have some smaller).
+  everything (`Monitor.took`), else what it said.
 - The Charging page's Last session card (when not charging) opens that session's page (`page` 2,
   `session`); its Back returns to the Charging page (`sessionFromCharging`). Preview `14b`.
 - Background: the accent glow only on the Charging page (behind the car); other pages the same
@@ -209,6 +209,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   History, Settings, Plan (presets and place cards widen), the places editor and a session (the
   graph) stretch: right-aligned items and right-hand columns `+ E`; sheets and the popup centre. A page's shifts are undone after it (`restoreToCount`). The top-bar previews are
   `0-with-top-bar`, `0d-…` and `tb-*`. Seen on a car 2026-12-18: before this, bare strips at both sides.
+- Readable text (owner, 2026-12-24: much of it was too small on the head unit): nothing under 24 px at 1920x720, normal text 26, titles 28 and up (ISO 15008's
+  character heights at about 75 cm on this 12.3" screen), and at least 7:1 contrast: `TEXT`, `DIM`, `GREY` are all meant to be read, `GREY` only for the least important.
+  Text over a glow goes on a dark `plate`. No text in capitals for labels. When something doesn't fit, say it shorter, don't make it smaller. The preview checks every screen
+  (`tools/preview/stubs/.../Audit.java`: too small, low contrast, over other text, across a box's edge, off the screen) and prints `AUDIT` lines: there should be none.
 - Feel (`DashView`): taps play the system click (`playSoundEffect(CLICK)`, as stock buttons and
   HMG-API's do; the car's touch-sound setting decides), a shade on the target from finger-down,
   a 220 ms slide and fade into a new screen (`screenKey`; a settings section fades the right

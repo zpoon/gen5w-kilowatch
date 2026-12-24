@@ -9,9 +9,11 @@ public class Canvas {
     public static boolean hardware;   // the preview can draw as the hardware renderer would (fake glows)
     public boolean isHardwareAccelerated() { return hardware; }
     final Graphics2D g;
+    final BufferedImage img;
     private final java.util.ArrayDeque<Object[]> stack = new java.util.ArrayDeque<Object[]>();
 
     public Canvas(BufferedImage img) {
+        this.img = img;
         g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -31,9 +33,9 @@ public class Canvas {
         if (p.style == Paint.Style.STROKE) g.draw(s); else g.fill(s);
     }
 
-    public void drawRect(float l, float t, float r, float b, Paint p) { paint(new Rectangle2D.Float(l, t, r - l, b - t), p); }
+    public void drawRect(float l, float t, float r, float b, Paint p) { Audit.rect(this, l, t, r, b); paint(new Rectangle2D.Float(l, t, r - l, b - t), p); }
     public void drawRect(RectF r, Paint p) { drawRect(r.left, r.top, r.right, r.bottom, p); }
-    public void drawRoundRect(RectF r, float rx, float ry, Paint p) { paint(new RoundRectangle2D.Float(r.left, r.top, r.width(), r.height(), rx * 2, ry * 2), p); }
+    public void drawRoundRect(RectF r, float rx, float ry, Paint p) { Audit.box(this, r.left, r.top, r.right, r.bottom, p.style == Paint.Style.FILL && p.shader == null && p.alpha == 255); paint(new RoundRectangle2D.Float(r.left, r.top, r.width(), r.height(), rx * 2, ry * 2), p); }
     public void drawOval(RectF r, Paint p) { paint(new Ellipse2D.Float(r.left, r.top, r.width(), r.height()), p); }
     public void drawCircle(float x, float y, float rad, Paint p) { paint(new Ellipse2D.Float(x - rad, y - rad, rad * 2, rad * 2), p); }
     public void drawArc(RectF r, float start, float sweep, boolean center, Paint p) { paint(new Arc2D.Float(r.left, r.top, r.width(), r.height(), -start, -sweep, center ? Arc2D.PIE : Arc2D.OPEN), p); }
@@ -51,6 +53,7 @@ public class Canvas {
         if (s.isEmpty() || f.canDisplayUpTo(s) < 0) {
             float w = (float) g.getFontMetrics().getStringBounds(s, g).getWidth();
             if (p.align == Paint.Align.CENTER) x -= w / 2; else if (p.align == Paint.Align.RIGHT) x -= w;
+            Audit.text(this, s, x, y, p, f.createGlyphVector(g.getFontRenderContext(), s));
             g.drawString(s, x, y);
             return;
         }
@@ -64,6 +67,7 @@ public class Canvas {
         java.awt.font.TextLayout tl = new java.awt.font.TextLayout(as.getIterator(), g.getFontRenderContext());
         float w = tl.getAdvance();
         if (p.align == Paint.Align.CENTER) x -= w / 2; else if (p.align == Paint.Align.RIGHT) x -= w;
+        Audit.text(this, s, x, y, p, f.createGlyphVector(g.getFontRenderContext(), s));
         tl.draw(g, x, y);
     }
 }
