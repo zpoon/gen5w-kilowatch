@@ -125,7 +125,8 @@ public final class Monitor extends Service {
         boolean clock = Sessions.clockSet(s.time);   // not yet right after a restart, sometimes
         if (first && clock && !Float.isNaN(s.soc)) {
             first = false;
-            sessions.recover();   // left open when the head unit went off
+            Sessions.Session left = sessions.recover();   // left open when the head unit went off: goes on if it's the same charge
+            if (left != null && !left.where.isEmpty()) for (ChargePlan p : Plans.all(this)) if (p.name.equals(left.where)) { sessions.resumeHours(p.tou); break; }
             int n = sessions.dropFromZero();
             if (n > 0) CarWriter.log(this, "history: " + n + " charge from 0% taken out (the car was asleep and read 0)");
         }

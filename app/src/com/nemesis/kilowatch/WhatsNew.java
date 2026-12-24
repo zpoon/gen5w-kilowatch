@@ -14,6 +14,7 @@ final class WhatsNew {
     static final String ID = "0.1.3";
     static final String[] LINES = {
         "Fixed: Kilowatch could make the head unit restart by itself, most likely on cars with Digital Key.",
+        "Fixed: when the head unit restarted while charging, Energy added started again from 0 and History showed one charge as two.",
     };
 
     /** true once after an update that brought new LINES */

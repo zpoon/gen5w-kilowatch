@@ -833,9 +833,51 @@ public class CoreTest {
         // next start: a new app, the same files
         Sessions t2 = new Sessions(m);
         Sessions.Session r = t2.recover();
-        check(r != null && r.soc0 == 50f && r.soc1 >= 59.5f && m.read(Sessions.LOG) != null && m.read(Sessions.OPEN) == null,
-            "recover: logged on the next start");
-        check(t2.recover() == null && t2.history().size() == 1, "recover: only once");
+        check(r != null && r.soc0 == 50f && r.soc1 >= 59.5f && m.read(Sessions.LOG) == null && m.read(Sessions.OPEN) != null,
+            "recover: found on the next start, its file kept until the first reading");
+        t2 = new Sessions(m); t2.recover();   // off again before one
+        r = t2.update(Decoder.decode(unplugged(realAc()).set("DISPLAY_SOC", 120), 50 * min));
+        check(r != null && r.soc0 == 50f && r.end == 40 * min && t2.history().size() == 1 && m.read(Sessions.OPEN) == null, "recover: unplugged since: logged as it was");
+        check(new Sessions(m).recover() == null && t2.history().size() == 1, "recover: only once");
+        // the head unit restarts mid-charge at Work, twice: 24 to 41 to 60 % is one charge (2026-12-24)
+        for (int gap : new int[] { 1, 90 }) {
+            Mem w = new Mem(); Sessions x = new Sessions(w);
+            x.where = "Work"; x.whereRate = 0.1f;
+            for (int i = 0; i <= 34; i++) x.update(Decoder.decode(charging(48 + i), i * 5 * min));
+            float was = x.current().kwh, cost = x.current().cost;
+            x = new Sessions(w); x.recover();
+            x.update(Decoder.decode(charging(82), (170 + gap) * min));
+            check(x.current() != null && x.current().soc0 == 24f && Math.abs(x.current().kwh - was) < 0.01 && was > 12 && Math.abs(x.current().cost - cost) < 0.02
+                && x.history().isEmpty(), "recover: still charging after " + gap + " min: goes on with " + x.current().kwh + " kWh, not 0");
+            check(Float.isNaN(x.current().range0), "recover: and no range added from a wrong start");
+            check("Work".equals(x.current().where) && x.current().rate == 0.1f, "recover: at the same place and rate, before the position is known");
+            x = new Sessions(w); x.recover();
+            for (int i = 0; i <= 38; i++) x.update(Decoder.decode(charging(82 + i), (270 + i * 5) * min));
+            x.update(Decoder.decode(plugged(120).set("DISPLAY_SOC", 120), 465 * min));
+            x.update(Decoder.decode(parked(120), 466 * min));
+            check(x.history().size() == 1 && x.history().get(0).soc0 == 24f && x.history().get(0).soc1 == 60f && x.samples(x.history().get(0)).size() > 60, "recover: one session of all of it, its graph too");
+        }
+        // charged on while the head unit was off: in it; driven, a lower level or the other kind of charger: not
+        Mem[] ms = new Mem[4];
+        for (int k = 0; k < 4; k++) { ms[k] = new Mem(); Sessions x = new Sessions(ms[k]); for (int i = 0; i <= 20; i++) x.update(Decoder.decode(charging(100 + i), i * 5 * min)); }
+        Sessions x = new Sessions(ms[0]); x.recover(); for (int i = 0; i < 3; i++) x.update(Decoder.decode(plugged(160), 400 * min + i * 5000)); x.update(Decoder.decode(parked(160), 401 * min));
+        check(x.history().size() == 1 && x.history().get(0).soc0 == 50f && x.history().get(0).soc1 == 80f, "recover: finished while off, still plugged in: one session");
+        x = new Sessions(ms[1]); x.recover(); x.update(Decoder.decode(charging(118).set("ODOMETER", 100100), 400 * min));
+        check(x.history().size() == 1 && x.current() != null && x.current().soc0 == 59f, "recover: driven since: another charge");
+        x = new Sessions(ms[2]); x.recover(); x.update(Decoder.decode(charging(114), 400 * min));
+        check(x.history().size() == 1 && x.current() != null && x.current().soc0 == 57f, "recover: a lower level: another charge");
+        x = new Sessions(ms[3]); x.recover(); x.update(Decoder.decode(charging(121).set("FAST_CHARGING", 1).set("OBC_ACPWRDIS", 0), 400 * min));
+        check(x.history().size() == 1 && x.history().get(0).kind.equals("ac") && (x.current() == null || !x.current().kind.equals("ac")), "recover: now fast charging: another charge");
+        // off from 9 PM to 7 AM with a cheap rate from 11 PM: priced over the night, not at 7 AM's rate
+        TimeOfUse night = new TimeOfUse(); night.on = true; night.start = 23 * 60; night.end = 6 * 60; night.rate = 0.05f;
+        Mem n = new Mem(); x = new Sessions(n); x.where = "Home"; x.whereRate = 0.2f; x.whereTou = night;
+        for (int i = 0; i <= 12; i++) x.update(Decoder.decode(charging(60 + i / 2), at(0, 20, 0) + i * 5 * min));
+        float before = x.current().cost * x.current().kwh / x.current().wallKwh;
+        x = new Sessions(n); x.recover(); x.resumeHours(night);
+        x.update(Decoder.decode(charging(146), at(1, 7, 0))); x.update(Decoder.decode(charging(146), at(1, 7, 0) + 5000));
+        Sessions.Session o = x.current();
+        float now = o == null ? 0 : o.cost * o.kwh / o.wallKwh;
+        check(o != null && o.soc0 == 30f && Math.abs(now - before - 0.4f * 77.4f * (0.7f * 0.05f + 0.3f * 0.2f)) < 0.05 && o.touKwh > 20, "recover: a night off is priced by its hours (" + (now - before) + ")");
         // a session closed normally leaves nothing to recover
         Mem m2 = new Mem(); Sessions t3 = new Sessions(m2);
         for (int i = 0; i <= 10; i++) t3.update(Decoder.decode(realAc().set("DISPLAY_SOC", 100 + i), i * min));
