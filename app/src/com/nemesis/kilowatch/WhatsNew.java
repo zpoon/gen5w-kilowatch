@@ -15,6 +15,7 @@ final class WhatsNew {
     static final String[] LINES = {
         "Fixed: Kilowatch could make the head unit restart by itself, most likely on cars with Digital Key.",
         "Fixed: when the head unit restarted while charging, Energy added started again from 0 and History showed one charge as two.",
+        "Fixed: after a drive with no GPS, a charge could be logged at the last place, with its price.",
     };
 
     /** true once after an update that brought new LINES */

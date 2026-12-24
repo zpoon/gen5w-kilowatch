@@ -46,6 +46,9 @@ public final class Geofence {
 
     /** the place index the car is at now (-1: none), kept between calls */
     public int at = -1;
+    /** the odometer (km) when the position last said so; NaN: not known */
+    public float atKm = Float.NaN;
+    private float odo = Float.NaN;
     private boolean sentHere, wasPlugged, sentAway;
 
     public Geofence() {}
@@ -59,6 +62,19 @@ public final class Geofence {
         this.sentHere = at >= 0;
         this.wasPlugged = plugged;
         this.sentAway = plugged;
+    }
+
+    /**
+     * The odometer with every reading, before update(). Driven further than out of the place since
+     * the position last put the car there: it has left, position or not. Without this a drive home
+     * with no GPS still counted as Work, with Work's price (an owner's report, 2026-12-24).
+     */
+    public void odometer(float km, ChargePlan[] places) {
+        if (Float.isNaN(km)) return;
+        odo = km;
+        if (at < 0 || at >= places.length) return;
+        if (Float.isNaN(atKm)) { atKm = km; return; }   // from before this was kept: counts from here
+        if (Math.abs(km - atKm) > (places[at].radius + EXIT_MARGIN) / 1000f + 0.3f) { at = -1; sentHere = false; atKm = Float.NaN; }
     }
 
     /**
@@ -83,6 +99,7 @@ public final class Geofence {
                 }
                 if (at >= 0) { sentHere = true; sentAway = false; send = at; }
             }
+            atKm = at >= 0 ? odo : Float.NaN;
         }
         boolean plugIn = plugged && !wasPlugged;
         wasPlugged = plugged;

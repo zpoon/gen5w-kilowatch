@@ -822,6 +822,37 @@ public class CoreTest {
         check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
     }
 
+    /** a drive home with no GPS: not still at Work, and the charge gets its place and price once known (2026-12-24) */
+    static void lostPlace() {
+        ChargePlan home = new ChargePlan(); home.name = "Home"; home.lat = 40.7128; home.lon = -74.0060; home.radius = 150;
+        ChargePlan work = new ChargePlan(); work.name = "Work"; work.lat = 40.80; work.lon = -74.10; work.radius = 150;
+        ChargePlan[] pl = { home, work, new ChargePlan() };
+        Geofence g = new Geofence();
+        g.odometer(1000, pl); check(g.update(40.80, -74.10, 10, false, pl) == 1 && g.atKm == 1000, "lost place: at Work");
+        g.odometer(1000.4f, pl); g.update(Double.NaN, Double.NaN, 50, false, pl); check(g.at == 1, "lost place: moved within the car park, no GPS: still Work");
+        g.odometer(1000.6f, pl); check(g.at == -1, "lost place: driven off with no GPS: not at Work any more");
+        g.odometer(1018, pl); check(g.update(Double.NaN, Double.NaN, 50, true, pl) == -1, "lost place: plugged in with no position: nothing sent");
+        check(g.update(40.7128, -74.0060, 10, true, pl) == 0 && g.at == 0, "lost place: found at Home: its settings go out then");
+        Geofence r = new Geofence(1, false); r.atKm = 1000;   // the head unit restarted on the way
+        r.odometer(1018, pl); check(r.at == -1, "lost place: also across a restart");
+        r = new Geofence(1, false); r.odometer(1018, pl); check(r.at == 1 && r.atKm == 1018, "lost place: a place kept by an older version counts from here");
+        r = new Geofence(1, false); r.atKm = 1000; r.odometer(Float.NaN, pl); check(r.at == 1, "lost place: no odometer, no change");
+        for (int k = 0; k < 2; k++) {
+            TimeOfUse solar = new TimeOfUse(); solar.on = k == 1; solar.start = 9 * 60; solar.end = 17 * 60; solar.rate = 0;
+            Mem m = new Mem(); Sessions s = new Sessions(m); s.homeRate = 0.17f; long t = at(0, 16, 0);
+            for (int i = 0; i <= 12; i++) s.update(Decoder.decode(charging(48 + i), t + i * 10 * 60000L));
+            check(s.current().where.isEmpty() && s.current().cost > 0.9f, "lost place: charging, place not known");
+            s.where = "Home"; s.whereRate = 0.3f; s.whereTou = solar;
+            s.update(Decoder.decode(charging(60), t + 121 * 60000L));
+            Sessions.Session o = s.current();
+            float base = o.cost * o.kwh / o.wallKwh, all = o.kwh * 0.3f;
+            check(o.where.equals("Home") && Math.abs(base - (k == 0 ? all : all / 2)) < 0.05 && m.read(Sessions.OPEN).contains("Home"), "lost place: then Home, priced as Home from the start" + (k == 1 ? ", by its hours" : ""));
+            s.where = ""; s.whereRate = Float.NaN; s.whereTou = null;
+            for (int i = 0; i <= 12; i++) s.update(Decoder.decode(charging(60 + i), t + (122 + i * 10) * 60000L));
+            check(s.current() == o && o.where.equals("Home") && Math.abs(o.cost * o.kwh / o.wallKwh - (k == 0 ? o.kwh * 0.3f : all / 2 + (o.kwh - o.kwh / 2) * 0.3f)) < 0.05, "lost place: and stays Home if the position goes again");
+        }
+    }
+
     static void recover() {
         long min = 60000;
         Mem m = new Mem();
@@ -1211,6 +1242,7 @@ public class CoreTest {
         gaps();
         randomDays();
         recover();
+        lostPlace();
         limitUnits();
         odometer();
         odometerFix();

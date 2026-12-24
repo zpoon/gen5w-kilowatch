@@ -379,6 +379,7 @@ public final class Sessions {
         if (open != null && (live && !open.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac")   // AC to DC: a new one
             || Math.abs(s.odoKm - open.odoKm) > MOVED_KM)) ended = close();                             // driven since: another charge
         find(s, live);
+        if (open != null && !where.isEmpty() && !where.equals(open.where)) moveTo(s);
         if (live) {
             blind = false;
             if (open == null) {
@@ -417,6 +418,21 @@ public final class Sessions {
         rebase(s);
         saveLast(s);
         return ended;
+    }
+
+    /** where the car is became known after the session began (no GPS at first): its place and price, from the start */
+    private void moveTo(Snapshot s) {
+        open.where = where;
+        open.rate = whereRate;
+        open.tou = whereTou != null && whereTou.on ? whereTou.copy() : null;
+        open.touKwh = open.freeKwh = open.touCost = 0;
+        open.touMixed = false;
+        open.touRate = open.tou == null ? Float.NaN : open.tou.rate;
+        finish(open, capacity(s));
+        open.touCost = Float.isNaN(open.touRate) ? 0 : open.touKwh * open.touRate;
+        open.lastSoc = open.soc1;
+        open.lastAt = open.end;
+        store.write(OPEN, open.csv());
     }
 
     /**

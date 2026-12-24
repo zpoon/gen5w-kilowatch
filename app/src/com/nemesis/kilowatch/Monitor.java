@@ -121,7 +121,7 @@ public final class Monitor extends Service {
             getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("packHealth", soh).apply();
         }
         // the session log comes first: nothing before it may stop it
-        try { whereForSessions(); } catch (RuntimeException e) { status = "places: " + HevSource.root(e); }
+        try { whereForSessions(s); } catch (RuntimeException e) { status = "places: " + HevSource.root(e); }
         boolean clock = Sessions.clockSet(s.time);   // not yet right after a restart, sometimes
         if (first && clock && !Float.isNaN(s.soc)) {
             first = false;
@@ -231,28 +231,38 @@ public final class Monitor extends Service {
     private int fenceList = -1;
 
     /** the saved place the car is at, and its cost, for the session being logged */
-    private void whereForSessions() {
-        int at = fence != null ? fence.at : getSharedPreferences("settings", MODE_PRIVATE).getInt("fenceAt", -1);
+    private void whereForSessions(Snapshot s) {
         ChargePlan[] places = Plans.all(this);
+        int at = fence(getSharedPreferences("settings", MODE_PRIVATE), s, places).at;
         boolean ok = at >= 0 && at < places.length - 1;
         sessions.where = ok ? places[at].name : "";
         sessions.whereRate = ok ? places[at].rate : Float.NaN;
         sessions.whereTou = ok && places[at].tou.on ? places[at].tou : null;
     }
 
+    /** the geofence as of this reading: made if needed, and out of a place the car has driven away from */
+    private Geofence fence(SharedPreferences p, Snapshot s, ChargePlan[] places) {
+        if (fenceList != Plans.listVersion) { fence = null; fenceList = Plans.listVersion; }   // a place added or deleted
+        if (fence == null) {
+            fence = new Geofence(p.getInt("fenceAt", -1), s.plugged);
+            fence.atKm = p.getFloat("fenceKm", Float.NaN);
+        }
+        if (fence.at >= places.length) fence.at = -1;
+        if (!s.asleep) fence.odometer(s.odoKm, places);
+        return fence;
+    }
+
     private void geofence(final Snapshot s) {
         final SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
-        if (fenceList != Plans.listVersion) { fence = null; fenceList = Plans.listVersion; }   // a place added or deleted
-        if (fence == null) fence = new Geofence(p.getInt("fenceAt", -1), s.plugged);
         final ChargePlan[] places = Plans.all(this);
-        if (fence.at >= places.length) fence.at = -1;
+        fence(p, s, places);
         if (fixAge() > 15000) {
             try { lastKnown((LocationManager) getSystemService(LOCATION_SERVICE)); } catch (Throwable ignored) { }
         }
         boolean fresh = fixAge() < 120000;
-        int before = fence.at;
         final int k = fence.update(fresh ? lat : Double.NaN, fresh ? lon : Double.NaN, accuracy, s.plugged, places);
-        if (fence.at != before) p.edit().putInt("fenceAt", fence.at).apply();
+        if (fence.at != p.getInt("fenceAt", -1) || Float.compare(fence.atKm, p.getFloat("fenceKm", Float.NaN)) != 0)
+            p.edit().putInt("fenceAt", fence.at).putFloat("fenceKm", fence.atKm).apply();
         place = fence.at >= 0 ? places[fence.at].name : "";
         if (k < 0) return;
         plugReminder(p, s, places[k].name, k == places.length - 1);

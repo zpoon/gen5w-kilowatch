@@ -256,7 +256,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   yet: whether Wi-Fi comes up on such a wake, and whether it can wake again and again. Without it, the unit woke itself every
   30 min for ~2 h after switch-off, then stayed down (Dec 8 logs).
 - DC limits are 100 % in every preset and place Kilowatch comes with, except Battery care (80 %): idle fees (owner, 2026-12-23).
-- `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
+- `core/Geofence` (spots, arrival with an exit margin, left also by the odometer when there's no GPS (`odometer`, `fenceKm`; 0.1.3), and an open session takes its place and price once known, `Sessions.moveTo`; "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).
 - `server/kilowatch_cloud.py`: Python standard library only (sqlite, scrypt); `KW_MODE=self`
