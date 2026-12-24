@@ -103,10 +103,15 @@ public final class Decoder {
         s.v2lStopSoc = sane(vs, 2, 200) && vs % 2 == 0 ? vs / 2 : -1;
         s.v2lMinutesLeft = sane(vm, 1, 6000) ? vm : -1;
 
-        int clim = get(s, "DATC_CLMTPWRCNSMPTN_W");           // 0..80 driving: 100 W steps? TO CHECK
-        s.climateW = sane(clim, 0, 200) ? clim * 100f : Float.NaN;
-        s.heaterW = watts(get(s, "XEV_BATHEATPWRMONCON_W"));
-        s.lowVoltW = Float.NaN;  // LDC_LOADPWRSUMVAL only counts up (an energy total), not watts
+        // power now, with the steps the car's own Electricity use screen takes (HKMC_TAppEV3, the method that
+        // fills ElectricPowerData, cars of data generation 2 on). Climate 20 W: checked against the car's own
+        // energy counter (DATC_CLMTPWRSUM_W) in four logs, 19.6 to 20.1 W. The others: TO CHECK on a car
+        boolean gen2 = get(s, "HEV_CANDB_GEN") >= 2;
+        s.climateW = watts(get(s, "DATC_CLMTPWRCNSMPTN_W"), 20, 1000);
+        s.heaterW = watts(get(s, "XEV_BATHEATPWRMONCON_W"), 100, 254);
+        s.electronicsW = gen2 ? watts(get(s, "PWR_OTHER_ECU"), 10, 1000) : Float.NaN;
+        int m1 = get(s, "MCU_MG1PWRAVNKWVAL"), m2 = get(s, "MCU_MG2PWRAVNKWVAL");
+        if (gen2 && (sane(m1, 0, 1023) || sane(m2, 0, 1023))) s.driveW = (motor(m1) + motor(m2)) * 1000f;
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
         s.utility = get(s, "VCU_UTILMODUSMSTA") == 2;
         s.park = get(s, "MICOM_GEAR_P") == 1;
@@ -118,7 +123,7 @@ public final class Decoder {
         s.condActive = ind == 0 || ind == 1 ? ind : -1;
         int bt = get(s, "XEV_MIN_BATT_TEMP");
         if (s.raw.containsKey("XEV_MIN_BATT_TEMP") && bt >= -40 && bt <= 60) s.battTempC = bt;
-        s.coolW = watts(get(s, "DATC_BATTERYCOMPPWRCON_W"));   // TO CHECK: watts, as the name says
+        s.coolW = watts(get(s, "DATC_BATTERYCOMPPWRCON_W"), 20, 1000);
         s.condFail = s.raw.containsKey("BMS_BATTCONDFAILPOPUP") ? get(s, "BMS_BATTCONDFAILPOPUP") : -1;
         int stop = get(s, "VCMS_CHGSTOP_STA");                // 255 = no value
         s.stopCode = sane(stop, 1, 254) ? stop : 0;
@@ -139,7 +144,7 @@ public final class Decoder {
             return Snapshot.State.WAITING;
         }
         // "using power while parked": not while the car is ready to drive (the log's driving part). TO CHECK
-        if (!s.carOn && !Float.isNaN(s.climateW) && s.climateW >= 500) return Snapshot.State.IDLE;
+        if (!s.carOn && !Float.isNaN(s.climateW) && s.climateW >= 100) return Snapshot.State.IDLE;
         return Snapshot.State.UNPLUGGED;
     }
 
@@ -190,8 +195,14 @@ public final class Decoder {
         return miles ? raw * 1.609344f : raw;
     }
 
-    static float watts(int raw) {
-        return sane(raw, 0, 20000) ? raw : Float.NaN;
+    /** a power reading in steps of so many watts; NaN when it's missing or a "no value" code */
+    static float watts(int raw, int step, int max) {
+        return sane(raw, 0, max) ? raw * (float) step : Float.NaN;
+    }
+
+    /** one motor's power in kW: ten bits with a sign, minus = regen; above that no value (a car without that motor) */
+    static int motor(int raw) {
+        return !sane(raw, 0, 1023) ? 0 : raw >= 512 ? raw - 1024 : raw;
     }
 
     static boolean sane(int v, int lo, int hi) {

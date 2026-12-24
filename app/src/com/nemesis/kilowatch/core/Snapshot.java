@@ -31,7 +31,17 @@ public final class Snapshot {
     public float capacityNewKwh = Float.NaN;   // when new, if the car says
     public int v2lStopSoc = -1;
     public int v2lMinutesLeft = -1;
-    public float climateW = Float.NaN, heaterW = Float.NaN, lowVoltW = Float.NaN;
+    public float climateW = Float.NaN, heaterW = Float.NaN;
+    /** power now, as on the car's Electricity use screen: the motors (minus: regen) and the electronics */
+    public float driveW = Float.NaN, electronicsW = Float.NaN;
+
+    /** battery care: heating and cooling the battery together; NaN when neither is known */
+    public float batteryCareW() {
+        return Float.isNaN(heaterW) ? coolW : Float.isNaN(coolW) ? heaterW : heaterW + coolW;
+    }
+
+    /** everything the car uses now (minus: more comes back than is used); NaN when any part isn't known */
+    public float usingW() { return driveW + climateW + batteryCareW() + electronicsW; }
     public boolean utility;                // utility mode is on
     public boolean conditioning;           // the setting (EV settings › Battery conditioning)
     public boolean derated;                // the car says it's holding the charging power back (BCM_VCMS_CHGPWRDERATING != 0, while charging)

@@ -266,7 +266,7 @@ public class CoreTest {
         check(j.contains("\"battery_temp_c\":null") && j.contains("\"conditioning\":null"), "status json: no battery temperature or indicator yet: null");
 
         Snapshot bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", -5)
-            .set("XEV_BATHEATPWRMONCON_W", 4200), 0);
+            .set("XEV_BATHEATPWRMONCON_W", 42), 0);
         check(bc.condActive == 1 && bc.battTempC == -5 && bc.heaterW == 4200f, "conditioning: indicator on, battery -5 C, heating 4.2 kW");
         j = StatusJson.of(bc, null, null);
         check(j.contains("\"battery_temp_c\":-5.0") && j.contains("\"conditioning\":true"), "status json: battery temperature and conditioning");
@@ -822,6 +822,26 @@ public class CoreTest {
         check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
     }
 
+    /** power now, with the car's own Electricity use screen's steps */
+    static void energyNow() {
+        Snapshot s = Decoder.decode(driving(), 0);
+        check(s.climateW == 760 && Float.isNaN(s.driveW) && Float.isNaN(s.usingW()), "energy now: climate 38 is 760 W; without the generation the rest isn't guessed");
+        Fake f = driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", 65535).set("MCU_MG2PWRAVNKWVAL", 18)
+            .set("PWR_OTHER_ECU", 31).set("XEV_BATHEATPWRMONCON_W", 0).set("DATC_BATTERYCOMPPWRCON_W", 0);
+        s = Decoder.decode(f, 0);
+        check(s.driveW == 18000 && s.electronicsW == 310 && s.batteryCareW() == 0 && Math.abs(s.usingW() - 19070) < 1, "energy now: one motor, 18 + 0.76 + 0.31 kW");
+        s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 1024 - 12).set("MCU_MG2PWRAVNKWVAL", 1024 - 30), 0);
+        check(s.driveW == -42000 && s.usingW() < 0, "energy now: regen on both motors is minus");
+        s = Decoder.decode(f.set("XEV_BATHEATPWRMONCON_W", 42).set("DATC_BATTERYCOMPPWRCON_W", 10), 0);
+        check(s.heaterW == 4200 && s.coolW == 200 && s.batteryCareW() == 4400, "energy now: battery heating and cooling are battery care");
+        s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 65535).set("MCU_MG2PWRAVNKWVAL", 65535), 0);
+        check(Float.isNaN(s.driveW) && Float.isNaN(s.usingW()), "energy now: no motor reading, no total");
+        s = Decoder.decode(driving().set("DATC_CLMTPWRCNSMPTN_W", 205), 0);
+        check(s.climateW == 4100, "energy now: climate over 200 (seen in a log) counts");
+        s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 2).set("PWR_OTHER_ECU", 65535).set("XEV_BATHEATPWRMONCON_W", 255), 0);
+        check(Float.isNaN(s.electronicsW) && Float.isNaN(s.heaterW), "energy now: no-value codes stay unknown");
+    }
+
     /** a drive home with no GPS: not still at Work, and the charge gets its place and price once known (2026-12-24) */
     static void lostPlace() {
         ChargePlan home = new ChargePlan(); home.name = "Home"; home.lat = 40.7128; home.lon = -74.0060; home.radius = 150;
@@ -1243,6 +1263,7 @@ public class CoreTest {
         randomDays();
         recover();
         lostPlace();
+        energyNow();
         limitUnits();
         odometer();
         odometerFix();

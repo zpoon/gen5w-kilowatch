@@ -607,7 +607,8 @@ final class DashView extends View {
         shift(E);
         card(1456, 24, 1896, 428);
         String[] st = status(s);
-        final boolean idle = "Last session".equals(st[0]);   // nothing flowing: the range is the big number, the last session below
+        final boolean using = usingNow(s);
+        final boolean idle = using || "Last session".equals(st[0]);   // nothing flowing: the range is the big number, the last session below
         String at = Float.isNaN(s.rangeAtTargetKm) || v2l || target <= 0 ? "" : Format.dist(s, s.rangeAtTargetKm) + " " + Format.unit(s) + " at " + (int) target + "%";
         if (idle) {
             label("Estimated range", 1482, 62);
@@ -627,13 +628,16 @@ final class DashView extends View {
         r.set(1482, 296, 1870, 402);
         p.setColor(0x990A1016); c.drawRoundRect(r, 12, 12, p);
         p.setColor(0xFF1E2A36); c.drawRect(1498, 349, 1854, 350, p);
+        if (using) { st[5] = "AC limit"; st[6] = s.targetAc < 0 ? Format.DASH : s.targetAc + "%"; st[7] = "DC limit"; st[8] = s.targetDc < 0 ? Format.DASH : s.targetDc + "%"; }
         text(st[5], 1498, 330, 19, DIM, regular, Paint.Align.LEFT);
         text(st[6], 1854, 330, 19, TEXT, regular, Paint.Align.RIGHT);
         text(st[7], 1498, 383, 19, DIM, regular, Paint.Align.LEFT);
         text(st[8], 1854, 383, 19, TEXT, regular, Paint.Align.RIGHT);
 
         card(1456, 452, 1896, 696);
-        if (idle) {
+        if (using) {
+            usingCard(s);
+        } else if (idle) {
             // the last session: the whole card opens its page (power and battery graph, cost, the drive before)
             final Sessions.Session last = lastSession();
             label("Last session", 1482, 490);
@@ -901,6 +905,37 @@ final class DashView extends View {
         return new String[] { "", null };
     }
 
+    /** the car is on, or uses power while parked, and all four power readings are there: "Using now" in place of the last session */
+    static boolean usingNow(Snapshot s) {
+        return (s.state == Snapshot.State.IDLE || (s.state == Snapshot.State.UNPLUGGED && s.carOn)) && !Float.isNaN(s.usingW());
+    }
+
+    /** where the power goes now: the same four as the car's Electricity use screen, each with its share as a bar */
+    private void usingCard(Snapshot s) {
+        float all = s.usingW();
+        boolean back = all < 0;   // more comes back from the motors than the rest uses
+        label(back ? "Regenerating" : "Using now", 1482, 490);
+        float u = text("kW", 1870, 496, 20, DIM, regular, Paint.Align.RIGHT);
+        text(Format.num(Math.abs(all) / 1000f, 1), 1870 - u - 8, 496, 40, back ? GREEN : TEXT, light, Paint.Align.RIGHT);
+        String[] name = { "Drivetrain", "Climate", "Electronics", "Battery care" };
+        float[] w = { s.driveW, s.climateW, s.electronicsW, s.batteryCareW() };
+        float sum = 0;
+        for (float x : w) sum += Math.abs(x);
+        for (int i = 0; i < 4; i++) {
+            float y = 548 + i * 41;
+            text(name[i], 1482, y, 19, DIM, regular, Paint.Align.LEFT);
+            r.set(1612, y - 10, 1762, y - 4);
+            p.setColor(0xFF1E2C38); c.drawRoundRect(r, 3, 3, p);
+            float part = sum <= 0 ? 0 : Math.abs(w[i]) / sum;
+            if (part > 0.005f) {
+                r.set(1612, y - 10, 1612 + Math.max(6, 150 * part), y - 4);
+                p.setColor(w[i] < 0 ? GREEN : CYAN); c.drawRoundRect(r, 3, 3, p);
+            }
+            // the motors come in whole kW, the rest finer
+            text((w[i] < 0 ? "\u2212" : "") + Format.num(Math.abs(w[i]) / 1000f, i == 0 || w[i] == 0 ? 0 : 1) + " kW", 1870, y, 19, w[i] < 0 ? GREEN : TEXT, regular, Paint.Align.RIGHT);
+        }
+    }
+
     /** label, big number, unit, two lines, two rows (label, value) */
     private String[] status(Snapshot s) {
         Sessions.Session cur = Monitor.sessions == null ? null : Monitor.sessions.current();
@@ -919,7 +954,7 @@ final class DashView extends View {
             case IDLE:
                 return new String[] { "Using now", Format.num(s.climateW / 1000f, 1), "kW", "Climate", "while parked",
                     "Battery heating", Float.isNaN(s.heaterW) ? Format.DASH : Format.num(s.heaterW, 0) + " W",
-                    "12 V systems", Float.isNaN(s.lowVoltW) ? Format.DASH : Format.num(s.lowVoltW, 0) + " W" };
+                    "Electronics", Float.isNaN(s.electronicsW) ? Format.DASH : Format.num(s.electronicsW, 0) + " W" };
             default: {
                 Sessions.Session last = lastSession();
                 return new String[] { "Last session", last == null ? Format.DASH : Format.num(last.kwh, 1), "kWh",

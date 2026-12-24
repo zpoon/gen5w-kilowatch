@@ -97,7 +97,7 @@ public final class Preview {
         shot(v, out, "11-fast-charging"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "11-fast-charging-hw"); android.graphics.Canvas.hardware = hw0; }
         // parked on a cold morning, the car conditioning the battery (its indicator on)
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
-            .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 4200), now);
+            .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 42), now);
         PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
         PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = 9 * 60000;
         shot(v, out, "12-conditioning"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "12-conditioning-hw"); android.graphics.Canvas.hardware = hw0; }
@@ -115,6 +115,15 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
             .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
         shot(v, out, "13-cold-suggest");
+        // READY, with the car's four power readings: "Using now" in place of the last session; then regen; then parked, heating the battery
+        for (int i = 0; i < 3; i++) {
+            Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
+                .set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", i == 0 ? 0 : i == 1 ? 1024 - 9 : 0).set("MCU_MG2PWRAVNKWVAL", i == 0 ? 14 : i == 1 ? 1024 - 25 : 0)
+                .set("DATC_CLMTPWRCNSMPTN_W", 62).set("PWR_OTHER_ECU", 34).set("DATC_BATTERYCOMPPWRCON_W", 0).set("XEV_BATHEATPWRMONCON_W", i == 2 ? 38 : 0)
+                .set("XEV_MIN_BATT_TEMP", i == 2 ? 3 : 18), now);
+            shot(v, out, new String[] { "16-using-now", "16b-regen", "16c-using-parked" }[i]);
+            if (i == 0) { v.height = 640; shot(v, out, "tb-using-now"); v.height = 720; }
+        }
         // parked in P, not plugged in: the charge port button under the car
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1), now);
