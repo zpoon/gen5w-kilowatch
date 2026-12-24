@@ -26,7 +26,8 @@ import java.lang.reflect.Field;
  *   (IBCMListener.onCDMChanged(type, open/close state, warning)), registered once; the service
  *   sends its cached values on registering, then each change. Kept as BCM_CDM_TYPE,
  *   BCM_CDM_STATE and BCM_CDM_WARN in the raw signals (what the numbers mean: TO CHECK). The
- *   listener ignores every other call the service makes to it (it is sent all of them).
+ *   listener ignores every other call the service makes to it (it is sent all of them), but
+ *   answers each as the service expects (CarReply).
  */
 final class ChargePort {
     private ChargePort() {}
@@ -198,7 +199,7 @@ final class ChargePort {
                     error = "charge port door status: " + HevSource.root(e);
                 }
             }
-            if (reply != null) reply.writeNoException();
+            CarReply.answer(data, reply);
             return true;
         }
     }

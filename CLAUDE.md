@@ -39,7 +39,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.1 released 2026-12-22; the next is 0.1.2, a full release. Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.2 released 2026-12-23; the next is 0.1.3, a crash fix (`CarReply`). Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -236,6 +236,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   eclipseempire's hkmc-chargeport-button (MIT, `NOTICE.md`; confirmed on a US Ioniq 5 260507);
   the door's status from a body-control listener (`onCDMChanged`) into the raw signals
   (`BCM_CDM_TYPE`/`STATE`/`WARN`). First seen on an owner's car (#36, 2026-12-21: the button and the head unit's ★ both opened the door): `BCM_CDM_STATE` 2 -> 1 about 2 s after the open request, warning 1; a request while it reads 1 changes nothing. So 2 closed, 1 open, as the car's telematics app reads it (`EV_RemoteControlChargeDoorMgr`: 2 LOCK, 1 UNLOCK; a command took when the state reached its target with warning 1).
+- `CarReply` (0.1.3): every listener given to a car service must answer all calls through it, the ignored ones too. Some have an
+  `out` array (`IBCMListener.onDigitalKeyDataChanged`, `onModemInfoChanged`); a reply without one threw inside system_server and
+  restarted the head unit. In 0.1.0-0.1.2. Test: `tests/test_listener.sh`.
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
@@ -324,6 +327,6 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Unit and whether an app may call the service: TO CHECK on AC at home (Help's "Charging
   readings" line). The battery's own current and voltage may be in its diagnosis answers (the DC log stick). Range added (range now
   minus at plug-in, `Session.range0/range1`, in memory only) is shown with the energy added.
-- Planned for 0.1.3 (owner, 2026-12-23): stop and resume a charge from Home Assistant, `notes/home-assistant-stop.md`.
+- Planned (owner, 2026-12-23; first meant for 0.1.3, which became a crash fix): stop and resume a charge from Home Assistant, `notes/home-assistant-stop.md`.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.

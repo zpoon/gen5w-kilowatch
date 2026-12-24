@@ -13,7 +13,7 @@ trap 'rm -rf "$B" "$W"' EXIT
 javac -encoding UTF-8 -nowarn -d "$B" $(find "$ROOT/tools/preview/stubs" "$APP/core" "$ROOT/tests/smart/src" -name '*.java') \
   "$APP/DashView.java" "$APP/Format.java" "$APP/Plans.java" "$APP/CarWriter.java" "$APP/Remote.java" "$APP/Pages.java" \
   "$APP/HomeAssistant.java" "$APP/Export.java" "$APP/Monitor.java" "$APP/Cloud.java" "$APP/BatteryInfo.java" "$APP/PrecondControl.java" \
-  "$APP/FullChargeControl.java" "$APP/Awake.java" "$APP/StarKey.java" "$APP/ChargePort.java" "$APP/WhatsNew.java" "$APP/ChargeInfo.java" \
+  "$APP/FullChargeControl.java" "$APP/Awake.java" "$APP/StarKey.java" "$APP/ChargePort.java "$APP/CarReply.java" "$APP/WhatsNew.java" "$APP/ChargeInfo.java" \
   "$APP/SmartCharge.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
 cd "$W"
 rc=0
