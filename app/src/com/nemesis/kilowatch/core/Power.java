@@ -1,0 +1,66 @@
+package com.nemesis.kilowatch.core;
+
+/**
+ * Where the power goes, for the Energy page: the last ten minutes in five-second steps.
+ * In memory only (the drive log is Drives). Order everywhere: drivetrain, climate, electronics, battery care.
+ */
+public final class Power {
+    public static final String[] NAMES = { "Drivetrain", "Climate", "Electronics", "Battery care" };
+    public static final int STEPS = 120;
+    public static final long STEP_MS = 5000;
+
+    private final float[][] sum = new float[STEPS][4];
+    private final int[] n = new int[STEPS];
+    private final long[] slot = new long[STEPS];
+
+    /** watts now, or null when the car doesn't give all four */
+    public static float[] now(Snapshot s) {
+        return s == null || Float.isNaN(s.usingW()) ? null : new float[] { s.driveW, s.climateW, s.electronicsW, s.batteryCareW() };
+    }
+
+    public void add(Snapshot s) {
+        if (s.asleep) return;
+        float[] w = now(s);
+        if (w != null) {
+            long at = s.time / STEP_MS;
+            int i = (int) (at % STEPS);
+            if (slot[i] != at) { slot[i] = at; n[i] = 0; java.util.Arrays.fill(sum[i], 0); }
+            for (int k = 0; k < 4; k++) sum[i][k] += w[k];
+            n[i]++;
+        }
+    }
+
+    /** this drive's total in Wh, net of regen */
+    public static float total(float[] wh) {
+        float t = 0;
+        for (float x : wh) t += x;
+        return t;
+    }
+
+    /** [step][four], oldest first, the last is now; null where nothing was read. A missed reading or two takes the one before */
+    public float[][] series(long now) {
+        float[][] o = new float[STEPS][];
+        long last = now / STEP_MS;
+        int missed = 0;
+        for (int k = 0; k < STEPS; k++) {
+            long at = last - (STEPS - 1) + k;
+            int i = (int) (at % STEPS);
+            if (at >= 0 && slot[i] == at && n[i] > 0) {
+                o[k] = new float[4];
+                for (int j = 0; j < 4; j++) o[k][j] = sum[i][j] / n[i];
+                missed = 0;
+            } else if (k > 0 && o[k - 1] != null && ++missed <= 3) o[k] = o[k - 1].clone();
+        }
+        return o;
+    }
+
+    /** the chart's top and bottom in kW: round numbers that hold the highest and the lowest (0 without regen) */
+    public static int[] scale(float up, float down) {
+        return new int[] { round(up), down <= 0 ? 0 : -round(down) };
+    }
+
+    private static int round(float kw) {
+        for (int x : new int[] { 2, 5, 10, 20, 50, 100, 200 }) if (kw <= x) return x;
+        return 500;
+    }
+}

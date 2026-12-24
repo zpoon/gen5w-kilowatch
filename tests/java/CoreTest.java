@@ -266,7 +266,7 @@ public class CoreTest {
         check(j.contains("\"battery_temp_c\":null") && j.contains("\"conditioning\":null"), "status json: no battery temperature or indicator yet: null");
 
         Snapshot bc = Decoder.decode(driving().set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", -5)
-            .set("XEV_BATHEATPWRMONCON_W", 4200), 0);
+            .set("XEV_BATHEATPWRMONCON_W", 42), 0);
         check(bc.condActive == 1 && bc.battTempC == -5 && bc.heaterW == 4200f, "conditioning: indicator on, battery -5 C, heating 4.2 kW");
         j = StatusJson.of(bc, null, null);
         check(j.contains("\"battery_temp_c\":-5.0") && j.contains("\"conditioning\":true"), "status json: battery temperature and conditioning");
@@ -822,6 +822,106 @@ public class CoreTest {
         check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
     }
 
+    static Snapshot dr(long t, boolean on, float km, int m, int cl, int el, int soc2) {
+        return Decoder.decode(driving().set("EV_RDY", on ? 1 : 0).set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", 0).set("MCU_MG2PWRAVNKWVAL", 10).set("PWR_OTHER_ECU", 30)
+            .set("MCU_MG1MOTPOWER_WH", 0).set("MCU_MG2MOTPOWER_WH", m & 0xFFFF).set("DATC_CLMTPWRSUM_W", cl).set("LDC_LOADPWRSUMVAL", el)
+            .set("DISPLAY_SOC", soc2).set("ODOMETER", Math.round(km * 10)), t);
+    }
+
+    /** drives from their start until the car is off; the head unit may restart or lose power at any reading */
+    static void drives() {
+        long t = at(0, 8, 0);
+        for (int cut = 0; cut < 5; cut++) {   // 0 none; 1 a restart mid-drive; 2 power lost at the end; 3 the restart takes 2 min; 4 READY flickers
+            Mem m = new Mem(); Drives d = new Drives(m);
+            for (int i = 0; i <= 120; i++) {
+                if (cut == 1 && i == 60 || cut == 3 && i == 84) d = new Drives(m);
+                if (cut == 3 && i >= 60 && i < 84) continue;
+                d.update(dr(t + i * 5000L, !(cut == 4 && i == 50), 1000 + i / 10f, i * 18, i * 2, i / 10, 160 - i / 20), i < 3 ? "Home" : i > 117 ? "Work" : "", 0.15f);
+            }
+            if (cut == 2) d = new Drives(m);
+            else for (int i = 121; i < 140; i++) d.update(dr(t + i * 5000L, false, 1012, 2160, 241, 12, 154), "Work", 0.15f);
+            // the next one, an hour later: the totals start again
+            for (int i = 0; i <= 60; i++) d.update(dr(t + 3600000 + i * 5000L, true, 1012 + i / 10f, i * 20, i, i / 10, 154), i < 3 ? "Work" : "", 0.15f);
+            check(d.history().size() == 1 && Math.abs(d.km() - 6) < 0.01, "drives: one logged, the next under way (" + cut + ")");
+            Drives.Drive x = d.history().get(0);
+            check(Math.abs(x.km() - 12) < 0.01 && Math.abs(x.kwh() - 2.52) < 0.01 && x.from.equals("Home") && x.to.equals("Work") && x.soc0 == 80 && x.soc1 == 77 && Math.abs(x.cost() - 0.378) < 0.001,
+                "drives: 12 km, 2.5 kWh, Home to Work (" + cut + ")");
+            Drives again = new Drives(m);
+            check(again.history().size() == 1 && again.history().get(0).kwh() == x.kwh() && Math.abs(again.km() - 6) < 0.5, "drives: read back (" + cut + ")");
+            if (cut == 0) {   // set off before the head unit was up: from where the last one ended
+                for (int i = 0; i < 20; i++) d.update(dr(t + 4000000 + i * 5000L, false, 1018, 1200, 60, 6, 150), "", 0.15f);
+                Drives e = new Drives(m);
+                e.update(dr(t + 9000000, true, 1019.2f, 260, 20, 1, 149), "", 0.15f);
+                check(Math.abs(e.km() - 1.2) < 0.01, "drives: the first minutes missed are counted from the odometer");
+                Mem n = new Mem(); Drives f = new Drives(n);
+                f.update(dr(t, true, 500, 4000, 300, 20, 149), "", 0.15f);
+                check(Float.isNaN(f.km()), "drives: joined in the middle with nothing before it: not guessed");
+                for (int i = 0; i < 40; i++) f.update(dr(t + 60000 + i * 5000L, i < 20, 500, 0, i / 5, 0, 149), "", 0.15f);
+                check(f.history().isEmpty() && n.read(Drives.OPEN) == null, "drives: switched on without driving isn't a drive");
+                n.write(Drives.LOG, "garbage\n1,2,3\n" + m.read(Drives.LOG));
+                check(new Drives(n).history().size() == 2, "drives: broken lines are left out");
+            }
+        }
+        // on again within a minute: the car's totals start again, so it's a new drive
+        Mem m = new Mem(); Drives d = new Drives(m);
+        for (int i = 0; i <= 60; i++) d.update(dr(t + i * 5000L, true, 1000 + i / 10f, i * 18, i * 2, i / 10, 160), "", Float.NaN);
+        d.update(dr(t + 305000, false, 1006, 1080, 120, 6, 157), "Shop", Float.NaN);
+        for (int i = 0; i <= 60; i++) d.update(dr(t + 330000 + i * 5000L, true, 1006 + i / 10f, i * 18, i * 2, i / 10, 157), i < 2 ? "Shop" : "", Float.NaN);
+        d.update(dr(t + 900000, false, 1012, 1080, 120, 6, 154), "", Float.NaN);
+        check(d.history().size() == 2 && d.history().get(0).to.equals("Shop") && d.history().get(1).from.equals("Shop") && Float.isNaN(d.history().get(0).cost()), "drives: a short stop makes two");
+        // compared with the usual
+        List<Drives.Drive> l = new ArrayList<Drives.Drive>();
+        for (int i = 0; i < 10; i++) { Drives.Drive x = new Drives.Drive(); x.odo0 = i * 10; x.odo1 = i * 10 + 10; x.wh = new float[] { 1500, 200, 100, 0 }; l.add(x); }
+        Drives.Drive x = new Drives.Drive(); x.odo1 = 10; x.wh = new float[] { 1550, 700, 100, 400 }; l.add(x);
+        float[] u = Drives.usual(l, x, 480);
+        check(u[0] == 100 && Drives.why(x, u).equals("53% more than usual, mostly climate and battery care."), "drives: " + Drives.why(x, u));
+        x.wh = new float[] { 1200, 200, 100, 0 }; check(Drives.why(x, u).equals("17% less than usual, mostly driving itself."), "drives: " + Drives.why(x, u));
+        x.wh = new float[] { 1500, 230, 100, 0 }; check(Drives.why(x, u).equals("About your usual."), "drives: about the usual");
+        check(Drives.usual(l.subList(0, 2), null, 480) == null, "drives: 20 km is too little to call usual");
+        // 20 km: 4 kWh, 0.8 of it climate; 40 kWh left goes 200 km, or 250 without
+        check(Math.abs(Drives.climateKm(new float[] { 3000, 800, 200, 0 }, 20, 40) - 50) < 0.1, "drives: climate costs 50 km of the range left");
+        check(Drives.climateKm(new float[] { 300, 100, 20, 0 }, 3, 40) == 0 && Drives.climateKm(null, 20, 40) == 0, "drives: too early to tell");
+    }
+
+    /** power now, with the car's own Electricity use screen's steps */
+    static void energyNow() {
+        Snapshot s = Decoder.decode(driving(), 0);
+        check(s.climateW == 760 && Float.isNaN(s.driveW) && Float.isNaN(s.usingW()), "energy now: climate 38 is 760 W; without the generation the rest isn't guessed");
+        Fake f = driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", 65535).set("MCU_MG2PWRAVNKWVAL", 18)
+            .set("PWR_OTHER_ECU", 31).set("XEV_BATHEATPWRMONCON_W", 0).set("DATC_BATTERYCOMPPWRCON_W", 0);
+        s = Decoder.decode(f, 0);
+        check(s.driveW == 18000 && s.electronicsW == 310 && s.batteryCareW() == 0 && Math.abs(s.usingW() - 19070) < 1, "energy now: one motor, 18 + 0.76 + 0.31 kW");
+        s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 1024 - 12).set("MCU_MG2PWRAVNKWVAL", 1024 - 30), 0);
+        check(s.driveW == -42000 && s.usingW() < 0, "energy now: regen on both motors is minus");
+        s = Decoder.decode(f.set("XEV_BATHEATPWRMONCON_W", 42).set("DATC_BATTERYCOMPPWRCON_W", 10), 0);
+        check(s.heaterW == 4200 && s.coolW == 200 && s.batteryCareW() == 4400, "energy now: battery heating and cooling are battery care");
+        s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 65535).set("MCU_MG2PWRAVNKWVAL", 65535), 0);
+        check(Float.isNaN(s.driveW) && Float.isNaN(s.usingW()), "energy now: no motor reading, no total");
+        s = Decoder.decode(driving().set("DATC_CLMTPWRCNSMPTN_W", 205), 0);
+        check(s.climateW == 4100, "energy now: climate over 200 (seen in a log) counts");
+        // the Energy page: ten minutes in 5 s steps, this drive's totals and distance
+        Power pw = new Power();
+        long t0 = at(0, 9, 0);
+        Fake d = driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", 0).set("PWR_OTHER_ECU", 30).set("XEV_BATHEATPWRMONCON_W", 0).set("DATC_BATTERYCOMPPWRCON_W", 0)
+            .set("MCU_MG1MOTPOWER_WH", 65535).set("XEV_BATHEATPWRSUM_WH", 1).set("DATC_BATTERYPOWSUM_WH", 20);
+        for (int i = 0; i <= 300; i++) {
+            if (i >= 200 && i < 220) continue;   // 100 s with nothing read
+            if (i == 290) continue;              // one reading missed
+            pw.add(Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", i % 50 == 0 ? 1024 - 40 : 20).set("MCU_MG2MOTPOWER_WH", i * 20).set("DATC_CLMTPWRSUM_W", i).set("LDC_LOADPWRSUMVAL", i / 10)
+                .set("ODOMETER", 100000 + i), t0 + i * 5000L));
+        }
+        float[][] v = pw.series(t0 + 300 * 5000L);
+        check(v.length == 120 && v[0] != null && v[0][0] == 20000 && v[119][0] == -40000, "energy page: ten minutes, the last is now");
+        check(v[19] == null == false && v[25] == null && v[39][0] == 20000 && v[109] != null, "energy page: a long gap stays empty, one missed reading doesn't");
+        check(Power.scale(21, 39)[0] == 50 && Power.scale(21, 39)[1] == -50 && Power.scale(0, 0)[0] == 2 && Power.scale(0, 0)[1] == 0, "energy page: the chart's scale");
+        s = Decoder.decode(d, t0);
+        check(s.driveWh[0] == 6000 && s.driveWh[1] == 300 && s.driveWh[2] == 300 && s.driveWh[3] == 120 && Power.total(s.driveWh) == 6720, "energy page: this drive's totals");
+        check(Decoder.decode(d.set("MCU_MG2MOTPOWER_WH", 65536 - 250), t0).driveWh[0] == -250, "energy page: a downhill drive can give back more than it used");
+        check(pw.series(t0 + 86400000L)[119] == null, "energy page: yesterday's readings are gone");
+        s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 2).set("PWR_OTHER_ECU", 65535).set("XEV_BATHEATPWRMONCON_W", 255), 0);
+        check(Float.isNaN(s.electronicsW) && Float.isNaN(s.heaterW), "energy now: no-value codes stay unknown");
+    }
+
     /** a drive home with no GPS: not still at Work, and the charge gets its place and price once known (2026-12-24) */
     static void lostPlace() {
         ChargePlan home = new ChargePlan(); home.name = "Home"; home.lat = 40.7128; home.lon = -74.0060; home.radius = 150;
@@ -1243,6 +1343,8 @@ public class CoreTest {
         randomDays();
         recover();
         lostPlace();
+        energyNow();
+        drives();
         limitUnits();
         odometer();
         odometerFix();

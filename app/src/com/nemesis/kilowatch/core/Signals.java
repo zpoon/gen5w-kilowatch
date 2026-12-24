@@ -33,6 +33,8 @@ public final class Signals {
         "VCMS_PWRDIS", "OBC_ACPWRDIS",
         // where the energy goes
         "EV_BATTERYCONDITIONING", "XEV_BATHEATPWRMONCON_W", "XEV_BATHEATPWRSUM_WH", "XEV_BATPWRSUM_KWH",
+        "MCU_MG1PWRAVNKWVAL", "MCU_MG2PWRAVNKWVAL", "PWR_OTHER_ECU", "HEV_CANDB_GEN",
+        "MCU_MG1MOTPOWER_WH", "MCU_MG2MOTPOWER_WH", "DATC_BATTERYPOWSUM_WH",
         "DATC_CLMTPWRCNSMPTN_W", "DATC_CLMTPWRSUM_W", "LDC_LOADPWRSUMVAL", "CF_LDC_12VCHARGE",
         // battery conditioning: the EV service's failure flag and cooling power, then three values
         // from other stock services (BatteryInfo on the car: the body control service's indicator,

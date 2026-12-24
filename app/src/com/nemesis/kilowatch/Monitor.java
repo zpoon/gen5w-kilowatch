@@ -49,6 +49,8 @@ public final class Monitor extends Service {
     static volatile android.content.Context app;   // the application, for status readers without one
     static volatile String notice;          // what an automatic send did, for the Charging page
     static volatile long noticeTime;
+    static final com.nemesis.kilowatch.core.Power power = new com.nemesis.kilowatch.core.Power();   // for the Energy page
+    static com.nemesis.kilowatch.core.Drives drives;
     private Geofence fence;
     static Sessions sessions;
 
@@ -151,6 +153,7 @@ public final class Monitor extends Service {
         }
         openOnPlug(latest, s);
         latest = s;
+        power.add(s);
         Awake.tick(this, s);
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
         PrecondControl.step(this, s);
@@ -158,6 +161,11 @@ public final class Monitor extends Service {
         resumeAfterStop(s);
         chargeEnded(s);
         geofence(s);
+        if (clock) {   // after the place is known
+            if (drives == null) drives = new com.nemesis.kilowatch.core.Drives(new FileStore(getFilesDir()));
+            drives.update(s, place, com.nemesis.kilowatch.core.Drives.rate(sessions.history(),
+                Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh));
+        }
         SmartCharge.step(this, s);   // after the place's own settings
         status = "ok";
         logRaw(s);

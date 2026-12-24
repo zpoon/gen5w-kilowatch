@@ -72,6 +72,9 @@ final class HevSource implements CarSource {
         if (ChargePort.isOurs(name)) return ChargePort.value(name);   // gear and charge port door, see ChargePort
         if (ChargeInfo.isOurs(name)) return ChargeInfo.value(name);   // charger power, derating: see ChargeInfo
         } catch (RuntimeException e) { return null; }
+        if (name.equals("HEV_CANDB_GEN")) {   // the car's data generation: which readings its power screen uses
+            try { return (Integer) itf.getMethod("getCanDBGenerationInfo").invoke(svc); } catch (Throwable t) { return null; }
+        }
         Integer n = numbers.get(name);
         if (n == null) return null;
         try {
