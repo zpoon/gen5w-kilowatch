@@ -13,9 +13,12 @@ final class WhatsNew {
 
     static final String ID = "0.1.3";
     static final String[] LINES = {
+        "New Energy page: what the drivetrain, climate, electronics and battery care use, live.",
+        "New drive log in History: where each drive's energy went, against your usual.",
         "Fixed: Kilowatch could make the head unit restart by itself, most likely on cars with Digital Key.",
         "Fixed: when the head unit restarted while charging, Energy added started again from 0 and History showed one charge as two.",
         "Fixed: after a drive with no GPS, a charge could be logged at the last place, with its price.",
+        "Fixed: climate power showed five times too high.",
     };
 
     /** true once after an update that brought new LINES */
