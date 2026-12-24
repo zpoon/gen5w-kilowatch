@@ -153,6 +153,15 @@ public final class Preview {
         }
         shot(v, out, "16-energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
         { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "16-energy-hw"); android.graphics.Canvas.hardware = hw0; }
+        {   // creeping about in a car park, then parked: frames 0, 3, 6 and 12 s apart must show the same past (a car's video, 2026-12-24)
+            com.nemesis.kilowatch.core.Power keepPower = new com.nemesis.kilowatch.core.Power();
+            java.util.Random rnd = new java.util.Random(5);
+            for (int i = 0; i <= 492; i++) {
+                int kw = i > 40 && i < 130 ? (rnd.nextInt(5) == 0 ? 8 + rnd.nextInt(18) : rnd.nextInt(8) == 0 ? -9 : 0) : 0;
+                keepPower.add(Monitor.latest = energy(kw, 27 + i / 40, 0, 125, now + i * 1000L));
+                if (i == 480 || i == 483 || i == 486 || i == 492) { { com.nemesis.kilowatch.core.Power was = Monitor.power; Monitor.power = keepPower; shot(v, out, "16e-energy-parked-" + (i - 480)); Monitor.power = was; } }
+            }
+        }
         Monitor.latest = energy(-34, 62, 0, 125, now); shot(v, out, "16b-energy-regen");
         Monitor.latest = energy(0, 62, 38, 125, now); shot(v, out, "16c-energy-parked");
         v.page = 0;

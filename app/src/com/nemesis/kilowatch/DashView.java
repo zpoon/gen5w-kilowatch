@@ -963,7 +963,6 @@ final class DashView extends View {
     private final Shader[] ribbonShade = new Shader[4];
     private final boolean[] ribbonBack = new boolean[4];
     // the last ten minutes, made once per reading: the chart's line and fill, and a trend line per reading
-    private static final int LINE_N = 40;     // a quarter minute each: calm enough to read at a glance
     private final Path[] trend = { new Path(), new Path(), new Path(), new Path() };
     private final float[] trendY = new float[4];
     private Path curve = new Path(), under = new Path();
@@ -1232,7 +1231,8 @@ final class DashView extends View {
         for (int k = 0; k <= 10; k++) { float x = l + (end - l) * k / 10; c.drawRect(x, top, x + 1, bottom, p); }
         for (int k = 0; k <= 4; k++) { float y = top + (bottom - top) * k / 4; c.drawRect(l, y, end, y + 1, p); }
         if (chartAny) {
-            p.setShader(underShade); c.drawPath(under, p); p.setShader(null);
+            c.save(); c.clipRect(l, top - 12, end + 12, bottom + 12);
+            p.setShader(underShade); c.drawPath(under, p); p.setShader(null); c.restore();
             float av = zero - curveAvg * (bottom - top) / span;
             p.setColor(0x887FA3AB);
             for (float x = l; x < end; x += 14) c.drawRect(x, av, Math.min(end, x + 7), av + 1.5f, p);
@@ -1241,8 +1241,10 @@ final class DashView extends View {
         if (chartAny) {
             p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
             p.setShader(curveShade);
+            c.save(); c.clipRect(l, top - 12, end + 12, bottom + 12);
             p.setStrokeWidth(12); p.setAlpha(0x26); c.drawPath(curve, p);
             p.setStrokeWidth(3.4f); p.setAlpha(0xFF); c.drawPath(curve, p);
+            c.restore();
             p.setShader(null); p.setStyle(Paint.Style.FILL);
             end(curveX, curveY, 6, GLOW[2]);
             text("Average " + Format.num(curveAvg, curveAvg < 10 ? 1 : 0) + " kW", end, 506, 18, 0xFFC3CCD5, regular, Paint.Align.RIGHT);
@@ -1266,74 +1268,62 @@ final class DashView extends View {
         text("now", end, 686, 16, DIM, regular, Paint.Align.RIGHT);
     }
 
-    /** the paths for the chart and the four trend lines */
+    private final float[] trendLo = new float[4], trendHi = new float[4];
+    private boolean trendSet;
+
+    /** the paths for the chart and the four trend lines: past points only slide left, they never change */
     private void history(Snapshot s, float l, float end, float top, float bottom, float trendL) {
-        float[][] v = Monitor.power.series(s.time);
-        int each = v.length / LINE_N, first = -1;
-        float[][] q = new float[LINE_N][];   // {the four, everything}, a quarter minute each; the last ones end at now
-        float all = 0; int n = 0;
-        for (int i = 0; i < LINE_N; i++) {
-            int got = 0; float[] a = new float[5];
-            for (int k = i * each; k < (i + 1) * each; k++) if (v[k] != null) {
-                got++;
-                for (int o = 0; o < 4; o++) { a[o] += v[k][o]; a[4] += v[k][o]; }
-            }
-            if (got == 0) continue;
-            for (int o = 0; o < 5; o++) a[o] /= got * 1000f;
-            q[i] = a; all += a[4]; n++;
+        List<float[]> q = Monitor.power.points(s.time);
+        int n = q.size();
+        chartAny = n > 1;
+        if (!chartAny) { chartScale = new int[] { 2, 0 }; trendSet = false; return; }
+        float up = 0, down = 0, all = 0, ms = com.nemesis.kilowatch.core.Power.WINDOW_MS; int peak = -1, in = 0;
+        for (int i = 0; i < n; i++) {
+            float[] a = q.get(i);
+            if (a[0] > ms) continue;
+            up = Math.max(up, a[5]); down = Math.max(down, -a[5]); all += a[5]; in++;
+            if (i < n - 1 && (peak < 0 || a[5] > q.get(peak)[5])) peak = i;   // not the one still being averaged
         }
-        int from = LINE_N;   // the unbroken stretch up to now, or the latest one
-        int to = LINE_N - 1;
-        while (to >= 0 && q[to] == null) to--;
-        for (from = to; from > 0 && q[from - 1] != null; from--) { }
-        chartAny = to > from && to >= 0;
-        chartScale = new int[] { 2, 0 };
-        if (!chartAny) return;
-        float up = 0, down = 0; int peak = from;
-        for (int i = from; i <= to; i++) {
-            up = Math.max(up, q[i][4]); down = Math.max(down, -q[i][4]);
-            if (q[i][4] > q[peak][4]) peak = i;
-        }
-        chartScale = com.nemesis.kilowatch.core.Power.scale(up, down);
-        all = 0; n = to - from + 1;
-        for (int i = from; i <= to; i++) all += q[i][4];
-        curveAvg = all / n;
-        float k = (bottom - top) / (chartScale[0] - chartScale[1]), zero = top + chartScale[0] * k, step = (end - l) / (LINE_N - 1);
-        float[] ys = new float[n];
-        for (int i = 0; i < n; i++) ys[i] = zero - q[from + i][4] * k;
-        curve = smooth(new Path(), l + from * step, step, ys);
-        under = smooth(new Path(), l + from * step, step, ys);
-        under.lineTo(l + to * step, zero); under.lineTo(l + from * step, zero); under.close();
-        curveX = l + to * step; curveY = ys[n - 1];
-        peakX = l + peak * step; peakY = ys[peak - from]; peakKw = q[peak][4]; peakAgo = (LINE_N - 1 - peak) / 4f;
+        chartScale = Monitor.power.steady(up, down, s.time);
+        curveAvg = in == 0 ? 0 : all / in;
+        float k = (bottom - top) / (chartScale[0] - chartScale[1]), zero = top + chartScale[0] * k;
+        float[] xs = new float[n], ys = new float[n];
+        for (int i = 0; i < n; i++) { xs[i] = end - (end - l) * q.get(i)[0] / ms; ys[i] = zero - q.get(i)[5] * k; }
+        curve = smooth(new Path(), xs, ys);
+        under = smooth(new Path(), xs, ys);
+        under.lineTo(xs[n - 1], zero); under.lineTo(xs[0], zero); under.close();
+        curveX = xs[n - 1]; curveY = ys[n - 1];
+        peakKw = peak < 0 ? 0 : q.get(peak)[5];
+        if (peak >= 0) { peakX = xs[peak]; peakY = ys[peak]; peakAgo = q.get(peak)[0] / 60000f; }
         curveShade = new LinearGradient(l, 0, end, 0, GLOW, null, Shader.TileMode.CLAMP);
         float z = Math.max(0.02f, Math.min(0.98f, (zero - top) / (bottom - top)));   // fading towards the line from both sides
         underShade = new LinearGradient(0, top, 0, bottom, new int[] { 0x903FC9A0, 0x103FC9A0, 0x704CC38A }, new float[] { 0, z, 1 }, Shader.TileMode.CLAMP);
-        // each reading on its own scale (at least half a kW high, so a steady one stays a calm line)
-        float ts = TREND_W / (LINE_N - 1);
+        // each reading on its own scale (at least half a kW high, so a steady one stays a calm line), which closes in slowly
         for (int o = 0; o < 4; o++) {
             float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
-            for (int i = from; i <= to; i++) { lo = Math.min(lo, q[i][o]); hi = Math.max(hi, q[i][o]); }
-            float room = Math.max(0.5f, hi - lo), mid = (lo + hi) / 2, y = rowY(o) + 15;
-            float[] t = new float[n];
-            for (int i = 0; i < n; i++) t[i] = y - (q[from + i][o] - mid) / room * 34;
-            trend[o] = smooth(new Path(), trendL + from * ts, ts, t);
+            for (float[] a : q) { lo = Math.min(lo, a[o + 1]); hi = Math.max(hi, a[o + 1]); }
+            trendLo[o] = !trendSet || lo < trendLo[o] ? lo : trendLo[o] + (lo - trendLo[o]) * 0.1f;
+            trendHi[o] = !trendSet || hi > trendHi[o] ? hi : trendHi[o] + (hi - trendHi[o]) * 0.1f;
+            float room = Math.max(0.5f, trendHi[o] - trendLo[o]), mid = (trendLo[o] + trendHi[o]) / 2, y = rowY(o) + 15;
+            float[] tx = new float[n], t = new float[n];
+            for (int i = 0; i < n; i++) { tx[i] = trendL + TREND_W * (1 - Math.min(1, q.get(i)[0] / ms)); t[i] = y - (q.get(i)[o + 1] - mid) / room * 34; }
+            trend[o] = smooth(new Path(), tx, t);
             trendY[o] = t[n - 1];
         }
+        trendSet = true;
     }
 
-    /** a line through every point that never swings past them (level at each turn) */
-    private static Path smooth(Path to, float x, float step, float[] y) {
+    /** a line through every point that never swings past them (level at each turn), whatever their spacing */
+    private static Path smooth(Path to, float[] x, float[] y) {
         int n = y.length;
-        float[] m = new float[n];
-        for (int i = 1; i < n - 1; i++) {
-            float a = y[i] - y[i - 1], b = y[i + 1] - y[i];
-            m[i] = a * b <= 0 ? 0 : 2 * a * b / (a + b);
+        float[] d = new float[n], m = new float[n];   // slope to the next point, slope at each
+        for (int i = 0; i < n - 1; i++) d[i] = x[i + 1] - x[i] < 0.01f ? 0 : (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
+        for (int i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]);
+        to.moveTo(x[0], y[0]);
+        for (int i = 1; i < n; i++) {
+            float h = (x[i] - x[i - 1]) / 3;
+            to.cubicTo(x[i - 1] + h, y[i - 1] + m[i - 1] * h, x[i] - h, y[i] - m[i] * h, x[i], y[i]);
         }
-        if (n > 1) { m[0] = y[1] - y[0]; m[n - 1] = y[n - 1] - y[n - 2]; }
-        to.moveTo(x, y[0]);
-        for (int i = 1; i < n; i++)
-            to.cubicTo(x + (i - 1 + 1 / 3f) * step, y[i - 1] + m[i - 1] / 3, x + (i - 1 / 3f) * step, y[i] - m[i] / 3, x + i * step, y[i]);
         return to;
     }
 

@@ -6,7 +6,7 @@ package com.nemesis.kilowatch.core;
  */
 public final class Power {
     public static final String[] NAMES = { "Drivetrain", "Climate", "Electronics", "Battery care" };
-    public static final int STEPS = 120;
+    public static final int STEPS = 132;   // ten minutes and a little: a point sliding off the left edge stays whole
     public static final long STEP_MS = 5000;
 
     private final float[][] sum = new float[STEPS][4];
@@ -52,6 +52,59 @@ public final class Power {
             } else if (k > 0 && o[k - 1] != null && ++missed <= 3) o[k] = o[k - 1].clone();
         }
         return o;
+    }
+
+    public static final long WINDOW_MS = 600000, POINT_MS = 15000;
+
+    /**
+     * The chart's points, oldest first: {ms before now, the four in kW, all of it}, one per quarter minute by the
+     * clock, never counted back from now: that grouped the past anew every few seconds, and its peaks jumped
+     * about (seen on a car, 2026-12-24). A finished point sits at its end and never changes; the last one is
+     * the quarter minute under way, at now. Only the unbroken stretch up to the latest reading.
+     */
+    public java.util.List<float[]> points(long now) {
+        java.util.LinkedList<float[]> o = new java.util.LinkedList<float[]>();
+        float[][] v = series(now);
+        long first = now / STEP_MS - (STEPS - 1);
+        int per = (int) (POINT_MS / STEP_MS);
+        for (long g = now / POINT_MS; g * per >= first; g--) {
+            float[] a = new float[6];
+            int got = 0;
+            for (int i = 0; i < per; i++) {
+                long k = g * per + i - first;
+                if (k >= STEPS || v[(int) k] == null) continue;
+                got++;
+                for (int j = 0; j < 4; j++) a[j + 1] += v[(int) k][j];
+            }
+            if (got == 0) { if (o.isEmpty()) continue; break; }
+            for (int j = 1; j < 5; j++) { a[j] /= got * 1000f; a[5] += a[j]; }
+            a[0] = Math.max(0, now - (g + 1) * POINT_MS);
+            o.addFirst(a);
+            if (a[0] > WINDOW_MS) break;   // one past the edge, for the line to run off it
+        }
+        // the one under way starts at the last one and moves to its own average as it fills: one or two readings
+        // aren't an average yet, and a short kick would throw the line and its scale about
+        if (o.size() > 1 && o.getLast()[0] == 0) {
+            float[] b = o.getLast(), was = o.get(o.size() - 2);
+            float f = Math.min(1, (now % POINT_MS + 1000) / (float) POINT_MS);
+            for (int j = 1; j < 6; j++) b[j] = was[j] + (b[j] - was[j]) * f;
+        }
+        return o;
+    }
+
+    private int top = 2, bottom = 0;
+    private long lowerSince;
+
+    /** scale(), growing at once but shrinking only after a minute: kicks near a limit don't flip it back and forth */
+    public int[] steady(float up, float down, long now) {
+        int[] w = scale(up, down);
+        if (w[0] >= top && w[1] <= bottom) { top = w[0]; bottom = w[1]; lowerSince = now; }
+        else {
+            if (w[0] > top) top = w[0];
+            if (w[1] < bottom) bottom = w[1];
+            if (now - lowerSince > 60000 || now < lowerSince) { top = w[0]; bottom = w[1]; lowerSince = now; }
+        }
+        return new int[] { top, bottom };
     }
 
     /** the chart's top and bottom in kW: round numbers that hold the highest and the lowest (0 without regen) */

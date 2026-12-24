@@ -911,13 +911,39 @@ public class CoreTest {
                 .set("ODOMETER", 100000 + i), t0 + i * 5000L));
         }
         float[][] v = pw.series(t0 + 300 * 5000L);
-        check(v.length == 120 && v[0] != null && v[0][0] == 20000 && v[119][0] == -40000, "energy page: ten minutes, the last is now");
-        check(v[19] == null == false && v[25] == null && v[39][0] == 20000 && v[109] != null, "energy page: a long gap stays empty, one missed reading doesn't");
+        check(v.length == 132 && v[12] != null && v[12][0] == 20000 && v[131][0] == -40000, "energy page: ten minutes, the last is now");
+        check(v[31] != null && v[37] == null && v[51][0] == 20000 && v[121] != null, "energy page: a long gap stays empty, one missed reading doesn't");
         check(Power.scale(21, 39)[0] == 50 && Power.scale(21, 39)[1] == -50 && Power.scale(0, 0)[0] == 2 && Power.scale(0, 0)[1] == 0, "energy page: the chart's scale");
+        {   // the chart's past stays as it was: only the point under way changes, and it all slides left
+            Power q = new Power();
+            java.util.Map<Long, Float> seen = new java.util.HashMap<Long, Float>();
+            int bad = 0, flips = 0, last = -1; float gone = 0;
+            java.util.Random rnd = new java.util.Random(3);
+            for (int i = 0; i < 1500; i++) {   // a reading a second, kicks of a few seconds like creeping about in a car park
+                long now = t0 + i * 1000L;
+                q.add(Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", rnd.nextInt(6) == 0 ? rnd.nextInt(40) : rnd.nextInt(9) == 0 ? 1024 - 9 : 0), now));
+                java.util.List<float[]> o = q.points(now);
+                float up = 0;
+                for (int k = 0; k < o.size(); k++) {
+                    float[] a = o.get(k); up = Math.max(up, a[5]);
+                    if (k == o.size() - 1) { if (a[0] != 0) bad++; continue; }
+                    long at = now - (long) a[0];
+                    Float was = seen.put(at, a[5]);
+                    if (at % Power.POINT_MS != 0 || was != null && was != a[5]) bad++;
+                }
+                if (i > 700 && (o.get(0)[0] < Power.WINDOW_MS || o.get(0)[0] > Power.WINDOW_MS + Power.POINT_MS)) bad++;
+                int top = q.steady(up, 0, now)[0];
+                if (top < up) bad++;
+                if (last >= 0 && top != last) flips++;
+                last = top;
+            }
+            check(bad == 0, "energy page: past points never change, they only slide (" + bad + ")");
+            check(flips < 20, "energy page: the chart's scale holds still (" + flips + " changes in 25 minutes)");
+        }
         s = Decoder.decode(d, t0);
         check(s.driveWh[0] == 6000 && s.driveWh[1] == 300 && s.driveWh[2] == 300 && s.driveWh[3] == 120 && Power.total(s.driveWh) == 6720, "energy page: this drive's totals");
         check(Decoder.decode(d.set("MCU_MG2MOTPOWER_WH", 65536 - 250), t0).driveWh[0] == -250, "energy page: a downhill drive can give back more than it used");
-        check(pw.series(t0 + 86400000L)[119] == null, "energy page: yesterday's readings are gone");
+        check(pw.series(t0 + 86400000L)[131] == null, "energy page: yesterday's readings are gone");
         s = Decoder.decode(f.set("MCU_MG1PWRAVNKWVAL", 2).set("PWR_OTHER_ECU", 65535).set("XEV_BATHEATPWRMONCON_W", 255), 0);
         check(Float.isNaN(s.electronicsW) && Float.isNaN(s.heaterW), "energy now: no-value codes stay unknown");
     }

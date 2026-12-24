@@ -49,7 +49,7 @@ public final class Monitor extends Service {
     static volatile android.content.Context app;   // the application, for status readers without one
     static volatile String notice;          // what an automatic send did, for the Charging page
     static volatile long noticeTime;
-    static final com.nemesis.kilowatch.core.Power power = new com.nemesis.kilowatch.core.Power();   // for the Energy page
+    static com.nemesis.kilowatch.core.Power power = new com.nemesis.kilowatch.core.Power();   // for the Energy page
     static com.nemesis.kilowatch.core.Drives drives;
     private Geofence fence;
     static Sessions sessions;
