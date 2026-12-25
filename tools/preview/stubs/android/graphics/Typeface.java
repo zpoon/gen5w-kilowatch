@@ -6,6 +6,13 @@ public class Typeface {
     final String family;
     final int weight;
     Typeface(String f, int w) { family = f; weight = w; }
+    public static Typeface createFromAsset(android.content.res.AssetManager a, String name) {
+        try {
+            java.awt.Font f = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, a.open(name));
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(f);
+            return new Typeface(f.getFontName(), java.awt.Font.PLAIN);
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
     public static Typeface create(String name, int style) {
         if (name.endsWith("-light")) return new Typeface("Roboto Light", java.awt.Font.PLAIN);
         if (name.endsWith("-medium")) return new Typeface("Roboto Medium", java.awt.Font.PLAIN);

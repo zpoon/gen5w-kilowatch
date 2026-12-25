@@ -20,6 +20,13 @@ public class Canvas {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
     }
 
+    public Canvas(Bitmap b) { this(b.img); }
+    public void getMatrix(Matrix m) { m.t = g.getTransform(); }
+    public void drawBitmap(Bitmap b, float x, float y, Paint p) {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.setComposite(AlphaComposite.SrcOver);
+        g.drawImage(b.img, Math.round(x), Math.round(y), null);
+    }
     public void drawColor(int c) { AffineTransform t = g.getTransform(); g.setTransform(new AffineTransform()); g.setColor(new java.awt.Color(c, true)); g.fillRect(0, 0, 4000, 4000); g.setTransform(t); }
     public int save() { stack.push(new Object[] { g.getTransform(), g.getClip() }); return stack.size(); }
     public void restoreToCount(int n) { while (stack.size() >= n) restore(); }
