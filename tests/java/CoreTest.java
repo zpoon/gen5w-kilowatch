@@ -1288,7 +1288,41 @@ public class CoreTest {
         check(bad == 0, "random days: " + charges + " charges, every one logged within 1%, or 2.5% on a car that gives no plug or charging signal (" + bad + " not)");
     }
 
+    /** the race: a careful driver never has to hit a cone, a bigger battery lasts longer, and every run ends */
+    static void racer() {
+        float[] mean = new float[2];
+        int hits = 0; float longest = 0, idle = 0;
+        for (int run = 0; run < 400; run++) {
+            Racer g = new Racer(run % 2 == 0 ? 0 : 40, 1920 + run % 3 * 160, run);
+            g.start();
+            while (g.phase == Racer.RUN && g.time < 1200) {
+                // the next row not yet passed: a lane without a cone, one with an electron first
+                float x = Float.MAX_VALUE;
+                for (Racer.Thing t : g.things) if (t.kind == Racer.CONE && t.x + 24 >= Racer.BACK) x = Math.min(x, t.x);
+                int best = g.to, score = -99;
+                for (int l = 0; l < Racer.LANES; l++) {
+                    int k = -Math.abs(l - Math.round(g.lane));
+                    for (Racer.Thing t : g.things) if (t.lane == l && Math.abs(t.x - x) < 200) k += t.kind == Racer.CONE ? -50 : 10;
+                    if (k > score) { score = k; best = l; }
+                }
+                if (x < Float.MAX_VALUE) g.steer(best);
+                g.step(0.03f);
+            }
+            hits += g.cones; longest = Math.max(longest, g.time); mean[run % 2] += g.time / 200;
+            Racer still = new Racer(0, 1920, run); still.start();
+            while (still.phase == Racer.RUN) still.step(0.03f);
+            idle += still.time / 400;
+        }
+        System.out.println("     race: careful " + mean[0] + " s, after 40 kWh " + mean[1] + " s, longest " + longest + " s, never steering " + idle + " s, cones " + hits);
+        check(hits == 0, "race: every row can be passed");
+        check(mean[1] > mean[0] * 1.2f, "race: a longer charge is a longer run");
+        check(longest < 600, "race: every run ends");
+        check(idle < mean[0] / 2, "race: steering pays");
+        check(Racer.size(Float.NaN) == 50 && Racer.size(10) == 70 && Racer.size(500) == 100, "race: the battery's size");
+    }
+
     public static void main(String[] a) {
+        racer();
         // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
         check(s.state == Snapshot.State.UNPLUGGED, "real log, driving: UNPLUGGED, not V2L");

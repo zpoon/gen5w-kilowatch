@@ -32,6 +32,7 @@ import com.nemesis.kilowatch.core.Decoder;
 import com.nemesis.kilowatch.core.Sessions;
 import com.nemesis.kilowatch.core.PackSize;
 import com.nemesis.kilowatch.core.Precondition;
+import com.nemesis.kilowatch.core.Racer;
 import com.nemesis.kilowatch.core.Snapshot;
 
 import java.util.ArrayList;
@@ -178,6 +179,7 @@ final class DashView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (race != null && !(pixelMode && parkedNow())) race = null;   // out of Park: over, and the plain screen
         if (pixels()) drawPixels(canvas); else drawAll(canvas);
     }
 
@@ -217,7 +219,7 @@ final class DashView extends View {
         prefs().edit().putBoolean("pixelMode", pixelMode).apply();
         if (pixelMode) {
             List<String> l = new ArrayList<String>();
-            l.add("Same car, fewer pixels. Seven more taps to go back.");
+            l.add("Tap the car to race it. Seven more taps go back.");
             show("Insert coin", l, 5000);
         }
     }
@@ -279,6 +281,179 @@ final class DashView extends View {
             if (q[a].charAt(k) == '#') c.drawRect(l + k * b, t + a * b, l + (k + 1) * b, t + (a + 1) * b, p);
     }
 
+    // ---------------------------------------------------------------- the pixel car, tapped: a race (core/Racer)
+
+    Racer race;                     // null: none (package-visible for the preview)
+    private long raceAt, raceOver;
+    private boolean raceBest;
+    private static final float ROAD = 190, LANE_H = 112;   // four lanes, 190 to 638
+
+    /** as still(), and only on a reading of the last seconds: nothing here while the car may be moving */
+    private static boolean parkedNow() {
+        Snapshot s = Monitor.latest;
+        return s != null && still() && Math.abs(System.currentTimeMillis() - s.time) < 10000;
+    }
+
+    private void newRace() {
+        if (!parkedNow()) return;
+        Sessions.Session cur = Monitor.sessions == null ? null : Monitor.sessions.current();
+        race = new Racer(cur == null ? 0 : cur.kwh, lw, SystemClock.uptimeMillis());
+        raceAt = 0;
+        raceBest = false;
+        popupTitle = null;
+    }
+
+    private String raced(float metres) {
+        Snapshot s = Monitor.latest;
+        boolean mi = s != null && s.miles;
+        return String.format(java.util.Locale.US, mi ? "%.2f mi" : "%.2f km", metres / (mi ? 1609.344f : 1000));
+    }
+
+    private static int laneAt(float y) { return (int) Math.floor((y - ROAD) / LANE_H); }
+
+    // the car from above, front to the right: its upper half, mirrored for the lower one. 0 body, 1 glass, 2 roof, 3 lamps, 4 tail lamps, 5 its shade
+    private static final String[] RACER = {
+        "..........................00............",
+        "....55555555555555555555555055555.......",
+        "..500000000000000000000000000000000055..",
+        ".4000000000000000000000000000000000003..",
+        ".40001111111111111111111110000000000003.",
+        "500011022222222222222201111100000000003.",
+        "5001110222222222222222011111000000000000",
+        "5001110222222222222222011111000000000000",
+        "5001110222222222222222011111000000000000",
+    };
+    private static final String[] ELECTRON = { "....00", "...00.", "..00..", ".00000", "...00.", "..00..", ".00...", "00...." };
+    private static final String[] CONE = { "....00....", "....00....", "...0000...", "...1111...", "..111111..", "..000000..", ".00000000.", ".11111111.", "0000000000", "0000000000" };
+    private static final String[] SHOP = {   // a charger beside the road
+        ".000000.", "0000000011..", "0222222001.1", "0222222001.1", "0000000001.1", "0003300001.1", "0033000001.1", "0003300001.1", "0030000001.1", "00000000011.", "00000000....", "00000000....",
+    };
+
+    /** a picture in blocks with its middle at x, y; a digit is one of the colours; mirrored: its rows again below, last first */
+    private void art(String[] q, float x, float y, boolean mirrored, int... colors) {
+        float b = BLOCK / scale;
+        int rows = mirrored ? q.length * 2 - 1 : q.length;
+        float l = Math.round(x / b - q[q.length - 1].length() / 2f) * b, t = Math.round(y / b - rows / 2f) * b;
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        for (int a = 0; a < rows; a++) {
+            String o = q[a < q.length ? a : rows - 1 - a];
+            for (int k = 0; k < o.length();) {
+                char ch = o.charAt(k);
+                int from = k;
+                while (k < o.length() && o.charAt(k) == ch) k++;
+                if (ch == '.') continue;
+                p.setColor(colors[ch - '0']);
+                c.drawRect(l + from * b, t + a * b, l + k * b, t + (a + 1) * b, p);
+            }
+        }
+    }
+
+    private void block(float l, float t, float rr, float b, int color) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(color);
+        c.drawRect(l, t, rr, b, p);
+    }
+
+    private void race() {
+        final Racer g = race;
+        long now = SystemClock.uptimeMillis();
+        if (g.phase == Racer.RUN) g.step(raceAt == 0 ? 0 : (now - raceAt) / 1000f);
+        raceAt = now;
+        if (g.phase == Racer.OVER && raceOver == 0) {
+            raceOver = now;
+            raceBest = g.metres > prefs().getFloat("racerBest", 0);
+            if (raceBest) prefs().edit().putFloat("racerBest", g.metres).apply();
+        }
+        if (g.phase != Racer.OVER) raceOver = 0;
+        float gone = g.metres * 20, end = ROAD + Racer.LANES * LANE_H;
+
+        // the sky, two rows of houses going by at their own speed, the verge
+        block(0, 0, lw, ROAD, 0xFF0B1430);
+        for (int i = 0; i < 40; i++) block((i * 1231 % 1990) * lw / 1990, 10 + i * i * 37 % 90, (i * 1231 % 1990) * lw / 1990 + 5, 15 + i * i * 37 % 90, i % 3 == 0 ? 0xFFB4C0CA : 0xFF4A5A78);
+        for (int deep = 1; deep >= 0; deep--) {
+            float off = gone * (deep == 1 ? 0.05f : 0.12f), wide = deep == 1 ? 130 : 170;
+            for (int i = (int) (off / wide); i * wide - off < lw; i++) {
+                int z = (i * 7919 + deep * 31) & 0x7fff;
+                float x = i * wide - off, tall = (deep == 1 ? 70 : 35) + z % 5 * 10;
+                block(x, ROAD - 20 - tall, x + wide - 25, ROAD - 20, deep == 1 ? 0xFF16224A : 0xFF1F2E5E);
+                if (deep == 0) for (int w = 0; w < 6; w++) if ((z >> w & 1) == 1) block(x + 20 + w % 3 * 40, ROAD - 45 - w / 3 * 20, x + 35 + w % 3 * 40, ROAD - 35 - w / 3 * 20, 0xFFF5B550);
+            }
+        }
+        block(0, ROAD - 20, lw, ROAD, 0xFF1B5E4A);
+        block(0, end, lw, H, 0xFF1B5E4A);
+        for (int i = (int) (gone / 90); i * 90 - gone < lw; i++) {
+            block(i * 90 - gone, ROAD - 5, i * 90 - gone + 45, ROAD, 0xFFF4F8FB);
+            block(i * 90 - gone, end, i * 90 - gone + 45, end + 5, 0xFFF4F8FB);
+            block(i * 90 - gone + i * 37 % 60, end + 25 + i * 29 % 40, i * 90 - gone + i * 37 % 60 + 15, end + 30 + i * 29 % 40, 0xFF2F8A6A);
+        }
+        block(0, ROAD, lw, end, 0xFF242B38);
+        for (int l = 1; l < Racer.LANES; l++)
+            for (int i = (int) (gone / 160); i * 160 - gone < lw; i++)
+                block(i * 160 - gone, ROAD + l * LANE_H - 5, i * 160 - gone + 80, ROAD + l * LANE_H, 0xFF6B7788);
+        for (int i = (int) (gone / 2600); i * 2600 - gone < lw + 100; i++)
+            if (i > 0) art(SHOP, i * 2600 - gone, end + 45, false, 0xFFD0D9E1, 0xFF5CD3F2, 0xFF123040, 0xFF5FD69C);
+
+        for (Racer.Thing t : g.things) {
+            float y = ROAD + (t.lane + 0.5f) * LANE_H;
+            if (t.kind == Racer.CONE) { if (!t.hit) art(CONE, t.x, y, false, 0xFFFF7A2F, 0xFFF4F8FB); else art(CONE, t.x, y + 25, false, 0x80FF7A2F, 0x80F4F8FB); }
+            else {
+                float up = (now / 200 + t.lane) % 2 * 5;
+                block(t.x - 25, y - 30 - up, t.x + 25, y + 20 - up, 0x335CD3F2);
+                block(t.x - 20, y - 35 - up, t.x + 20, y + 25 - up, 0x335CD3F2);
+                art(ELECTRON, t.x, y - 5 - up, false, 0xFF9BF0FF);
+            }
+        }
+        float y = ROAD + (g.lane + 0.5f) * LANE_H, mid = (Racer.BACK + Racer.FRONT) / 2;
+        if (g.hurt == 0 || (int) (g.hurt * 10) % 2 == 0) {
+            if (g.phase == Racer.RUN) { block(Racer.FRONT + 5, y - 30, Racer.FRONT + 90, y - 20, 0x40F4F8FB); block(Racer.FRONT + 5, y + 20, Racer.FRONT + 90, y + 30, 0x40F4F8FB); }
+            art(RACER, mid, y, true, 0xFFB8C4CE, 0xFF101820, 0xFF93A1AD, 0xFFFFFFFF, 0xFFFF4A5A, 0xFF7C8996);
+        }
+
+        // battery (its size: what was charged), distance, electrons
+        int n = Math.round(g.size / 5), full = (int) Math.ceil(g.battery / 5);
+        int color = g.battery < 15 ? 0xFFFF4A5A : g.battery < 30 ? AMBER : CYAN;
+        block(35, 25, 35 + n * 20 + 15, 80, 0xFFD0D9E1); block(40, 30, 35 + n * 20 + 10, 75, 0xFF0B1218);
+        block(35 + n * 20 + 15, 40, 35 + n * 20 + 25, 65, 0xFFD0D9E1);
+        for (int i = 0; i < full && i < n; i++) block(45 + i * 20, 35, 60 + i * 20, 70, color);
+        block(560, 15, 1210, 90, 0xC00B1218);
+        text(raced(g.metres), 740, 66, 44, TEXT, light, Paint.Align.CENTER);
+        art(ELECTRON, 920, 52, false, 0xFF9BF0FF);
+        text(String.valueOf(g.electrons), 945, 63, 34, TEXT, light, Paint.Align.LEFT);
+        if (prefs().getFloat("racerBest", 0) > 0) text("Best " + raced(prefs().getFloat("racerBest", 0)), 1190, 62, 28, DIM, regular, Paint.Align.RIGHT);
+        button("Leave", lw - 220, 18, lw - 36, 88, false, true, new Runnable() { public void run() { race = null; } });
+
+        if (g.phase == Racer.RUN) return;
+        boolean over = g.phase == Racer.OVER;
+        shift(E / 2);
+        r.set(580, 230, 1340, 600);
+        cover(580, 230, 1340, 600);
+        p.setColor(0xF20F171F); p.setStyle(Paint.Style.FILL); c.drawRoundRect(r, 18, 18, p);
+        p.setColor(CYAN); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5); c.drawRoundRect(r, 18, 18, p); p.setStyle(Paint.Style.FILL);
+        text(over ? raceBest ? "New best!" : "Out of electrons" : "Pixel racer", 960, 300, 48, TEXT, light, Paint.Align.CENTER);
+        String a, b;
+        if (over) {
+            a = raced(g.metres) + " · " + g.electrons + (g.electrons == 1 ? " electron" : " electrons") + " · " + g.cones + (g.cones == 1 ? " cone" : " cones");
+            b = g.size < 100 ? "Charge longer for a bigger battery." : "That was on the biggest battery.";
+        } else {
+            a = "Tap a lane to steer. Miss the cones, grab the electrons.";
+            b = g.size > 50 ? "This charge gives you a " + Math.round(g.size) + "% battery." : "Plug in for a bigger battery.";
+        }
+        text(a, 960, 366, 28, TEXT, regular, Paint.Align.CENTER);
+        text(b, 960, 412, 28, CYAN, regular, Paint.Align.CENTER);
+        boolean ready = !over || now - raceOver > 700;   // not on a last tap meant for the road
+        button(over ? "Race again" : "Start", 760, 470, 1160, 566, true, ready, new Runnable() { public void run() {
+            if (g.phase == Racer.OVER) newRace();
+            if (race != null) race.start();
+        } });
+        unshift(E / 2);
+    }
+
+    /** a finger on the road steers at once, held or not; true: it was for the car */
+    private boolean steer(int act, float x, float y) {
+        if (race == null || race.phase != Racer.RUN || act == MotionEvent.ACTION_CANCEL || y < 110) return false;
+        if (act != MotionEvent.ACTION_UP) race.steer(laneAt(y));
+        return true;
+    }
+
     /** keeps a text for later, where it lands on the screen; its width is the plain font's, so nothing moves */
     private float word(String s, float x, float y, float size, int color, Typeface tf, Paint.Align a) {
         p.setShader(null); p.setStyle(Paint.Style.FILL);
@@ -322,6 +497,15 @@ final class DashView extends View {
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(scale, scale);
+
+        if (race != null) {
+            hx = 0;
+            race();
+            pressed(SystemClock.uptimeMillis());
+            canvas.restore();
+            postInvalidateDelayed(race != null && race.phase == Racer.RUN || pressedHit != null ? 16 : 250);
+            return;
+        }
 
         Snapshot s = Monitor.latest;
         int accent = accent(s);
@@ -635,6 +819,8 @@ final class DashView extends View {
     }
 
     private void charging(Snapshot s, int A) {
+        // in pixel mode the car is there to be raced; the buttons on and around it are drawn later, so they go first
+        if (words != null && parkedNow()) hit(620 + E / 2, 250, 1330 + E / 2, 560, new Runnable() { public void run() { newRace(); } });
         long now = SystemClock.uptimeMillis();
         boolean live = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC;
         boolean v2l = s.state == Snapshot.State.V2L;
@@ -3435,6 +3621,7 @@ final class DashView extends View {
     public boolean onTouchEvent(MotionEvent e) {
         float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;   // the view's own drawing coordinates
         int act = e.getAction();
+        if (steer(act, x, y)) { removeCallbacks(again); pressedHit = null; invalidate(); return true; }
         if (act == MotionEvent.ACTION_DOWN) {   // shade what's under the finger straight away
             Hit h = find(x, y);
             pressedHit = h != null && h.run != null ? h : null;

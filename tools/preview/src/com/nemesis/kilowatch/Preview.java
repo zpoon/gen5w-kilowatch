@@ -459,6 +459,30 @@ public final class Preview {
         v.page = 4; { Snapshot was18 = Monitor.latest; Monitor.latest = energy(0, 62, 0, 125, now); Monitor.latest.park = true; shot(v, out, "18b-pixels-energy"); Monitor.latest = was18; } v.page = 1; shot(v, out, "18c-pixels-plan");
         v.page = 2; v.showDrives = true; shot(v, out, "18d-pixels-drives"); v.page = 3; v.section = 1; shot(v, out, "18e-pixels-settings");
         v.page = 0; v.height = 640; shot(v, out, "tb-pixels"); v.height = 720;
+        // the car, tapped: the race
+        Monitor.latest.time = System.currentTimeMillis();
+        tap(v, 980, 400); say("a tap on the pixel car opens the race", v.race != null);
+        shot(v, out, "19-race-ready");
+        tap(v, 960, 518); say("Start starts it", v.race.phase == com.nemesis.kilowatch.core.Racer.RUN);
+        com.nemesis.kilowatch.core.Racer g = v.race;
+        v.onTouchEvent(new MotionEvent(900, 600, MotionEvent.ACTION_DOWN)); say("a finger on the bottom lane steers there", g.to == 3);
+        v.onTouchEvent(new MotionEvent(900, 300, MotionEvent.ACTION_MOVE)); say("sliding it up steers back", g.to == 0 || g.to == 1);
+        for (int i = 0; i < 150; i++) { android.os.SystemClock.now += 16; if (i % 40 == 0) g.steer(i / 40); shot(v, null, null); }
+        shot(v, out, "19a-race");
+        for (int i = 0; i < 700 && g.phase == com.nemesis.kilowatch.core.Racer.RUN; i++) { android.os.SystemClock.now += 16; Monitor.latest.time = System.currentTimeMillis(); if (i % 30 == 0) g.steer(i / 30 % 4); shot(v, null, null); if (i == 400) shot(v, out, "19b-race"); }
+        v.height = 640; shot(v, out, "tb-race"); v.height = 720;
+        for (int i = 0; i < 9000 && g.phase == com.nemesis.kilowatch.core.Racer.RUN; i++) { android.os.SystemClock.now += 16; Monitor.latest.time = System.currentTimeMillis(); shot(v, null, null); }
+        android.os.SystemClock.now += 1000;
+        shot(v, out, "19c-race-over");
+        tap(v, 960, 518); say("Race again", v.race != g && v.race.phase == com.nemesis.kilowatch.core.Racer.RUN);
+        tap(v, 1790, 50); say("Leave goes back", v.race == null);
+        tap(v, 980, 400); boolean raced = v.race != null, parked = Monitor.latest.park, on = Monitor.latest.carOn;
+        Monitor.latest.park = false; Monitor.latest.carOn = true; shot(v, null, null);
+        say("shifting out of Park ends it", raced && v.race == null);
+        Monitor.latest.park = parked; Monitor.latest.carOn = on;
+        tap(v, 980, 400); raced = v.race != null; Monitor.latest.time -= 20000; shot(v, null, null);
+        say("so does no reading for 10 s", raced && v.race == null);
+        Monitor.latest.time += 20000;
         for (int i = 0; i < 7; i++) tap(v, 52, 54);
         say("and seven more take it back", !v.pixelMode);
         Monitor.latest = energy(20, 40, 0, 5, now); Monitor.latest.park = false;
