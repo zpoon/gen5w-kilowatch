@@ -2755,10 +2755,10 @@ final class DashView extends View {
         long age = Monitor.fixAge();
         final boolean fix = age < 600000;
         String why = "ok".equals(Monitor.gps) || Monitor.gps.startsWith("waiting") ? "no GPS position yet" : Monitor.gps;
-        String line = has ? "Saved: sent automatically when you arrive"
-            : fix ? "Not set: park here and save it" + (age > 60000 ? " (position from " + age / 60000 + " min ago)" : "")
+        String line = has ? "Saved: sent when you arrive"
+            : fix ? age > 60000 ? "Not set · position " + age / 60000 + " min old" : "Not set: park here and save it"
             : "Not set (" + why + ")";
-        text(line, 160, 548, 24, has ? CYAN : fix ? GREY : AMBER, regular, Paint.Align.LEFT);
+        text(fitW(line, 372, 24), 160, 548, 24, has ? CYAN : fix ? GREY : AMBER, regular, Paint.Align.LEFT);
         text("Radius", 160, 594, 24, DIM, regular, Paint.Align.LEFT);
         stepper(390, 586, e.radius + " m", 90, new Runnable() { public void run() { e.radius = clamp(e.radius - 50, 50, 1000); } },
             new Runnable() { public void run() { e.radius = clamp(e.radius + 50, 50, 1000); } });

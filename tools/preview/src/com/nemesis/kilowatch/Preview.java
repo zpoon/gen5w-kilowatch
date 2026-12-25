@@ -205,6 +205,14 @@ public final class Preview {
         tap(v, 1380, 578); tap(v, 1200, 420);   // Done; departures
         tap(v, 1432, 172); shot(v, out, "5g-departures-sheet");
         tap(v, 1380, 620); shot(v, out, "5-places-editing");
+        {   // the spot: saved, an older position, and none
+            double la = v.edit.lat, lo = v.edit.lon; long ft = Monitor.fixTime; String g = Monitor.gps;
+            v.edit.lat = 41; v.edit.lon = -72; shot(v, out, "5k-spot-saved"); v.edit.lat = la; v.edit.lon = lo;
+            Monitor.fixTime = System.currentTimeMillis() - 9 * 60000; shot(v, out, "5l-spot-old-position");
+            Monitor.fixTime = 0; Monitor.gps = "waiting for a fix"; shot(v, out, "5m-spot-no-gps");
+            Monitor.gps = "SecurityException: not allowed to use the location provider"; shot(v, out, "5n-spot-gps-error");
+            Monitor.fixTime = ft; Monitor.gps = g;
+        }
         // several places of the owner's own, with costs: Work is free, a friend's place
         int pw = Plans.add(ctx), pf = Plans.add(ctx), pg = Plans.add(ctx);
         com.nemesis.kilowatch.core.ChargePlan w = Plans.place(ctx, 1); w.rate = 0; Plans.savePlace(ctx, 1, w);
