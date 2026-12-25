@@ -458,6 +458,9 @@ public final class Preview {
         android.os.SystemClock.now += 1000;
         v.onTouchEvent(new MotionEvent(52 * 1, 158, MotionEvent.ACTION_DOWN)); shot(v, out, "0c-pressed");
         smooth(v, now);
+        { Snapshot was24 = Monitor.latest; v.page = 0; DashView.animations = false;
+            for (int soc : new int[] { 0, 20, 50, 79, 100 }) { Monitor.latest = Decoder.decode(ac(), now); Monitor.latest.soc = soc; shot(v, out, "24-level-" + soc); }
+            Monitor.latest = was24; DashView.animations = true; }
         DashView.animations = false;
         // home from anywhere
         v.page = 3; v.section = 2; tap(v, 52, 54); say("the bolt goes home", v.page == 0 && !v.pixelMode);

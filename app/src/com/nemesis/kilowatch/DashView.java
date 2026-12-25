@@ -1032,11 +1032,11 @@ final class DashView extends View {
      * heat shimmers rise through the pack.
      */
     private void heatPack(float x0, float y0, float cw, float ch, float gap, int lit, long now) {
-        float w = 6 * cw + 5 * gap, h = 2 * ch + gap;
+        float w = CELLS * cw + (CELLS - 1) * gap, h = 2 * ch + gap;
         for (int row = 0; row < 2; row++) {
-            for (int col = 0; col < 6; col++) {
+            for (int col = 0; col < CELLS; col++) {
                 boolean on = col < lit;
-                double ph = now / 1600.0 * 2 * Math.PI - Math.abs(col - 2.5) * 0.7 - row * 0.4;
+                double ph = now / 1600.0 * 2 * Math.PI - Math.abs(col - (CELLS - 1) / 2.0) * 0.7 - row * 0.4;
                 float wave = 0.5f + 0.5f * (float) Math.sin(ph);
                 r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
                 p.setColor(0xFF120D08); c.drawRoundRect(r, 7, 7, p);   // cover the charge colours
@@ -1077,11 +1077,13 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
-    /** the battery in the car, on the Charging and Energy pages: 2 rows of 6 lit to the level, a slow wave and the next one coming up while charging */
-    private void cells(Snapshot s, float x0, float y0, float cw, float ch, float gap, int A, long now, boolean live, boolean v2l) {
-        int lit = Float.isNaN(s.soc) ? 0 : Math.round(s.soc / 100f * 6);
+    /** the battery in the car, on the Charging and Energy pages: five pairs of 20 % each, the last filled as far as the level goes; a slow wave and the next one coming up while charging */
+    private void cells(Snapshot s, float x0, float y0, float w, float ch, float gap, int A, long now, boolean live, boolean v2l) {
+        float cw = (w - (CELLS - 1) * gap) / CELLS, level = Float.isNaN(s.soc) ? 0 : Math.max(0, Math.min(100, s.soc)) / 100f * CELLS;
+        int lit = (int) (level + 0.001f);
+        float part = level - lit;   // of the pair after the full ones
         for (int row = 0; row < 2; row++) {
-            for (int col = 0; col < 6; col++) {
+            for (int col = 0; col < CELLS; col++) {
                 boolean on = col < lit;
                 boolean filling = live && col == lit;
                 boolean draining = v2l && col == lit - 1;
@@ -1098,12 +1100,20 @@ final class DashView extends View {
                 p.setColor(on || filling ? tint(A, (int) (a * 255)) : 0x800E1A22);
                 c.drawRoundRect(r, 7, 7, p);
                 p.clearShadowLayer();
+                if (col == lit && part > 0.03f) {
+                    c.save();
+                    c.clipRect(r.left, r.top, r.left + cw * part, r.bottom);
+                    p.setColor(tint(A, 0xD8)); c.drawRoundRect(r, 7, 7, p);
+                    c.restore();
+                }
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(A, on ? 0xE6 : 0x55));
                 c.drawRoundRect(r, 7, 7, p); p.setStyle(Paint.Style.FILL);
             }
         }
-        if (heating(s)) heatPack(x0, y0, cw, ch, gap, lit, now);
+        if (heating(s)) heatPack(x0, y0, cw, ch, gap, Math.round(level), now);
     }
+
+    private static final int CELLS = 5;   // 20 % each: easier to read at a glance than sixths (a tester, 2026-12-25)
 
     private android.graphics.Bitmap carImg;
     private boolean carTried;
@@ -1141,7 +1151,7 @@ final class DashView extends View {
         }
 
         // centred on the car body: its outline in car_top.png spans rows 28-318 (centre 173 + CAR_T = 395)
-        cells(s, 786, 306, 60, 86, 6, A, now, live, v2l);
+        cells(s, 786, 306, 390, 86, 6, A, now, live, v2l);
 
         // cable to the charge port (rear right: top edge near the back), pulses while energy flows
         if (s.plugged || v2l) {
@@ -1366,7 +1376,7 @@ final class DashView extends View {
         if (carImg != null) { r.set(122, 205, 642, 472.5f); p.setColor(0xFFFFFFFF); p.setFilterBitmap(true); c.drawBitmap(carImg, null, r, p); }
         long now = SystemClock.uptimeMillis();
         boolean charging = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC, v2l = s.state == Snapshot.State.V2L;
-        cells(s, 241, PACK_T, 41, 58.8f, 4.1f, charging || v2l ? accent(s) : back ? GREEN : CYAN, now, charging, v2l);
+        cells(s, 241, PACK_T, 266.5f, 58.8f, 4.1f, charging || v2l ? accent(s) : back ? GREEN : CYAN, now, charging, v2l);
 
         if (flowOf != s || flowE != E) { ribbons(w, shift); flowOf = s; flowE = E; }
         float dt = Math.min(100, now - flowAt) / 1000f;
