@@ -212,8 +212,15 @@ public final class Preview {
         w = Plans.place(ctx, pf); w.name = "Gym"; w.rate = 0.35f; Plans.savePlace(ctx, pf, w);
         w = Plans.place(ctx, pg); w.name = "Cabin"; Plans.savePlace(ctx, pg, w);
         w = Plans.place(ctx, 0); w.rate = 0.14f; Plans.savePlace(ctx, 0, w);
-        tap(v, 300, 116 + 1 * 44 + 20);   // Work in the list
+        tap(v, 300, 116 + 1 * 62 + 28);   // Work in the list
         shot(v, out, "5b-places-many");
+        {   // as many as there can be: six rows, the last one turns the page
+            int had = Plans.count(v.getContext());
+            while (Plans.add(v.getContext()) >= 0) { }
+            shot(v, out, "5i-places-most"); tap(v, 340, 454); shot(v, out, "5j-places-most-next");
+            say("the places list turns the page", v.targets().size() > 6);
+            while (Plans.count(v.getContext()) > had) Plans.delete(v.getContext(), had - 1);
+        }
         // Home's cost: $0.14/kWh, free 9 AM-5 PM every day (solar)
         w = Plans.place(ctx, 0); w.tou.on = true; w.tou.start = 9 * 60; w.tou.end = 17 * 60; w.tou.rate = 0; Plans.savePlace(ctx, 0, w);
         tap(v, 300, 116 + 20);   // Home
@@ -232,6 +239,22 @@ public final class Preview {
         v.page = 2; shot(v, out, "6-history");
         tap(v, 900, 72); shot(v, out, "17-drives"); tap(v, 1200, 150); shot(v, out, "17b-drive"); v.height = 640; shot(v, out, "tb-drive"); v.height = 720;
         tap(v, 240, 656); tap(v, 1780, 72); shot(v, out, "17c-drives-older"); tap(v, 760, 72);
+        ChargePlan editWas = v.edit;
+        // near misses, held steppers, and a sheet keeping taps off what's under it
+        v.page = 1; v.planEdit = false; tap(v, 1794, 95); say("a tap 11 px under Edit opens edit mode", v.planEdit); v.planEdit = false;
+        tap(v, 1794, 20); say("and one above it", v.planEdit);
+        v.planEdit = true; tap(v, 1100, 508); v.planEdit = false; shot(v, null, null);
+        int ac = v.edit.acLimit;
+        v.onTouchEvent(new MotionEvent(694, 188, MotionEvent.ACTION_DOWN));
+        for (int i = 0; i < 10; i++) { v.posted.run(); shot(v, null, null); }
+        v.onTouchEvent(new MotionEvent(694, 188, MotionEvent.ACTION_UP));
+        say("held: 10 steps, none more on letting go", v.edit.acLimit == Math.max(50, ac - 10) && v.posted == null);
+        tap(v, 694, 188); say("tapped: one step", v.edit.acLimit == Math.max(50, ac - 11));
+        tap(v, 1200, 300); String was = v.edit.name; int lim = v.edit.acLimit; tap(v, 694, 188); say("a sheet keeps taps off the page under it", v.edit.acLimit == lim);
+        v.editing = false; v.placeSheet = 0; v.edit = editWas; v.page = 3; v.section = 2;
+        boolean remWas = v.getContext().getSharedPreferences("settings", 0).getBoolean("plugReminder", false);
+        tap(v, 800, 500); say("a switch's whole row works", v.getContext().getSharedPreferences("settings", 0).getBoolean("plugReminder", false) != remWas);
+        tap(v, 800, 500); v.section = 0; v.page = 2;
         tap(v, 1200, 150); shot(v, out, "7-session");
         v.session = null; tap(v, 1200, 208); shot(v, out, "7b-session-time-of-use");
         v.session = null;
@@ -428,6 +451,8 @@ public final class Preview {
         System.out.println("wrote " + out);
     }
 
+    static void say(String what, boolean ok) { System.out.println((ok ? "TAP ok   " : "AUDIT TAP FAIL ") + what); }
+
     static void tap(DashView v, float x, float y) {
         shot(v, null, null);   // hit targets come from the last frame
         v.onTouchEvent(new MotionEvent(x, y));
@@ -435,11 +460,30 @@ public final class Preview {
 
     static int audit;
 
+    /** tap targets: 56 px or more each way as drawn (a press counts out to DashView.TOUCH), and none over another */
+    static void taps(DashView v, String name) {
+        java.util.List<float[]> q = v.targets();
+        for (int i = 0; i < q.size(); i++) {
+            float[] a = q.get(i);
+            float w = a[2] - a[0], h = a[3] - a[1];
+            String at = (int) a[0] + "," + (int) a[1] + " " + (int) w + "x" + (int) h;
+            if (w < 56 || h < 56) { System.out.println("AUDIT " + name + ": small target: " + at); audit++; }
+            for (int j = 0; j < i; j++) {
+                float[] b = q.get(j);
+                float ow = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oh = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+                boolean inside = a[0] >= b[0] - 8 && a[2] <= b[2] + 8 && a[1] >= b[1] - 8 && a[3] <= b[3] + 8;
+                boolean popup = a[0] == 560 && a[1] == 24 || b[0] == 560 && b[1] == 24;   // it lies over the page
+                if (ow > 4 && oh > 4 && !inside && !popup) { System.out.println("AUDIT " + name + ": targets over each other: " + at + " and " + (int) b[0] + "," + (int) b[1] + " " + (int) (b[2] - b[0]) + "x" + (int) (b[3] - b[1])); audit++; }
+            }
+        }
+    }
+
     static void shot(DashView v, File dir, String name) {
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         android.graphics.Audit.start();
         v.onDraw(new Canvas(img));
         if (dir == null) return;
+        if (!name.equals("0b-transition")) taps(v, name);
         if (!name.equals("0b-transition")) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
         try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
     }
