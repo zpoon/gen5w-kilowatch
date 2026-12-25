@@ -640,7 +640,7 @@ public final class Preview {
             v.page = g[1]; java.util.List<BufferedImage> l = new java.util.ArrayList<BufferedImage>();
             for (int i = 0; i < 18; i++) { l.add(frame(v)); android.os.SystemClock.now += 16; }
             BufferedImage end = l.get(17);
-            int rail = 0, jump = 0, px = 700, py = 474;
+            int rail = 0, jump = 0, px = 1010, py = 466;
             for (BufferedImage f : l) for (int y = 0; y < v.height; y += 3) for (int x = 0; x < 102; x += 3) rail = Math.max(rail, off(f.getRGB(x, y), end.getRGB(x, y)));
             // a bare spot by the middle of the glow; the first frame has only the background there
             if (g[0] == 0 && g[1] == 4) { int last = l.get(0).getRGB(px, py); int first = off(last, end.getRGB(px, py)); for (BufferedImage f : l) { jump = Math.max(jump, off(last, f.getRGB(px, py))); last = f.getRGB(px, py); }
