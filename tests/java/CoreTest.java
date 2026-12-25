@@ -875,6 +875,8 @@ public class CoreTest {
         Style.Usual u = Style.usual(null, l, x);
         int[] p = Style.parts(x, u);
         check(p[Style.SPEED] > 20 && Math.abs(p[Style.STOPS]) < 6 && p[Style.CLIMATE] == 0 && p[0] + p[1] + p[2] + p[3] + p[4] == p[5], "style: faster: " + java.util.Arrays.toString(p));
+        float[] w = Style.steps(x, u);
+        check(Math.abs(w[0] + w[1] + w[2] + w[3] + w[4] - w[5]) < 0.001 && Math.abs(w[1] / w[0] * 100 - p[0]) < 0.6 && w[5] == x.kwh(), "style: the steps add up: " + java.util.Arrays.toString(w));
         check(Style.verdict(p, true).matches("Your driving used about \\d+% more, mostly by going faster\\."), "style: " + Style.verdict(p, true));
         check(Style.verdict(new int[] { -7, 1, 0, 0, 0, -6 }, false).equals("Speed and stops saved about 6%, mostly by going slower.")
             && Style.verdict(new int[] { 2, 8, 0, 0, 0, 10 }, true).equals("Your driving used about 10% more, mostly by speeding up and braking more.")

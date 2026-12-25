@@ -191,8 +191,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - Driving style (`core/Style`, 0.1.4; owner, 2026-12-25; a drive's Driving view): the car's speed (`ChargePort.speed`, the system service's `getVehicleSpeed`, a plain getter, taken as whole
   km/h: TO CHECK) once a second on its own thread (`Monitor.speed`) while READY and the drive log is on. Only sums are kept (CSV 17): never a speed, a top speed or a position, never
   in signals.csv; keep it so. Air (v2) and speeding up (rises of 5 km/h or more, a third lost) are worked out in Wh/km for a car of this size and compared with the owner's own usual on the same trip,
-  else all driving; with the measured climate, electronics and battery care, what's left is "Wind, hills, cold and load", so the parts add up to the drive's total. "Your driving" only against
+  else all driving; with the measured climate, what's left (wind, hills, cold, load) is "Everything else", with electronics and battery care, so the parts add up to the drive's total. Drawn as steps from the usual to this drive (`steps`, kWh; it was five bars round a middle, which left the adding up to the reader). "Your driving" only against
   the same trip, else "Speed and stops", as other roads aren't driving style. Shown only when the distance by speed is 75-115 % of the odometer (`Style.known`; 62 % would mean mph). Test: `CoreTest.style`.
+- Support (owner, 2026-12-25): Settings > Help and privacy, a card with codes for ko-fi.com/zpoon and github.com/sponsors/zpoon. Only there, on the owner's tap: no reminders.
 - Regular trips (`core/Trips`, 0.1.4; owner, 2026-12-24; History > Trips, a trip's page `trip`, and one line on the Charging page): a route is 3 or more drives between the same two
   named places, about as long (20 % or 1.5 km of the middle distance; others are detours, not counted); usual = the last 10. A drive on one is compared with that trip's others (`Trips.usual`),
   not with all driving. Before leaving (`Trips.next`, parked at a place, not charging): the usual outing from here, from leaving until back, by battery level (not the motors' Wh, whose regen is TO CHECK),

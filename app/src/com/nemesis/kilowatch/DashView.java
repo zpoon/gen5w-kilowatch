@@ -579,6 +579,7 @@ final class DashView extends View {
         if (placeSheet > 0 && edit != null && page == 1 && editing && s != null) placeSheet(ChargePlan.fromCar(s), s.fahrenheit);
         if (presetIdx >= 0 && presetEdit != null && page == 1 && !editing && s != null) presetSheet();
         if (tonightOpen) tonightSheet(s);
+        if (supportOpen) supportSheet();
         Sessions.Session a = Monitor.awaySession;
         if (a != null) away(a, s);
         else if (page == 0 && popupTitle == null && newsWanted()) news();
@@ -3244,7 +3245,50 @@ private void drive(Drives.Drive d) {
         text(Math.round(share * 100) + "%" + (Float.isNaN(usual) ? " came back" : ", usual " + Math.round(usual * 100) + "%"), end, yy + 28, 24, DIM, regular, Paint.Align.RIGHT);
     }
 
-    private static final String[] PARTS = { "Speed", "Speeding up and braking", "Climate", "Electronics, battery care", "Wind, hills, cold and load" };
+    private static final String[] STEPS = { "Your usual", "Speed", "Starts and stops", "Climate", "Everything else", "This drive" };
+
+    /** from the usual to this drive, a step for each thing that changed it: up used more, down less */
+    private void steps(float[] v, boolean same, float end) {
+        float l = 692, top = 214, bottom = 408, col = (end - l) / 6, wide = Math.min(132, col - 36);
+        // the scale shows the steps: the two totals are cut off below, and fade out to say so
+        float lo = Math.min(v[0], v[5]), hi = Math.max(v[0], v[5]), at = v[0];
+        for (int i = 1; i < 5; i++) { at += v[i]; lo = Math.min(lo, at); hi = Math.max(hi, at); }
+        float least = Math.max(0.05f, Math.abs(v[0]) * 0.12f);
+        if (hi - lo < least) { float m = (hi + lo) / 2; lo = m - least / 2; hi = m + least / 2; }
+        float px = (bottom - top - 56) / (hi - lo);
+        // the two that are down to the driver, together
+        r.set(l + col + 4, 154, l + 3 * col - 4, 450); p.setStyle(Paint.Style.FILL); p.setColor(0x1A5CD3F2); c.drawRoundRect(r, 12, 12, p);
+        text(same ? "How you drove" : "Speed and roads", l + 2 * col, 184, 24, CYAN, regular, Paint.Align.CENTER);
+        at = v[0];
+        for (int i = 0; i < 6; i++) {
+            float x = l + col * (i + 0.5f), was = at;
+            boolean whole = i == 0 || i == 5;
+            if (whole) at = v[i]; else at += v[i];
+            float y = top + (hi - at) * px, y0 = whole ? bottom : top + (hi - was) * px;
+            boolean some = !whole && Math.abs(v[i]) >= Math.max(0.02f, Math.abs(v[0]) * 0.02f);
+            int color = whole ? TEXT : !some ? TEXT : v[i] > 0 ? AMBER : GREEN;
+            if (i > 0) {   // on from the one before
+                float y1 = top + (hi - (i == 5 ? at : was)) * px;
+                p.setColor(0xFF4A6570);
+                for (float q = x - col + wide / 2 + 3; q < x - wide / 2 - 2; q += 9) c.drawRect(q, y1 - 1, Math.min(q + 5, x - wide / 2 - 2), y1 + 1, p);
+            }
+            r.set(x - wide / 2, Math.min(y, y0) - (whole ? 0 : 2), x + wide / 2, Math.max(y, y0) + (whole ? 0 : 2));
+            if (whole) {
+                int cc = i == 0 ? 0xFF5E7E8C : 0xFF2AA3C7;
+                p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(0, y, 0, bottom, cc, tint(cc, 0x10), Shader.TileMode.CLAMP));
+                c.drawRoundRect(r, 6, 6, p); p.setShader(null);
+                p.setColor(0xFF0A151A);   // a break: the bar goes on further down than drawn
+                for (int k = 0; k < 2; k++) {
+                    float b = bottom - 30 + k * 12;
+                    path.reset(); path.moveTo(x - wide / 2 - 2, b + 5); path.lineTo(x + wide / 2 + 2, b - 5); path.lineTo(x + wide / 2 + 2, b); path.lineTo(x - wide / 2 - 2, b + 10); path.close();
+                    c.drawPath(path, p);
+                }
+            } else { p.setColor(some ? color : 0xFF7F98A3); c.drawRoundRect(r, 4, 4, p); }
+            String say = whole ? Format.num(v[i], 1) + " kWh" : (v[i] >= 0.005f ? "+" : v[i] <= -0.005f ? "\u2212" : "") + Format.num(Math.abs(v[i]), 2);
+            text(say, x, whole || v[i] >= 0 ? r.top - 10 : r.bottom + 28, 26, color, medium, Paint.Align.CENTER);
+            text(STEPS[i], x, 438, 24, whole || i <= 2 ? TEXT : DIM, regular, Paint.Align.CENTER);
+        }
+    }
 
     /** how it was driven, and whether that helped (core/Style) */
     private void driving(Snapshot s, Drives.Drive d, float end) {
@@ -3267,23 +3311,7 @@ private void drive(Drives.Drive d) {
             int[] v = Style.parts(d, us);
             int by = v[Style.SPEED] + v[Style.STOPS];
             text(Style.verdict(v, same), 692, 130, 26, Math.abs(by) < 4 ? TEXT : by > 0 ? AMBER : GREEN, regular, Paint.Align.LEFT);
-            // more to the right of the middle, less to the left
-            float bl = 1080, br = end - 120, mid = (bl + br) / 2, max = 10;
-            for (int i = 0; i < 5; i++) max = Math.max(max, Math.abs(v[i]));
-            text("less energy than usual", mid - 16, 182, 24, DIM, regular, Paint.Align.RIGHT);
-            text("more", mid + 16, 182, 24, DIM, regular, Paint.Align.LEFT);
-            for (int i = 0; i < 5; i++) {
-                float yy = 220 + i * 50, w = (br - bl) / 2 * Math.abs(v[i]) / max;
-                boolean mine = i <= Style.STOPS, some = Math.abs(v[i]) >= 3;
-                int color = !some ? CYAN : v[i] > 0 ? AMBER : GREEN;
-                text(PARTS[i], 692, yy + 9, 26, mine ? TEXT : DIM, regular, Paint.Align.LEFT);
-                p.setStyle(Paint.Style.FILL); p.setColor(0xFF0F1D24); r.set(bl, yy - 14, br, yy + 14); c.drawRoundRect(r, 6, 6, p);
-                p.setColor(mine ? color : tint(color, 0x88));
-                if (v[i] > 0) r.set(mid, yy - 14, mid + Math.max(4, w), yy + 14); else r.set(mid - Math.max(4, w), yy - 14, mid, yy + 14);
-                if (v[i] != 0) c.drawRoundRect(r, 4, 4, p);
-                text((v[i] > 0 ? "+" : v[i] < 0 ? "\u2212" : "") + Math.abs(v[i]) + "%", end, yy + 10, 28, some ? color : TEXT, regular, Paint.Align.RIGHT);
-            }
-            p.setColor(0xFFF2FBFE); r.set(mid - 1.5f, 196, mid + 1.5f, 444); c.drawRoundRect(r, 1.5f, 1.5f, p);
+            steps(Style.steps(d, us), same, end);
         }
         float top = us == null ? 176 : 466, w = (end - 692 - 3 * 14) / 4;
         Style o = us == null ? null : us.style;
@@ -3298,14 +3326,23 @@ private void drive(Drives.Drive d) {
         int[] shade = { 0xFF2AA3C7, 0xFF3FC9A0, 0xFFC6E84E };
         String[] name = s.miles ? new String[] { "under 30 mph", "30 to 55", "over 55" } : new String[] { "under 50 km/h", "50 to 90", "over 90" };
         float kx = 692;
+        if (o != null) {   // the usual under it, thinner
+            double[] op = { o.town, o.road, Math.max(0, o.km - o.town - o.road) };
+            float ox = 692;
+            for (int i = 0; i < 3; i++) {
+                float pw = (float) (room * op[i] / o.km);
+                p.setStyle(Paint.Style.FILL); p.setColor(tint(shade[i], 0x77));
+                if (pw >= 1) { r.set(ox, by + 20, ox + pw, by + 26); c.drawRoundRect(r, 3, 3, p); ox += pw + 2; }
+            }
+        }
         for (int i = 0; i < 3; i++) {
             float pw = (float) (room * part[i] / y.km);
             p.setStyle(Paint.Style.FILL); p.setColor(shade[i]);
             if (pw >= 1) { r.set(at, by, at + pw, by + 16); c.drawRoundRect(r, 4, 4, p); at += pw + 2; }
-            r.set(kx, by + 30, kx + 16, by + 46); c.drawRoundRect(r, 4, 4, p);
-            kx += 26 + text(name[i] + ": " + Math.round(part[i] / y.km * 100) + "%", kx + 26, by + 46, 24, DIM, regular, Paint.Align.LEFT) + 28;
+            r.set(kx, by + 40, kx + 16, by + 56); c.drawRoundRect(r, 4, 4, p);
+            kx += 26 + text(name[i] + ": " + Math.round(part[i] / y.km * 100) + "%", kx + 26, by + 56, 24, DIM, regular, Paint.Align.LEFT) + 28;
         }
-        text(us == null ? "" : "Estimated. Traffic and roads count too.", end, by + 46, 24, GREY, regular, Paint.Align.RIGHT);
+        text(us == null ? "" : "Estimated. Thin bar: your usual", end, by + 56, 24, GREY, regular, Paint.Align.RIGHT);
     }
 
     /** the usual count over this drive's distance */
@@ -3893,9 +3930,37 @@ private void session(Sessions.Session x) {
             + "on the CarPlay hotspot. Works only while the head unit is awake.", 664, 634, 930 + E, 24, GREY);
     }
 
+    boolean supportOpen;   // Settings > Help and privacy
+    private boolean[][] koFi, sponsors;
+
+    /** where to support the project: codes for a phone, as the head unit has no browser to open them in */
+    private void supportSheet() {
+        p.setColor(0xC8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, null);
+        r.set(420, 60, 1500, 660); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(420, 60, 1500, 660);
+        text("Support Kilowatch", 468, 128, 36, TEXT, light, Paint.Align.LEFT);
+        text("It's free and stays free. If it's useful to you, you can chip in here. Thank you!", 468, 170, 26, DIM, regular, Paint.Align.LEFT);
+        if (koFi == null) {
+            koFi = Qr.encode("https://ko-fi.com/zpoon".getBytes(), -1);
+            sponsors = Qr.encode("https://github.com/sponsors/zpoon".getBytes(), -1);
+        }
+        String[][] w = { { "Ko-fi", "ko-fi.com/zpoon" }, { "GitHub Sponsors", "github.com/sponsors/zpoon" } };
+        for (int i = 0; i < 2; i++) {
+            float x = i == 0 ? 690 : 1230;
+            if (words == null) qrCode(c, i == 0 ? koFi : sponsors, x - 130, 206, 260);   // in pixel mode the address does
+            text(w[i][0], x, 512, 30, TEXT, regular, Paint.Align.CENTER);
+            text(w[i][1], x, 548, 26, CYAN, regular, Paint.Align.CENTER);
+        }
+        text("Scan with your phone", 468, 626, 24, GREY, regular, Paint.Align.LEFT);
+        button("Done", 1290, 580, 1460, 644, true, true, new Runnable() { public void run() { supportOpen = false; } });
+    }
+
     private float[] qrAt;   // pixel mode: where the page's code goes, on the screen
 
-    private void qrCode(Canvas on, float l, float t, float size) {
+    private void qrCode(Canvas on, float l, float t, float size) { qrCode(on, qr, l, t, size); }
+
+    private void qrCode(Canvas on, boolean[][] qr, float l, float t, float size) {
         float m = size / (qr.length + 8);
         p.setShader(null); p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFFFFFFF); r.set(l, t, l + size, t + size); on.drawRoundRect(r, 10, 10, p);
@@ -3974,7 +4039,8 @@ private void session(Sessions.Session x) {
 
     private void secHelp(final Context ctx, Snapshot s) {
         text("Kilowatch " + Cloud.version(ctx), 664, 150, 30, TEXT, regular, Paint.Align.LEFT);
-        text("Open source (AGPL-3.0). Report problems at github.com/zpoon/gen5w-kilowatch", 664, 182, 26, DIM, regular, Paint.Align.LEFT);
+        text("Open source, by zpoon: github.com/zpoon/gen5w-kilowatch", 664, 182, 26, DIM, regular, Paint.Align.LEFT);
+        button("Support", 1470 + E, 126, 1630 + E, 186, false, true, new Runnable() { public void run() { supportOpen = true; } });
         button("What's new", 1646 + E, 126, 1856 + E, 186, false, true, new Runnable() { public void run() { newsDue = true; page = 0; } });
         p.setColor(0xFF1E2731); c.drawRect(664, 214, 1856 + E, 215, p);
         text("Save logs to USB", 664, 256, 30, TEXT, regular, Paint.Align.LEFT);

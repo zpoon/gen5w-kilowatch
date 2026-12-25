@@ -149,6 +149,14 @@ public final class Style {
         return o;
     }
 
+    /** the same in kWh over this drive: {usual, speed, starts and stops, climate, everything else, this drive}; the first five add up to the last */
+    public static float[] steps(Drives.Drive d, Usual u) {
+        float was = u.perKm(), km = d.km(), usual = was * km / 1000;
+        float sp = (float) (d.style.air() - u.style.air()) * km / 1000, st = (float) (d.style.again() - u.style.again()) * km / 1000;
+        float cl = (d.wh[1] - u.wh[2] / u.wh[0] * km) / 1000;
+        return new float[] { usual, sp, st, cl, d.kwh() - usual - sp - st - cl, d.kwh() };
+    }
+
     /** one line on whether the driving helped */
     public static String verdict(int[] p, boolean sameTrip) {
         int by = p[SPEED] + p[STOPS];

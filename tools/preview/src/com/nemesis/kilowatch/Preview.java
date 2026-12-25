@@ -494,6 +494,8 @@ public final class Preview {
         {
             v.pixelMode = false; v.page = 3; v.section = 5; v.remotePage = 0; v.popupTitle = null; Monitor.latest = Decoder.decode(ac(), now);
             int had = Monitor.drives.history().size();
+            tap(v, 1550, 156); say("Support opens", v.supportOpen); shot(v, out, "20c-support"); v.height = 640; shot(v, out, "tb-support"); v.height = 720;
+            tap(v, 1375, 612); say("and closes", !v.supportOpen);
             tap(v, 1640, 382); say("Delete drives asks first", had > 0 && Monitor.drives.history().size() == had);
             shot(v, out, "20-help-delete-drives");
             android.os.SystemClock.now += 7000;
