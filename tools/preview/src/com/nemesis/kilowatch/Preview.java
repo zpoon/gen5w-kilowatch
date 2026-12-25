@@ -488,6 +488,7 @@ public final class Preview {
         Monitor.latest = energy(20, 40, 0, 5, now); Monitor.latest.park = false;
         for (int i = 0; i < 8; i++) tap(v, 52, 54);
         say("not while driving", !v.pixelMode);
+        trips(v, out, ctx, now);
         // Help and privacy: the drive log
         {
             v.pixelMode = false; v.page = 3; v.section = 5; v.remotePage = 0; v.popupTitle = null; Monitor.latest = Decoder.decode(ac(), now);
@@ -538,6 +539,42 @@ public final class Preview {
                 boolean popup = a[0] == 560 && a[1] == 24 || b[0] == 560 && b[1] == 24;   // it lies over the page
                 if (ow > 4 && oh > 4 && !inside && !popup) { System.out.println("AUDIT " + name + ": targets over each other: " + at + " and " + (int) b[0] + "," + (int) b[1] + " " + (int) (b[2] - b[0]) + "x" + (int) (b[3] - b[1])); audit++; }
             }
+        }
+    }
+
+    static void trips(DashView v, File out, android.content.Context ctx, long now) throws Exception {
+        // regular trips: four weeks, leaving an hour from now each day; the last one cold
+        {
+            Monitor.FileStore fs = new Monitor.FileStore(ctx.getFilesDir());
+            StringBuilder db = new StringBuilder();
+            float odo = 9000;
+            for (int day = 28; day >= 1; day--) {
+                float soc = 80;
+                String[][] legs = day % 7 == 3 ? new String[][] { { "Home", "Mom's house", "48" }, { "Mom's house", "Home", "48.4" } } : new String[][] { { "Home", "Work", day == 9 ? "30" : "21.4" }, { "Work", "Home", "21.6" } };
+                for (int k = 0; k < 2; k++) {
+                    float km = Float.parseFloat(legs[k][2]); long at = now - day * 86400000L + 3600000L + k * 9 * 3600000L;
+                    int m = (int) (km * (150 + day * 13 % 25)), c0 = (int) (km * (day == 1 && k == 0 ? 85 : 18 + (28 - day))), e0 = (int) (km * 9), b0 = day % 6 == 0 && k == 0 ? 500 : 0;
+                    float use = (m + c0 + e0 + b0) / 774f;
+                    db.append(at + "," + (at + (long) (km * 95000)) + "," + odo + "," + (odo + km) + "," + soc + "," + (soc - use) + "," + m + "," + c0 + "," + e0 + "," + b0 + "," + (day == 1 ? -9 : 12 - (28 - day) / 2) + ",0.1420," + legs[k][0] + "," + legs[k][1] + "\n");
+                    odo += km; soc -= use + 0.5f;
+                }
+            }
+            fs.write(com.nemesis.kilowatch.core.Drives.LOG, db.toString());
+            Monitor.drives = new com.nemesis.kilowatch.core.Drives(fs);
+            v.pixelMode = false; v.page = 0; v.popupTitle = null; Monitor.notice = null; Monitor.awaySession = null;
+            String placeWas = Monitor.place; Monitor.place = "Home";
+            Snapshot home = Decoder.decode(ac().set("CHG_STS", 0).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0).set("MICOM_GEAR_P", 1), now);
+            Monitor.latest = home; shot(v, out, "21-before-leaving");
+            float soc = home.soc; home.soc = 21; shot(v, out, "21b-before-leaving-low"); home.soc = soc;
+            v.height = 640; shot(v, out, "tb-before-leaving"); v.height = 720;
+            v.page = 2; v.session = null; v.drive = null; v.trip = null; shot(v, null, null);
+            tap(v, 1068, 72); say("the Trips tab", v.showTrips); shot(v, out, "22-trips");
+            tap(v, 1200, 160); say("a trip opens", v.trip != null); shot(v, out, "22b-trip");
+            v.height = 640; shot(v, out, "tb-trip"); v.height = 720;
+            tap(v, 1800, 400); say("its last drive opens", v.drive != null); shot(v, out, "22c-trip-drive");
+            tap(v, 240, 656); say("Back: the trip again", v.drive == null && v.trip != null);
+            tap(v, 240, 656); say("Back: the list", v.trip == null && v.showTrips);
+            Monitor.place = placeWas;
         }
     }
 

@@ -33,6 +33,7 @@ import com.nemesis.kilowatch.core.Sessions;
 import com.nemesis.kilowatch.core.PackSize;
 import com.nemesis.kilowatch.core.Precondition;
 import com.nemesis.kilowatch.core.Racer;
+import com.nemesis.kilowatch.core.Trips;
 import com.nemesis.kilowatch.core.Snapshot;
 
 import java.util.ArrayList;
@@ -551,6 +552,7 @@ final class DashView extends View {
         if (page == 3) settings(s);
         else if (page == 2 && session != null) session(session);
         else if (page == 2 && drive != null) drive(drive);
+        else if (page == 2 && trip != null && tripRoute() != null) trip(tripRoute());
         else if (page == 2) history();
         else if (s == null) waiting();
         else if (page == 0) charging(s, accent);
@@ -601,6 +603,7 @@ final class DashView extends View {
         int k = page * 1000;
         if (page == 1 && editing) k += 1;
         if (page == 2 && (session != null || drive != null)) k += 1;
+        if (page == 2 && trip != null) k += 3;
         if (page == 3) k += section * 10 + remotePage;
         return k;
     }
@@ -773,7 +776,7 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(k, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; placeSheet = 0; costEdit = false; remotePage = 0; session = null; drive = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; planEdit = false; sessionFromCharging = false; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; placeSheet = 0; costEdit = false; remotePage = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; planEdit = false; sessionFromCharging = false; } });
         }
     }
 
@@ -919,6 +922,13 @@ final class DashView extends View {
         if (SmartCharge.tonight(getContext()) != null && s.plugged) {
             chip("Tonight's plan", 552 + t1w + 20, 88, 552 + t1w + 220, 146, true, new Runnable() { public void run() { tonightOpen = true; } });
         }
+        // before leaving: what the usual outing from here takes (core/Trips), and what would be left
+        final Trips.Next nx = live || v2l ? null : nextTrip(s);
+        if (nx != null) {
+            int back = nx.back(s.soc);
+            boolean low = back < 15;
+            text(fitW(nx.to + " and back: about " + nx.need + "%, " + (back < 5 ? "charge first" : (low ? "back with only " : "back with ") + back + "%"), 860, 26), 552, 172, 26, low ? AMBER : CYAN, regular, Paint.Align.LEFT);
+        }
         shift(E / 2);
         car(s, A, now, live, v2l);
         String said = Monitor.notice;
@@ -985,7 +995,7 @@ final class DashView extends View {
             text(st[4], 1482, 656, 26, GREY, regular, Paint.Align.LEFT);
             if (last != null) {
                 text("Details \u203a", 1870, 490, 24, DIM, medium, Paint.Align.RIGHT);
-                hit(1456, 452, 1896, 696, new Runnable() { public void run() { page = 2; session = last; drive = null; sessionFromCharging = true; } });
+                hit(1456, 452, 1896, 696, new Runnable() { public void run() { page = 2; session = last; drive = null; trip = null; sessionFromCharging = true; } });
             }
         } else {
             label("Estimated range", 1482, 490);
@@ -2807,8 +2817,9 @@ final class DashView extends View {
 
         card(664, 24, 1896 + E, 696);
         chip("Charges", 700, 40, 846, 102, !showDrives, new Runnable() { public void run() { showDrives = false; } });
-        chip("Drives", 858, 40, 994, 102, showDrives, new Runnable() { public void run() { showDrives = true; drivesFrom = 0; } });
-        if (showDrives) { drives(); return; }
+        chip("Drives", 858, 40, 994, 102, showDrives && !showTrips, new Runnable() { public void run() { showDrives = true; showTrips = false; drivesFrom = 0; } });
+        chip("Trips", 1006, 40, 1130, 102, showDrives && showTrips, new Runnable() { public void run() { showDrives = showTrips = true; } });
+        if (showDrives) { if (showTrips) trips(); else drives(); return; }
         if (h == null || h.isEmpty()) {
             text("None yet: sessions show here once the car has charged.", 700, 150, 26, DIM, regular, Paint.Align.LEFT);
             return;
@@ -2835,6 +2846,139 @@ final class DashView extends View {
     // ------------------------------------------------------------ the drive log (core/Drives)
 
     boolean showDrives;                                  // History lists drives, not charges
+    boolean showTrips;                                   // ... or the regular trips among them (core/Trips)
+    String trip;                                         // one opened: "from\nto"
+    private List<Trips.Route> routesAre;
+    private int routesN = -1;
+    private long routesAt;
+
+    private List<Trips.Route> routes() {
+        List<com.nemesis.kilowatch.core.Drives.Drive> l = Monitor.drives == null ? new ArrayList<com.nemesis.kilowatch.core.Drives.Drive>() : Monitor.drives.history();
+        long now = System.currentTimeMillis();
+        if (routesAre == null || routesN != l.size() || Math.abs(now - routesAt) > 3600000) {
+            routesAre = Trips.routes(l, now);
+            routesN = l.size(); routesAt = now;
+        }
+        return routesAre;
+    }
+
+    private Trips.Route tripRoute() {
+        for (Trips.Route r : routes()) if ((r.from + "\n" + r.to).equals(trip)) return r;
+        return null;
+    }
+
+    private static String over(int pc) { return Math.abs(pc) < 8 ? "about usual" : Math.abs(pc) + "% " + (pc > 0 ? "more" : "less"); }
+    private static int overColor(int pc) { return pc >= 8 ? AMBER : pc <= -8 ? GREEN : DIM; }
+
+    /** History > Trips: the regular ones, with what they usually take and how the last one went */
+    private void trips() {
+        Snapshot s = Monitor.latest;
+        List<Trips.Route> l = routes();
+        if (l.isEmpty() || s == null) {
+            wrap(prefs().getBoolean("driveLog", true) ? "None yet. A trip shows here after " + Trips.MIN + " drives between the same two of your places, each with its spot saved."
+                : "The drive log is off (Settings > Help and privacy).", 700, 150, 1100 + E, 26, DIM);
+            return;
+        }
+        text("What each one usually takes", 1856 + E, 84, 24, GREY, regular, Paint.Align.RIGHT);
+        float y = 156;
+        for (int i = 0; i < l.size() && i < 6; i++, y += 90) {
+            final Trips.Route t = l.get(i);
+            com.nemesis.kilowatch.core.Drives.Drive d = t.last();
+            float[] u = Trips.usual(t, d);
+            text(fitW(t.from + " \u2192 " + t.to, 420 + E / 3, 30), 700, y, 30, TEXT, regular, Paint.Align.LEFT);
+            text(t.runs.size() + " drives \u00b7 " + Format.num(s.miles ? t.km / 1.609344f : t.km, 1) + " " + Format.unit(s), 700, y + 32, 24, DIM, regular, Paint.Align.LEFT);
+            text(Format.num(t.kwh(), 1) + " kWh", 1290 + E / 3, y, 30, TEXT, regular, Paint.Align.RIGHT);
+            text(Format.efficiency(s, t.usual[0], t.usual[0] * t.kwh() / t.km), 1290 + E / 3, y + 32, 24, DIM, regular, Paint.Align.RIGHT);
+            splitBar(new float[] { t.usual[1], t.usual[2], t.usual[3], t.usual[4] }, 1340 + E / 2, 1540 + E / 2, y - 12, y + 4);
+            if (u != null) {
+                int pc = Trips.more(u, d);
+                text("Last: " + over(pc), 1856 + E, y, 26, overColor(pc), regular, Paint.Align.RIGHT);
+                text(Format.day(d.start), 1856 + E, y + 32, 24, DIM, regular, Paint.Align.RIGHT);
+            }
+            p.setColor(0xFF1E2731); c.drawRect(700, y + 47, 1856 + E, y + 48, p);
+            hit(700, y - 42, 1856 + E, y + 47, new Runnable() { public void run() { trip = t.from + "\n" + t.to; } });
+        }
+    }
+
+    /** one regular trip: what it usually takes, and its last drives side by side */
+    private void trip(Trips.Route t) {
+        Snapshot s = Monitor.latest;
+        if (s == null) { waiting(); return; }
+        float u = s.miles ? 1.609344f : 1;
+        card(128, 24, 640, 696);
+        text(fitW(t.from + " \u2192 " + t.to, 448, 34), 160, 84, 34, TEXT, light, Paint.Align.LEFT);
+        text(t.runs.size() + " drives" + (t.detours > 0 ? ", " + t.detours + " more another way" : ""), 160, 120, 26, CYAN, regular, Paint.Align.LEFT);
+        float y = 186;
+        row("Usual energy", Format.num(t.kwh(), 1) + " kWh", 160, 608, y, TEXT, null); y += 56;
+        row("Efficiency", Format.efficiency(s, t.km, t.kwh()), 160, 608, y, TEXT, null); y += 56;
+        row("Distance", Format.num(t.km / u, 1) + " " + Format.unit(s), 160, 608, y, TEXT, null); y += 56;
+        row("Time", Math.max(1, Math.round(t.ms / 60000f)) + " min", 160, 608, y, TEXT, null); y += 56;
+        if (!Float.isNaN(t.rate)) { row("Cost", "about " + Format.money(Math.max(0, t.kwh()) * t.rate), 160, 608, y, TEXT, null); y += 56; }
+        com.nemesis.kilowatch.core.Drives.Drive best = null;
+        for (com.nemesis.kilowatch.core.Drives.Drive d : t.runs) if (d.kwh() > 0 && (best == null || d.kwh() / d.km() < best.kwh() / best.km())) best = d;
+        if (best != null) row("Best", Format.num(best.kwh(), 1) + " kWh, " + Format.day(best.start), 160, 608, y, TEXT, null);
+        button("Back", 160, 622, 320, 686, false, true, new Runnable() { public void run() { trip = null; showDrives = showTrips = true; } });
+
+        card(664, 24, 1896 + E, 696);
+        float end = 1856 + E, l = 760, top = 200, bottom = 560;
+        final com.nemesis.kilowatch.core.Drives.Drive last = t.last();
+        text("Its last drives", 700, 84, 32, TEXT, regular, Paint.Align.LEFT);
+        float[] us = Trips.usual(t, last);
+        text(us == null ? "" : fitW("Last time: " + tripWhy(us, last), 1150 + E, 26), 700, 122, 26, DIM, regular, Paint.Align.LEFT);
+        int n = Math.min(12, t.runs.size()), from = t.runs.size() - n;
+        float max = 0.1f, line = t.kwh();
+        for (int i = from; i < t.runs.size(); i++) { float q = 0; for (float v : t.runs.get(i).wh) q += Math.max(0, v); max = Math.max(max, q / 1000); }
+        max = Math.max(max, line) * 1.05f;
+        float step = (end - l) / 12f, wide = Math.min(56, step - 20);
+        text("0", l - 14, bottom + 8, 24, GREY, regular, Paint.Align.RIGHT);
+        text(Format.num(max, 1), l - 14, top + 8, 24, GREY, regular, Paint.Align.RIGHT);
+        text("kWh", 700, 170, 24, GREY, regular, Paint.Align.LEFT);
+        p.setColor(0xFF1E2C38); c.drawRect(l, bottom, end, bottom + 1, p); c.drawRect(l, top, end, top + 1, p);
+        for (int i = 0; i < n; i++) {
+            final com.nemesis.kilowatch.core.Drives.Drive d = t.runs.get(from + i);
+            float x = l + step * (i + 0.5f), b = bottom;
+            for (int k = 0; k < 4; k++) {
+                if (d.wh[k] <= 0) continue;
+                float h = (bottom - top) * d.wh[k] / 1000 / max;
+                p.setColor(USE[k]);
+                if (h > 3) c.drawRect(x - wide / 2, b - h + 2, x + wide / 2, b, p); else c.drawRect(x - wide / 2, b - h, x + wide / 2, b, p);
+                b -= h;
+            }
+            text(Format.day(d.start), x, bottom + 32, 24, DIM, regular, Paint.Align.CENTER);
+            if (!Float.isNaN(d.outC)) text(Format.temp(s, Math.round(d.outC)), x, bottom + 62, 24, AMBER, regular, Paint.Align.CENTER);
+            hit(l + step * i, top - 20, l + step * (i + 1), bottom + 70, new Runnable() { public void run() { drive = d; } });
+        }
+        float ly = bottom - (bottom - top) * line / max;
+        p.setColor(0xFFF2FBFE);
+        for (float x = l; x < end; x += 18) c.drawRect(x, ly - 1.5f, Math.min(end, x + 10), ly + 1.5f, p);
+        // what the colours are
+        float kx = 700;
+        for (int k = 0; k < 4; k++) {
+            r.set(kx, 652, kx + 16, 668); p.setColor(USE[k]); c.drawRoundRect(r, 4, 4, p);
+            kx += 28 + text(com.nemesis.kilowatch.core.Power.NAMES[k], kx + 26, 668, 24, DIM, regular, Paint.Align.LEFT) + 26;
+        }
+        text("White line: usual", end, 668, 24, DIM, regular, Paint.Align.RIGHT);
+    }
+
+    /** "8.1 kWh, usually 6.9: 17% more than usual, mostly climate." */
+    private static String tripWhy(float[] us, com.nemesis.kilowatch.core.Drives.Drive d) {
+        String w = com.nemesis.kilowatch.core.Drives.why(d, us);
+        return Format.num(d.kwh(), 1) + " kWh, usually " + Format.num(Trips.usualKwh(us, d), 1) + (w.isEmpty() || w.startsWith("About") ? "." : ": " + w);
+    }
+
+    private Trips.Next nextIs;
+    private String nextKey;
+
+    /** parked at one of the owner's places: the usual next outing from here, or null */
+    private Trips.Next nextTrip(Snapshot s) {
+        if (Monitor.drives == null || Monitor.place.isEmpty() || Float.isNaN(s.soc) || !(s.park || !s.carOn)) return null;
+        String k = Monitor.place + "/" + Monitor.drives.history().size() + "/" + s.time / 600000;
+        if (!k.equals(nextKey)) {
+            nextKey = k;
+            nextIs = Trips.next(Monitor.drives.history(), Monitor.place, s.time, java.util.TimeZone.getDefault());
+        }
+        return nextIs;
+    }
     com.nemesis.kilowatch.core.Drives.Drive drive;       // one opened
     private int chargesFrom;
     private int drivesFrom;                              // how many newer ones are paged past
@@ -2906,8 +3050,10 @@ final class DashView extends View {
         float end = 1856 + E;
         text("Where the energy went", 700, 84, 32, TEXT, regular, Paint.Align.LEFT);
         text(Format.efficiency(s, d.km(), d.kwh()), end, 84, 32, TEXT, regular, Paint.Align.RIGHT);
-        float[] us = com.nemesis.kilowatch.core.Drives.usual(Monitor.drives.history(), d, 480);
-        String why = com.nemesis.kilowatch.core.Drives.why(d, us);
+        // one of a regular trip: against that trip's other drives, else against all of them
+        float[] same = Trips.usual(Trips.of(routes(), d), d);
+        float[] us = same != null ? same : com.nemesis.kilowatch.core.Drives.usual(Monitor.drives.history(), d, 480);
+        String why = same != null ? tripWhy(same, d) : com.nemesis.kilowatch.core.Drives.why(d, us);
         text(why.isEmpty() ? (us == null ? "Compared with your usual once there are more drives." : "") : why, 700, 122, 26, why.isEmpty() ? GREY : DIM, regular, Paint.Align.LEFT);
         splitBar(d.wh, 700, end, 152, 192);
         // per distance, this drive over the usual
@@ -2930,7 +3076,7 @@ final class DashView extends View {
                 text("usual " + Math.round(us[i + 1] / us[0] * u), end, yy + 30, 24, DIM, regular, Paint.Align.RIGHT);
             }
         }
-        text(us == null ? "" : "The white mark is your usual, over the last " + Format.dist(s, us[0]) + " " + Format.unit(s) + ".", 700, 664, 24, GREY, regular, Paint.Align.LEFT);
+        text(us == null ? "" : same != null ? "The white mark is your usual from " + d.from + " to " + d.to + "." : "The white mark is your usual, over the last " + Format.dist(s, us[0]) + " " + Format.unit(s) + ".", 700, 664, 24, GREY, regular, Paint.Align.LEFT);
     }
 
     private static String kind(Sessions.Session x) {
@@ -3532,7 +3678,7 @@ final class DashView extends View {
     /** the log, the drive under way, and the copies the NEMESIS package keeps for updates (its root service: svc/star-wheel.sh) */
     private void forgetDrives(Context ctx, int n) {
         Monitor.drives.forget();
-        drive = null; drivesFrom = 0; usualN = -1;
+        drive = null; trip = null; drivesFrom = 0; usualN = -1; routesN = -1; nextKey = null;
         if (!StarKey.hmgApi()) new Monitor.FileStore(ctx.getFilesDir()).write("forget-drives", System.currentTimeMillis() + "\n");
         show("Drives deleted", one(n + (n == 1 ? " drive" : " drives") + " deleted. Charging history stays."), 5000);
     }
@@ -3626,7 +3772,7 @@ final class DashView extends View {
         text("about " + Format.num(a.kwh, 1) + " kWh · about " + Format.money(a.cost), 600, 366, 30, TEXT, regular, Paint.Align.LEFT);
         if (s != null) text("Range now " + Format.dist(s, s.rangeKm) + " " + Format.unit(s), 600, 406, 26, DIM, regular, Paint.Align.LEFT);
         wrap("Worked out from the battery level change, as the head unit was suspended while it charged.", 600, 456, 720, 24, GREY);
-        button("History", 984, 512, 1160, 576, false, true, new Runnable() { public void run() { Monitor.awaySession = null; page = 2; session = null; drive = null; showDrives = false; } });
+        button("History", 984, 512, 1160, 576, false, true, new Runnable() { public void run() { Monitor.awaySession = null; page = 2; session = null; drive = null; trip = null; showDrives = false; } });
         button("OK", 1176, 512, 1320, 576, true, true, new Runnable() { public void run() { Monitor.awaySession = null; } });
     }
 
