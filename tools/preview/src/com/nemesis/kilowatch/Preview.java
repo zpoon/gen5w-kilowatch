@@ -488,7 +488,16 @@ public final class Preview {
         Monitor.latest = energy(20, 40, 0, 5, now); Monitor.latest.park = false;
         for (int i = 0; i < 8; i++) tap(v, 52, 54);
         say("not while driving", !v.pixelMode);
+        // anything, anywhere
+        {
+            Snapshot drv = energy(20, 40, 0, 60, now), regen = energy(-40, 40, 10, 90, now), pk = energy(0, 62, 0, 125, now), none = new Snapshot(), dc = Decoder.decode(ac().set("FAST_CHARGING", 1).set("OBC_ACPWRDIS", 0).set("STD_CHA", 0), now);
+            pk.park = true;
+            Snapshot free = Decoder.decode(ac().set("CHG_STS", 0).set("STD_CHA", 0).set("OBC_ACPWRDIS", 0).set("MICOM_GEAR_P", 1), now);
+            Snapshot[] all = { Decoder.decode(ac(), now), Decoder.decode(ac(), now), dc, drv, regen, pk, none, free };
+            for (int k = 0; k < 4; k++) Monkey.run(v, all, 2500, 100 + k);
+        }
         System.out.println("wrote " + out);
+        System.exit(0);   // the random taps switch on the remote page's server and the like
     }
 
     static void say(String what, boolean ok) { System.out.println((ok ? "TAP ok   " : "AUDIT TAP FAIL ") + what); }
