@@ -49,6 +49,8 @@ public final class Geofence {
     /** the odometer (km) when the position last said so; NaN: not known */
     public float atKm = Float.NaN;
     private float odo = Float.NaN;
+    private double lastLat = Double.NaN, lastLon = Double.NaN;   // the last position seen
+    private boolean old;                                         // it was from before the car drove off: not used again
     private boolean sentHere, wasPlugged, sentAway;
 
     public Geofence() {}
@@ -74,7 +76,7 @@ public final class Geofence {
         odo = km;
         if (at < 0 || at >= places.length) return;
         if (Float.isNaN(atKm)) { atKm = km; return; }   // from before this was kept: counts from here
-        if (Math.abs(km - atKm) > (places[at].radius + EXIT_MARGIN) / 1000f + 0.3f) { at = -1; sentHere = false; atKm = Float.NaN; }
+        if (Math.abs(km - atKm) > (places[at].radius + EXIT_MARGIN) / 1000f + 0.3f) { at = -1; sentHere = false; atKm = Float.NaN; old = true; }
     }
 
     /**
@@ -83,6 +85,11 @@ public final class Geofence {
      */
     public int update(double lat, double lon, float accuracy, boolean plugged, ChargePlan[] places) {
         boolean fix = !Double.isNaN(lat) && !Double.isNaN(lon);
+        if (fix) {   // the same position is handed in until the next one comes, up to two minutes
+            if (lat != lastLat || lon != lastLon) old = false;
+            lastLat = lat; lastLon = lon;
+            if (old) fix = false;
+        }
         int send = -1;
         if (fix) {
             if (at >= 0) {

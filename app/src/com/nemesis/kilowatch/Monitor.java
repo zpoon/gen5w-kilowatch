@@ -405,7 +405,7 @@ public final class Monitor extends Service {
                 FileOutputStream o = new FileOutputStream(to, append);
                 try {
                     o.write(text.getBytes("UTF-8"));
-                    if (name.equals(Sessions.LOG) || name.equals(Sessions.OPEN)) o.getFD().sync();
+                    if (name.equals(Sessions.LOG) || name.equals(Sessions.OPEN) || name.equals(com.nemesis.kilowatch.core.Drives.LOG)) o.getFD().sync();
                 } finally { o.close(); }
                 if (!append && !to.renameTo(f)) to.delete();
             } catch (IOException ignored) { }

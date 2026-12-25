@@ -869,6 +869,23 @@ public class CoreTest {
         for (int i = 0; i <= 60; i++) d.update(dr(t + 330000 + i * 5000L, true, 1006 + i / 10f, i * 18, i * 2, i / 10, 157), i < 2 ? "Shop" : "", Float.NaN);
         d.update(dr(t + 900000, false, 1012, 1080, 120, 6, 154), "", Float.NaN);
         check(d.history().size() == 2 && d.history().get(0).to.equals("Shop") && d.history().get(1).from.equals("Shop") && Float.isNaN(d.history().get(0).cost()), "drives: a short stop makes two");
+        // a long one: the car keeps a motor's Wh in sixteen bits with a sign, so past 32767 it reads as minus
+        for (int cut = 0; cut < 2; cut++) {
+            m = new Mem(); d = new Drives(m);
+            Snapshot e = null;
+            for (int i = 0; i <= 1000; i++) {
+                if (cut == 1 && i == 900) d = new Drives(m);
+                d.update(e = dr(t + i * 10000L, true, 1000 + i / 4f, i * 45, i * 4, i / 5, 160), "", 0.15f);
+            }
+            check(e.driveWh[0] == 45000, "drives: 45 kWh by the motors on the page, not -20 (" + cut + "): " + e.driveWh[0]);
+            d.update(e = dr(t + 10060000L, false, 1250, 45000, 4000, 200, 40), "", 0.15f);
+            check(e.driveWh[0] == 45000, "drives: and once switched off");
+            for (int i = 0; i < 8; i++) d.update(dr(t + 10070000L + i * 10000, false, 1250, 45000, 4000, 200, 40), "", 0.15f);
+            check(d.history().size() == 1 && Math.abs(d.history().get(0).kwh() - 51) < 0.1, "drives: a drive over 32.8 kWh is logged whole (" + cut + ")");
+            d.update(e = dr(t + 20000000L, true, 1250, 0, 0, 0, 160), "", 0.15f);
+            check(e.driveWh[0] == 0 && d.km() == 0, "drives: the next one starts from 0");
+        }
+        d.update(dr(t + 20100000L, false, 1250, 0, 0, 0, 160), "", 0.15f);
         // compared with the usual
         List<Drives.Drive> l = new ArrayList<Drives.Drive>();
         for (int i = 0; i < 10; i++) { Drives.Drive x = new Drives.Drive(); x.odo0 = i * 10; x.odo1 = i * 10 + 10; x.wh = new float[] { 1500, 200, 100, 0 }; l.add(x); }
@@ -957,6 +974,7 @@ public class CoreTest {
         g.odometer(1000, pl); check(g.update(40.80, -74.10, 10, false, pl) == 1 && g.atKm == 1000, "lost place: at Work");
         g.odometer(1000.4f, pl); g.update(Double.NaN, Double.NaN, 50, false, pl); check(g.at == 1, "lost place: moved within the car park, no GPS: still Work");
         g.odometer(1000.6f, pl); check(g.at == -1, "lost place: driven off with no GPS: not at Work any more");
+        check(g.update(40.80, -74.10, 10, false, pl) == -1 && g.at == -1, "lost place: the old position, still there for two minutes, doesn't put it back at Work and send its settings");
         g.odometer(1018, pl); check(g.update(Double.NaN, Double.NaN, 50, true, pl) == -1, "lost place: plugged in with no position: nothing sent");
         check(g.update(40.7128, -74.0060, 10, true, pl) == 0 && g.at == 0, "lost place: found at Home: its settings go out then");
         Geofence r = new Geofence(1, false); r.atKm = 1000;   // the head unit restarted on the way
