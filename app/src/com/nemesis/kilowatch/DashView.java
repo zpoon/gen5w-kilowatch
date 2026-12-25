@@ -4174,7 +4174,7 @@ private void session(Sessions.Session x) {
 
     private void linkCloud() {
         final Context ctx = getContext();
-        ask("Your server's address (e.g. 192.168.1.20:8080)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
+        ask("Your server's address, with :8080 at the end", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
             public void got(final String url) {
                 ask("Code from the web page (Link a car)", "", InputType.TYPE_CLASS_NUMBER, new Answer() {
                     public void got(final String code) {

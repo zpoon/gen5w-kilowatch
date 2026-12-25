@@ -94,6 +94,7 @@ final class Cloud implements Runnable {
         url = url.trim();
         if (url.isEmpty()) return "Not linked: type your server's address";
         if (!url.startsWith("http://") && !url.startsWith("https://")) url = "http://" + url;
+        if (url.matches("(?i)https?://localhost([:/].*)?")) return "That's the car itself. Use the server's address.";
         while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
         try {
             String r = post(url + "/api/link", "{\"code\":\"" + code.replaceAll("[^0-9]", "") + "\",\"name\":\"Kilowatch car\"}", null);

@@ -108,6 +108,7 @@ public class BackupSim {
 
         // ---- the server
         final SharedPreferences p = set();
+        check(Cloud.link(c, "localhost:8080", "123456").startsWith("That's the car itself"), "localhost, typed in the car, is explained");
         link(base, db);
         until("a backup went by itself", new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return p.getLong("cloudBackupAt", 0) > 0; } });
         check(sql(db, "SELECT count(*) FROM drives").equals("95") && sql(db, "SELECT count(*) FROM sessions").equals("95"), "95 drives and sessions there");

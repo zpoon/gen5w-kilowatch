@@ -1,6 +1,6 @@
 # Your own Kilowatch server. Guide: README.md in this folder. On Linux, first:
 #   mkdir -p data && sudo chown 10001 data      (the server doesn't run as root)
-# then: docker compose up -d --build, open http://<this machine>:8080, create the owner account.
+# then: docker compose up -d --build, open http://localhost:8080 on this computer, create the owner account.
 services:
   kilowatch:
     build: .
