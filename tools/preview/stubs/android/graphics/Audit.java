@@ -19,6 +19,7 @@ public final class Audit {
     static void clear() { texts.clear(); boxes.clear(); lines.clear(); found.clear(); }
 
     static void box(Canvas c, float l, float t, float r, float b, boolean opaque) {
+        if (c.img.getWidth() < 1000) return;   // the pixel mode's small picture
         Rectangle2D q = c.g.getTransform().createTransformedShape(new Rectangle2D.Float(l, t, r - l, b - t)).getBounds2D();
         if (opaque && q.getWidth() > 600 && q.getHeight() > 90) {   // a popup over the page: what it covers doesn't count
             for (Iterator<Txt> i = texts.iterator(); i.hasNext();) if (i.next().b.intersects(q)) i.remove();
@@ -29,6 +30,7 @@ public final class Audit {
     }
 
     static void rect(Canvas c, float l, float t, float r, float b) {
+        if (c.img.getWidth() < 1000) return;
         if (r - l > 1500 && b - t > 600) { texts.clear(); boxes.clear(); lines.clear(); return; }   // a new background or a sheet's shade: what's under it doesn't count
         Rectangle2D q = c.g.getTransform().createTransformedShape(new Rectangle2D.Float(l, t, r - l, b - t)).getBounds2D();
         if (b - t <= 3 && r - l > 60) lines.add(q);

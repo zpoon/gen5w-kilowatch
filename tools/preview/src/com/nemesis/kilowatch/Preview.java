@@ -448,6 +448,22 @@ public final class Preview {
         android.os.SystemClock.now += 1000;
         v.onTouchEvent(new MotionEvent(52 * 1, 158, MotionEvent.ACTION_DOWN)); shot(v, out, "0c-pressed");
         DashView.animations = false;
+        // the bolt, seven times
+        v.page = 0; v.editing = false; v.session = null; v.drive = null; v.tonightOpen = false; Monitor.awaySession = null;
+        Monitor.latest = Decoder.decode(ac(), now);
+        for (int i = 0; i < 6; i++) tap(v, 52, 54);
+        say("six taps on the bolt do nothing", !v.pixelMode);
+        tap(v, 52, 54); say("the seventh does", v.pixelMode);
+        shot(v, out, "18-pixels-on"); v.popupTitle = null;
+        shot(v, out, "18a-pixels-charging");
+        v.page = 4; { Snapshot was18 = Monitor.latest; Monitor.latest = energy(0, 62, 0, 125, now); Monitor.latest.park = true; shot(v, out, "18b-pixels-energy"); Monitor.latest = was18; } v.page = 1; shot(v, out, "18c-pixels-plan");
+        v.page = 2; v.showDrives = true; shot(v, out, "18d-pixels-drives"); v.page = 3; v.section = 1; shot(v, out, "18e-pixels-settings");
+        v.page = 0; v.height = 640; shot(v, out, "tb-pixels"); v.height = 720;
+        for (int i = 0; i < 7; i++) tap(v, 52, 54);
+        say("and seven more take it back", !v.pixelMode);
+        Monitor.latest = energy(20, 40, 0, 5, now); Monitor.latest.park = false;
+        for (int i = 0; i < 8; i++) tap(v, 52, 54);
+        say("not while driving", !v.pixelMode);
         System.out.println("wrote " + out);
     }
 
@@ -484,7 +500,7 @@ public final class Preview {
         v.onDraw(new Canvas(img));
         if (dir == null) return;
         if (!name.equals("0b-transition")) taps(v, name);
-        if (!name.equals("0b-transition")) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
+        if (!name.equals("0b-transition") && !v.pixelMode) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
         try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
     }
 }

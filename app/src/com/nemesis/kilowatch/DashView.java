@@ -4,9 +4,11 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PathMeasure;
@@ -70,6 +72,7 @@ final class DashView extends View {
     DashView(Context c) {
         super(c);
         useHardware(c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("hwDraw", true));
+        pixelMode = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("pixelMode", false);
     }
 
     /**
@@ -140,6 +143,7 @@ final class DashView extends View {
     }
 
     private float text(String s, float x, float y, float size, int color, Typeface tf, Paint.Align a) {
+        if (words != null) return word(s, x, y, size, color, tf, a);
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
         p.setTextSize(size);
@@ -169,10 +173,142 @@ final class DashView extends View {
 
     private void hit(float l, float t, float rr, float b, Runnable run) {
         hits.add(new Hit(new RectF(l + hx, t, rr + hx, b), run));
+        if (rr - l > 1500) cover(l, t, rr, b);   // a sheet's shade
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (pixels()) drawPixels(canvas); else drawAll(canvas);
+    }
+
+    // ---------------------------------------------------------------- something for whoever keeps tapping the bolt
+
+    /** the size of a block, in the view's own pixels */
+    private static final int BLOCK = 5;
+    boolean pixelMode;              // package-visible for the preview
+    private int boltTaps;
+    private long boltAt;
+    private Bitmap small;
+    private Typeface pixelFont;
+    private final Paint blocks = new Paint();
+    private final Matrix at = new Matrix();
+    private final float[] pt = new float[4];
+    private List<Word> words;       // while the small picture is drawn: the text for on top of it
+
+    private static final class Word {
+        String s; float x, y, size, width; int color; Paint.Align a;
+    }
+
+    /** in Park, or with the car off: while driving the screen is the plain one */
+    private static boolean still() {
+        Snapshot s = Monitor.latest;
+        return s == null || s.park || !s.carOn;
+    }
+
+    private boolean pixels() { return pixelMode && still(); }
+
+    private void boltTapped() {
+        long t = SystemClock.uptimeMillis();
+        boltTaps = t - boltAt < 1200 ? boltTaps + 1 : 1;
+        boltAt = t;
+        if (boltTaps < 7 || !still()) return;
+        boltTaps = 0;
+        pixelMode = !pixelMode;
+        prefs().edit().putBoolean("pixelMode", pixelMode).apply();
+        if (pixelMode) {
+            List<String> l = new ArrayList<String>();
+            l.add("Same car, fewer pixels. Seven more taps to go back.");
+            show("Insert coin", l, 5000);
+        }
+    }
+
+    /** everything but the text drawn small and blown up into blocks, then the text over it in a pixel font */
+    private void drawPixels(Canvas canvas) {
+        int w = (getWidth() + BLOCK - 1) / BLOCK, h = (getHeight() + BLOCK - 1) / BLOCK;
+        if (small == null || small.getWidth() != w || small.getHeight() != h) small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        List<Word> l = words = new ArrayList<Word>();
+        p.setAntiAlias(false);
+        try {
+            Canvas tiny = new Canvas(small);
+            tiny.scale(1f / BLOCK, 1f / BLOCK);
+            drawAll(tiny);
+        } finally { words = null; p.setAntiAlias(true); }
+        canvas.save();
+        canvas.scale(BLOCK, BLOCK);   // scaled this way 4.4's GPU keeps the edges hard; a scaled destination it smooths
+        blocks.setFilterBitmap(false);
+        canvas.drawBitmap(small, 0, 0, blocks);
+        canvas.restore();
+        if (pixelFont == null) {
+            try { pixelFont = Typeface.createFromAsset(getContext().getAssets(), "vt323.ttf"); } catch (RuntimeException e) { pixelFont = medium; }
+        }
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setTypeface(pixelFont);
+        for (Word o : l) {
+            float z = o.size * 1.3f, m;   // a small font for its size: this makes its capitals as tall as the plain one's
+            p.setTextSize(z);
+            m = p.measureText(o.s);
+            if (m > o.width * 1.02f) p.setTextSize(z * o.width * 1.02f / m);   // never wider than the layout was made for
+            p.setColor(o.color); p.setTextAlign(o.a);
+            canvas.drawText(o.s, o.x, o.y, p);
+        }
+    }
+
+    /** icons drawn by hand, a character a block: the bolt, the five of the rail (by page number), the Energy page's four */
+    private static final String[][] SPRITE = {
+        { "....##", "...##.", "..##..", ".#####", "...##.", "..##..", ".##...", "##...." },
+        { "###.###", "#.#.#.#", "###.###", ".......", "###.###", "#.#.#.#", "###.###" },
+        { "..###..", ".#...#.", "#..#..#", "#..##.#", "#.....#", ".#...#.", "..###.." },
+        { ".....##", ".....##", "..##.##", "..##.##", "....###", "##.####", "##.####", "#######" },
+        { "..#.#..", ".#####.", "###.###", ".#...#.", "###.###", ".#####.", "..#.#.." },
+        { "....###", "...#...", "..#....", "#######", "..#....", "...#...", "....###" },
+        { "..####..", ".#.##.#.", "#..##..#", "########", "########", "#..##..#", ".#.##.#.", "..####.." },
+        { "..#..#..", "#..##..#", ".#.##.#.", "..####..", "..####..", ".#.##.#.", "#..##..#", "..#..#.." },
+        { ".#.#.#.", "#######", ".#...#.", "##.#.##", ".#...#.", "#######", ".#.#.#." },
+        { ".######.", "##....##", "#.#.#..#", "#.#.#..#", "#.#.#..#", "##....##", ".######." },
+    };
+
+    /** one of them centred at x, y, on the blocks' own grid */
+    private void sprite(int i, float x, float y, int color) {
+        String[] q = SPRITE[i];
+        float b = BLOCK / scale;
+        c.getMatrix(at);
+        pt[0] = x; pt[1] = y; pt[2] = pt[3] = 0;
+        at.mapPoints(pt);
+        float l = x + (Math.round(pt[0] - q[0].length() / 2f) - pt[0]) * b, t = y + (Math.round(pt[1] - q.length / 2f) - pt[1]) * b;
+        p.setStyle(Paint.Style.FILL); p.setColor(color);
+        for (int a = 0; a < q.length; a++) for (int k = 0; k < q[a].length(); k++)
+            if (q[a].charAt(k) == '#') c.drawRect(l + k * b, t + a * b, l + (k + 1) * b, t + (a + 1) * b, p);
+    }
+
+    /** keeps a text for later, where it lands on the screen; its width is the plain font's, so nothing moves */
+    private float word(String s, float x, float y, float size, int color, Typeface tf, Paint.Align a) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setTextSize(size); p.setColor(color); p.setTypeface(tf); p.setTextAlign(a);
+        float w = p.measureText(s);
+        c.getMatrix(at);
+        pt[0] = x; pt[1] = y; pt[2] = x + 1; pt[3] = y;
+        at.mapPoints(pt);
+        Word o = new Word();
+        float k = (pt[2] - pt[0]) * BLOCK;
+        o.s = s; o.x = pt[0] * BLOCK; o.y = pt[1] * BLOCK; o.size = size * k; o.width = w * k; o.color = color; o.a = a;
+        words.add(o);
+        return w;
+    }
+
+    /** something is drawn over the page here: the text under it goes (all of it under a sheet) */
+    private void cover(float l, float t, float rr, float b) {
+        if (words == null) return;
+        r.set(l, t, rr, b);
+        c.getMatrix(at);
+        pt[0] = l; pt[1] = t; pt[2] = rr; pt[3] = b;
+        at.mapPoints(pt);
+        for (java.util.Iterator<Word> i = words.iterator(); i.hasNext();) {
+            Word o = i.next();
+            float left = o.a == Paint.Align.LEFT ? o.x : o.a == Paint.Align.RIGHT ? o.x - o.width : o.x - o.width / 2;
+            if (left < pt[2] * BLOCK && left + o.width > pt[0] * BLOCK && o.y > pt[1] * BLOCK && o.y - o.size * 0.7f < pt[3] * BLOCK) i.remove();
+        }
+    }
+
+    private void drawAll(Canvas canvas) {
         c = canvas;
         hits.clear();
         // fit the height; a view narrower than 1920x720 (not seen on these units) fits the width
@@ -436,6 +572,7 @@ final class DashView extends View {
         r.set(26, 28, 78, 80); c.drawRoundRect(r, 16, 16, p);
         p.setStyle(Paint.Style.FILL);
         bolt(52, 54, 1.1f, CYAN);
+        hit(8, 14, 96, 94, new Runnable() { public void run() { boltTapped(); } });
         for (int i = 0; i < RAIL.length; i++) {
             final int k = RAIL[i];
             float y = 124 + i * 84;
@@ -452,6 +589,7 @@ final class DashView extends View {
     }
 
     private void icon(int i, float x, float y, int color) {
+        if (words != null) { sprite(new int[] { 1, 2, 3, 4, 5 }[i], x, y, color); return; }
         p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f); p.setStrokeCap(Paint.Cap.ROUND);
         if (i == 0) { for (int k = 0; k < 4; k++) { float dx = (k % 2) * 16 - 15, dy = (k / 2) * 16 - 15; r.set(x + dx, y + dy, x + dx + 13, y + dy + 13); c.drawRoundRect(r, 3, 3, p); } }
         else if (i == 1) { c.drawCircle(x, y, 14, p); c.drawLine(x, y, x, y - 8, p); c.drawLine(x, y, x + 6, y + 4, p); }
@@ -476,6 +614,7 @@ final class DashView extends View {
 
 
     private void bolt(float x, float y, float k, int color) {
+        if (words != null) { sprite(0, x, y, color); return; }
         path.reset();
         path.moveTo(x + 1 * k * 10 / 10, y - 10 * k);
         path.lineTo(x - 8 * k, y + 2 * k);
@@ -1112,6 +1251,7 @@ final class DashView extends View {
 
     /** a wheel, a fan, a chip, a battery with a heart line; within 15 of the middle */
     private void useIcon(int i, float x, float y, int color) {
+        if (words != null) { sprite(6 + i, x, y, color); return; }
         p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f); p.setStrokeCap(Paint.Cap.ROUND);
         if (i == 0) {
             c.drawCircle(x, y, 14, p); c.drawCircle(x, y, 4, p);
@@ -1620,6 +1760,7 @@ final class DashView extends View {
         if (k < 1) postInvalidateDelayed(16);
         c.save();
         c.translate(0, -18 * (1 - k) * (1 - k));
+        cover(560, 24, 1360, 24 + h);
         r.set(560, 24, 1360, 24 + h);
         p.setColor(0x66000000); r.offset(0, 6); c.drawRoundRect(r, 18, 18, p); r.offset(0, -6);   // shadow
         p.setColor(0xFF131D27); c.drawRoundRect(r, 18, 18, p);

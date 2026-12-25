@@ -224,6 +224,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   default (`hwDraw`, Settings > Help switches back to software as a fallback): 4.4's GPU
   renderer drops shadow layers on shapes (text keeps them), so the ring and cell glows are drawn
   as halos there (`glowRect`/`glowArc`; the preview's `-hw` shots show them). Not yet on a car.
+- Pixel mode (an easter egg, owner's pick, 2026-12-24; not in What's new, the README or release notes): seven quick taps on the rail's bolt, parked only, turn it on
+  or off (`boltTapped`, kept in `pixelMode`). `drawPixels` draws the same screens without text on a bitmap a fifth the size (`BLOCK`), blows it up with hard edges
+  (`canvas.scale`, then the bitmap at 0,0 with filtering off: a scaled destination is smoothed on 4.4), then puts the recorded texts on top in VT323 (`word`; OFL),
+  never wider than the plain font. Icons too small to survive are drawn by hand (`SPRITE`). Out of Park the plain look is drawn. Touch targets are the same. The preview's
+  `18*` shots; the audit's text size check doesn't apply there. Not yet on a car.
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`). Also the
