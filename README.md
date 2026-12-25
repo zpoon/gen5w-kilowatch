@@ -4,7 +4,7 @@
 
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Kilowatch-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/zpoon) [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-zpoon-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/zpoon)
 
-**A charging dashboard for Hyundai, Kia and Genesis EVs with the Gen5W navigation head unit.** See exactly how your car is charging, set it up the way you want for each place you charge, let it learn your routine and charge just in time, warm the battery before a fast charge, and keep track of every session and what it cost, right on the car's screen.
+**A charging dashboard for Hyundai, Kia and Genesis EVs with the Gen5W navigation head unit.** See exactly how your car is charging, set it up the way you want for each place you charge, let it learn your routine and charge just in time, warm the battery before a fast charge, see where your energy goes on every drive, and keep track of every session and what it cost, right on the car's screen.
 
 Kilowatch installs from the [NEMESIS](https://github.com/xwtk/hmg_nemesis) Package Store or a USB drive, or as an [HMG-API](https://github.com/Open-HMG/HMG-API) mod. It reads everything through the car's own services and never touches the car's software.
 
@@ -86,14 +86,27 @@ While the car waits, the Charging page shows when it starts and when it'll be re
 
 ![Places](docs/mockups/places.png)
 
+### See where your energy goes
+- **Energy page:** what the drivetrain, climate, electronics and battery care use right now, with regen flowing back to the battery in green.
+- **This drive so far:** energy, distance and efficiency next to your usual, plus the last 10 minutes as a graph.
+- **What climate costs you,** as the miles (or km) of range it's taking.
+- **Drive log** (History > Drives): each drive's distance, energy, cost and efficiency. Tap one to see where the energy went and what made it better or worse than your usual.
+- **Only place names are kept,** never where you drove.
+
+![Energy page: live power to the drivetrain, climate, electronics and battery care, this drive so far, and the last 10 minutes](docs/mockups/energy.png)
+
+| Drive log | One drive |
+|---|---|
+| ![Drive log](docs/mockups/drives.png) | ![One drive: where the energy went, compared with your usual](docs/mockups/drive.png) |
+
+These come from the car's own energy readings. Some older cars don't give them, and those parts stay empty there.
+
 ### History and costs
 - **Every charging session** with energy, cost and where it charged; tap one for its power and battery graph.
 - **This month at a glance:** energy, cost, and how much was AC and DC, plus the last six months.
 - **kWh that fit your battery:** the car's battery health is counted in when the car gives it, or set your own usable size (Settings > Rates and battery).
 - **Your rates:** one for AC at home, one for DC, and any place's own. Type them in dollars or cents (0.14 or 14).
 - **Battery care:** hours each month the battery sat plugged in above 90% (or 80% or 85%, your choice), and its average level while plugged in, so you can see Smart charging's effect.
-- **Energy page:** what the drivetrain, climate, electronics and battery care use right now, this drive so far, the last 10 minutes, and how much range climate is costing you.
-- **Drive log:** each drive's distance, energy, cost and efficiency, where the energy went, and how that compares with your usual.
 - **Driving efficiency** from the odometer: mi/kWh (or kWh/100 km) over your recent driving, a monthly chart with the outside temperature to show the winter drop, and the drive before each charge on its session page.
 
 | History | Battery care |
@@ -112,6 +125,7 @@ All three are off by default. The phone page and Home Assistant need the head un
 | ![Remote page](docs/mockups/remote-page.png) |
 
 ### Made for the car's screen
+- **Easy to read and press:** large, bright text and big buttons, and a near miss still counts. Hold − or + to keep going.
 - **Everything in Settings,** in six sections: changing settings, smart charging, keys and pop-ups, rates and battery, remote access (phone page, Home Assistant, your server) and help.
 - **Feels like the car's own apps:** taps click like the stock buttons (following the car's touch-sound setting), what you touch lights up straight away, screens slide in, and the car's top bar (time, back, home) stays visible.
 - **Smooth drawing** on the head unit's graphics chip. If anything looks wrong, switch off *Hardware drawing* in Settings > Help.
@@ -130,7 +144,7 @@ Hyundai Ioniq 5, Ioniq 6 and Kia EV6 with the Gen5W navigation head unit, on any
 
 | Car | Status |
 |---|---|
-| Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. Smart charging is new: reports welcome |
+| Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. the Energy page and drive log are new, like Smart charging: reports welcome |
 | Hyundai Ioniq 5 (Canada, 260206) | Reported running by an owner: AC charging sessions logged and charge limits set |
 | Kia EV6 | Reported running by an owner |
 | Hyundai Ioniq 6, and other regions and firmware | Expected to work, not yet tested |
