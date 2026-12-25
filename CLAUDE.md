@@ -229,6 +229,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (`canvas.scale`, then the bitmap at 0,0 with filtering off: a scaled destination is smoothed on 4.4), then puts the recorded texts on top in VT323 (`word`; OFL),
   never wider than the plain font. Icons too small to survive are drawn by hand (`SPRITE`). Out of Park the plain look is drawn. Touch targets are the same. The preview's
   `18*` shots; the audit's text size check doesn't apply there. Not yet on a car.
+- Pixel racer (an easter egg, owner's pick, 2026-12-24; not in What's new, the README or release notes): in pixel mode, a tap on the car on the Charging page. Four lanes, a finger on
+  one steers there (`steer`, on finger-down and while sliding); cones cost battery, electrons give some back, the run ends when it's empty. The battery is 50-100, 2 per kWh of the
+  current charge (`Racer.size`). Rules in `core/Racer` (`CoreTest.racer`: 400 seeded runs by a careful driver, never forced into a cone); drawing in `DashView.race`. Only in Park
+  or with the car off, on a reading of the last 10 s (`parkedNow`, checked every frame): otherwise it's gone at once. Reads nothing new, sends nothing; only the best distance is
+  kept (`racerBest`). Preview `19*`. Not yet on a car.
 - `BatteryInfo`: read-only conditioning status from two other stock services: the BCM
   indicator (`getBattCondIndSta`) and the cluster's battery info (lowest cell temperature),
   through a listener registered for one reply at a time (`notes/vehicle-commands.md`). Also the
