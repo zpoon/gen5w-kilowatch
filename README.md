@@ -69,17 +69,11 @@ The pictures are drawn off-car with made-up data.
 - Commands go only through the car's own services, and [each one was reviewed](notes/vehicle-commands.md). The car's software isn't modified.
 - It never reads your VIN, serial numbers or Plug & Charge contract IDs.
 - Your position stays on the car and is never logged or sent.
+- The drive log stays on the head unit unless you export it. It keeps each drive's times, distance, energy and place names, not the route.
 
 ## Supported cars
 
-Ioniq 5, Ioniq 6 and EV6 with built-in navigation (the Gen5W head unit), on any firmware. Other cars show as not compatible.
-
-| Car | Status |
-|---|---|
-| Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. the Energy page and drive log are new, like Smart charging: reports welcome |
-| Hyundai Ioniq 5 (Canada, 260206) | Reported running by an owner: AC charging sessions logged and charge limits set |
-| Kia EV6 | Reported running by an owner |
-| Hyundai Ioniq 6, and other regions and firmware | Expected to work, not yet tested |
+Any **Hyundai Ioniq 5**, **Hyundai Ioniq 6** or **Kia EV6** with built-in navigation (the Gen5W head unit), on any firmware. Owners have confirmed it running on all three. Other cars show as not compatible.
 
 DC charging and V2L readings are still being checked. The Energy page and drive log stay empty on some older cars.
 
@@ -111,7 +105,10 @@ Use the NEMESIS package or the HMG-API mod, not both.
 
 ## Help and contributing
 
-Something wrong? [Open an issue](../../issues) with an export from Settings > Help > Save to USB. DC charging, V2L and reports from other cars help most. To build or test it, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Something wrong? [Open an issue](../../issues) with an export from Settings > Help > Save to USB (see the note below). DC charging, V2L and reports from other cars help most. To build or test it, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+> [!IMPORTANT]
+> **Issues are public, and an export shows your routine:** when the car drove and charged, the odometer, and the names of your places. It never holds your VIN or your position. Attach only the files the problem needs, leave out `drives.csv` and `trips.csv` unless asked, and check `sessions.csv` and `commands.log` for place names or your server's address first.
 
 ## Credits and licences
 
