@@ -141,6 +141,13 @@ public final class Trips {
     /** this drive over (+) or under (-) the usual, in % */
     public static int more(float[] usual, Drives.Drive d) { return Math.round((d.kwh() / usualKwh(usual, d) - 1) * 100); }
 
+    /** this drive against its regular trip's others, else all driving, in %; Integer.MIN_VALUE: too short, or too few */
+    public static int against(Route r, List<Drives.Drive> all, Drives.Drive d) {
+        float[] u = usual(r, d);
+        if (u == null) u = Drives.usual(all, d, 480);
+        return u == null || d.km() < 1.6f ? Integer.MIN_VALUE : more(u, d);
+    }
+
     // ---------------------------------------------------------------- before leaving
 
     /** an outing: from leaving a place until back there */

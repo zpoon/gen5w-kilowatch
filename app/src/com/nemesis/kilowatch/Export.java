@@ -86,7 +86,7 @@ final class Export {
         } finally { in.close(); }
     }
 
-    private static void flush() {
+    static void flush() {
         try {
             Runtime.getRuntime().exec("sync").waitFor();
         } catch (IOException ignored) {   // each file was synced on its own already

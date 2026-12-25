@@ -67,6 +67,7 @@
 - Status page for your phone, behind a PIN
 - [Home Assistant](docs/home-assistant.md) over MQTT
 - [Your own server](server/README.md) to check on the car from anywhere
+- Backups to a USB drive or your server: charges, drives, places and settings
 
 The pictures are drawn off-car with made-up data.
 
@@ -76,7 +77,7 @@ The pictures are drawn off-car with made-up data.
 - Commands go only through the car's own services, and [each one was reviewed](notes/vehicle-commands.md). The car's software isn't modified.
 - It never reads your VIN, serial numbers or Plug & Charge contract IDs.
 - Your position stays on the car and is never logged or sent.
-- The drive log stays on the head unit unless you export it. It keeps each drive's times, distance, energy, place names and how it was driven (average speed, hard starts and braking), not the route or a top speed. Switch it off or delete it in Settings > Help and privacy.
+- The drive log stays on the head unit unless you export it, back it up, or set up your own server or Home Assistant. It keeps each drive's times, distance, energy, place names and how it was driven (average speed, hard starts and braking), not the route or a top speed. Switch it off or delete it in Settings > Help and privacy.
 
 ## Supported cars
 
@@ -109,6 +110,16 @@ Use the NEMESIS package or the HMG-API mod, not both.
 
 > [!CAUTION]
 > **Don't use NEMESIS's Settings → Use Telematics Internet** for the phone page or your server. It uses the car's built-in modem and SIM, which the manufacturer provides only for its own services.
+
+## Backup
+
+**Settings > Backup** saves your charges, drives, places and settings to one file.
+
+- **USB drive:** *Back up* and *Restore*. The file has the positions of your places, so keep it private and don't attach it to an issue.
+- **Your server:** once linked, it backs up about once a day when something changed. Positions are left out.
+- **Restoring** never deletes a charge or drive. Choose whether your places and settings come back too. Passwords, the PIN and the link to your server aren't in a backup.
+
+![Settings > Backup](docs/mockups/backup.png)
 
 ## Help and contributing
 

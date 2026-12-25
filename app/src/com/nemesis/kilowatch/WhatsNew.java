@@ -14,7 +14,7 @@ final class WhatsNew {
     static final String ID = "0.1.4";
     static final String[] LINES = {
         "Your regular trips, in History > Trips: what each usually takes, and why one took more.",
-        "Parked at a saved place, the Charging page shows what your usual trip and back takes.",
+        "Backups, in Settings > Backup: to a USB drive or your own server, and back again.",
         "New pages for drives and charges: green is better than your usual, amber and red worse.",
         "A drive shows the energy you got back by slowing down, and whether how you drove helped.",
         "Your drive log can be switched off or deleted, and saved logs hide the names of your places.",

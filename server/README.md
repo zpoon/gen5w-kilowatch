@@ -2,7 +2,7 @@
 
 See your car's charging from anywhere, even while the head unit is asleep, and ask it to stop or resume a charge. You run it yourself on a computer at home: a Raspberry Pi, a NAS, or anything with Docker or Python. It's free, and your data stays on your machine.
 
-<img src="../docs/mockups/server-page.png" alt="The server's page: battery level, last heard from, range, limits and recent sessions" width="320">
+<img src="../docs/mockups/server-page.png" alt="The server's page: battery level, last heard from, range, limits, recent sessions and drives" width="320">
 
 **Is this the one you need?**
 
@@ -10,7 +10,7 @@ See your car's charging from anywhere, even while the head unit is asleep, and a
 |---|---|---|
 | **Page for your phone** (in the app) | A look at the car on your home Wi-Fi. Nothing to install | No |
 | **Home Assistant** ([guide](../docs/home-assistant.md)) | Sensors, graphs and automations | Shows the last values |
-| **Your own server** (this page) | A page for any phone, anywhere, with sessions and stop/resume | Shows the last values |
+| **Your own server** (this page) | A page for any phone, anywhere, with sessions, drives, backups and stop/resume | Shows the last values |
 
 You can use all three at once.
 
@@ -18,7 +18,7 @@ You can use all three at once.
 
 - **The car sends, the server waits.** While the head unit is awake and on Wi-Fi, it sends the status every minute, or every 20 seconds while charging. Nothing can wake a sleeping head unit, so the page then shows the last values and how old they are.
 - **Stop and Resume wait for the car.** They run the next time the car checks in, and are dropped after 12 hours. If the head unit sleeps all night, so does your request.
-- **What the server gets:** charging values, limits, range, odometer, temperatures, sessions with their cost, and the *name* of the place the car is at. Never your position, VIN or raw car data.
+- **What the server gets:** charging values, limits, range, odometer, temperatures, sessions with their cost, drives (distance, energy, cost, how they compare with your usual), and the *names* of your places. Also backups, with your places and settings but without passwords. Never your position, VIN or raw car data.
 
 ## Before you start
 
@@ -60,7 +60,7 @@ Open `http://192.168.1.20:8080` and choose an email and a password of 10 charact
 2. In the car, open Kilowatch > **Settings > Remote access > Your server** and tap **Link**.
 3. Type the server's address, `192.168.1.20:8080`, then the code. Use the numbers: names ending in `.local` don't work on the head unit.
 
-The car says **connected**, and the page shows your battery level within a minute. Your past sessions are sent too.
+The car says **connected**, and the page shows your battery level within a minute. Your past sessions and drives are sent too.
 
 ![Settings > Remote access > Your server, linked and connected](../docs/mockups/settings-server.png)
 
@@ -112,13 +112,19 @@ sudo cp -r data data-backup
 docker compose start
 ```
 
+**The car's backups:** about once a day, when something changed, the car sends a backup of its charges, drives, places and settings. The server keeps the last 14, and one for each of the 12 months before. To put the newest one back, on this car or a newly linked one: **Settings > Backup > Restore** in the car. The page also has downloads, which work from a USB drive too: put the file at the top of the drive. To stop sending drives and backups, switch off *Send drives and backups by itself* there.
+
+Back up the `data` folder as well: the car's backups are in it.
+
 **Forgot the password?** This removes only the login. Then open the page and create the account again; the car stays linked.
 
 ```sh
 docker compose exec kilowatch python3 -c "import sqlite3; d = sqlite3.connect('/data/kilowatch.db'); d.execute('DELETE FROM accounts'); d.execute('DELETE FROM logins'); d.commit()"
 ```
 
-**Unlink the car:** Settings > Remote access > Your server > **Unlink**. If the server is reachable, this also deletes the car and its sessions there. The car keeps its own history.
+**Unlink the car:** Settings > Remote access > Your server > **Unlink**. If the server is reachable, this also deletes the car, its sessions and its drives there. Its backups stay, so a new link can restore them; the page has a button to delete them. The car keeps its own history.
+
+**Delete drives** in the car (Settings > Help and privacy) deletes them on the server too, with the backups they were in, the next time the car checks in.
 
 ## If something doesn't work
 

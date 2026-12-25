@@ -303,7 +303,7 @@ public final class Preview {
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
-        String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "help" };
+        String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "backup", "help" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
         com.nemesis.kilowatch.core.PackSize.health = 93; v.section = 3; Monitor.latest = Decoder.decode(ac(), now); shot(v, out, "8d1-battery-health");
         ctx.getSharedPreferences("settings", 0).edit().putFloat("packOwn", 65f).apply(); shot(v, out, "8d2-battery-own-size");
@@ -492,8 +492,17 @@ public final class Preview {
         trips(v, out, ctx, now);
         // Help and privacy: the drive log
         {
-            v.pixelMode = false; v.page = 3; v.section = 5; v.remotePage = 0; v.popupTitle = null; Monitor.latest = Decoder.decode(ac(), now);
+            v.pixelMode = false; v.page = 3; v.section = 6; v.remotePage = 0; v.popupTitle = null; Monitor.latest = Decoder.decode(ac(), now);
             int had = Monitor.drives.history().size();
+            { android.content.SharedPreferences sp = ctx.getSharedPreferences("settings", 0); String tk = sp.getString("cloudToken", ""); sp.edit().putString("cloudToken", "").apply(); v.section = 5; shot(v, out, "23-backup"); sp.edit().putString("cloudToken", tk).apply(); } v.height = 640; shot(v, out, "tb-backup"); v.height = 720;
+            { android.content.SharedPreferences sp = ctx.getSharedPreferences("settings", 0); String tk = sp.getString("cloudToken", ""); boolean ok = sp.getBoolean("odoKm", false);
+                sp.edit().putString("cloudToken", "x").putString("cloudUrl", "http://192.168.1.20:8080").putLong("cloudBackupAt", now - 5 * 3600000L).putBoolean("odoKm", true).apply();
+                Backups.said = "Added 12 charges and 41 drives. Places and settings are back."; shot(v, out, "23b-backup-server");
+                Cloud.backupState = "Your server is an older version: update it for drives and backups."; shot(v, out, "23c-backup-old-server"); Cloud.backupState = "";
+                Backups.foundOn = "USB drive"; Backups.found = Backups.make(ctx); shot(v, out, "23d-restore"); v.height = 640; shot(v, out, "tb-restore"); v.height = 720;
+                tap(v, 559, 534); say("Cancel leaves everything", Backups.found == null);
+                sp.edit().putString("cloudToken", tk).putBoolean("odoKm", ok).remove("cloudBackupAt").apply(); Backups.said = null; }
+            v.section = 6;
             tap(v, 1550, 156); say("Support opens", v.supportOpen); shot(v, out, "20c-support"); v.height = 640; shot(v, out, "tb-support"); v.height = 720;
             tap(v, 1375, 612); say("and closes", !v.supportOpen);
             tap(v, 1640, 382); say("Delete drives asks first", had > 0 && Monitor.drives.history().size() == had);

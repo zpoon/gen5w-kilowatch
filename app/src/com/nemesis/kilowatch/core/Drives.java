@@ -1,8 +1,8 @@
 package com.nemesis.kilowatch.core;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The drive log (drives.csv): each drive's time, distance, places, battery level and where the energy went,
@@ -60,7 +60,7 @@ public final class Drives {
     }
 
     private final Sessions.Store store;
-    private final List<Drive> log = new ArrayList<Drive>();
+    private final List<Drive> log = new CopyOnWriteArrayList<Drive>();   // read from other threads too (the server, Home Assistant)
     private Drive open;
     /** the owner's switch: off, a drive is only followed in memory, for the Energy page */
     public boolean keep = true;
@@ -72,8 +72,7 @@ public final class Drives {
 
     public Drives(Sessions.Store store) {
         this.store = store;
-        String t = store.read(LOG);
-        if (t != null) for (String l : t.split("\n")) { Drive d = Drive.parse(l); if (d != null) log.add(d); }
+        reload();
         if (log.size() > KEEP) {
             log.subList(0, log.size() - KEEP).clear();
             StringBuilder b = new StringBuilder();
@@ -81,12 +80,21 @@ public final class Drives {
             store.write(LOG, b.toString());
         }
         if (!log.isEmpty()) lastOdo = log.get(log.size() - 1).odo1;
-        t = store.read(OPEN);
+        String t = store.read(OPEN);
         if (t != null) open = Drive.parse(t);
         if (open != null) live = open.style;   // the first reading decides: goes on, or is logged as it was
     }
 
     public List<Drive> history() { return log; }
+
+    /** the log as it is in the store: at the start, and after a backup added to it */
+    void reload() {
+        List<Drive> l = new java.util.ArrayList<Drive>();
+        String t = store.read(LOG);
+        if (t != null) for (String x : t.split("\n")) { Drive d = Drive.parse(x); if (d != null) l.add(d); }
+        log.clear();
+        log.addAll(l);
+    }
 
     /** deletes every logged drive, and the one under way isn't logged either */
     public void forget() {

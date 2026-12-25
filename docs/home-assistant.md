@@ -62,6 +62,18 @@ Go to **Settings > Devices & services > MQTT** and open the **Kilowatch** device
 | Energy in free hours this month | kWh, if one of your places has free hours |
 | Battery temperature (lowest cell), Outside temperature | Home Assistant shows them in your unit |
 | Driving efficiency | mi/kWh or kWh/100 km |
+| Last drive | When it ended |
+| Last drive to, distance, time, energy, cost | The name of the place, miles or km, minutes, kWh, your own currency |
+| Last drive efficiency | mi/kWh or kWh/100 km |
+| Last drive against usual | %: more energy than your usual is plus, less is minus |
+| Last drive, from how it was driven | %: the part of that from speed, starts and stops. Only on a regular trip |
+| Last drive energy recovered | kWh, from slowing down |
+| Driven this month, Driving energy this month | Miles or km, and kWh |
+| Usual next trip, Battery for the usual next trip | Where you usually go next from here, and the % it takes there and back |
+| Smart charging | `off`, `on`, or `planned` for tonight |
+| Smart charging starts, ready by | Times, while something is planned |
+| Battery health | %, on cars that report it |
+| Charge port door | `open` or `closed` |
 | Place | The name of the saved place the car is at. Your position is never sent |
 | Preconditioning | `off`, `starting`, `on`, `stopping` |
 | Full charge | `none`, `once`, `monthly` |
@@ -131,7 +143,33 @@ actions:
       message: "Charging ended at {{ states('sensor.kilowatch_battery') }}%."
 ```
 
+**Not enough for tomorrow.** At 8 PM, if the car can't make its usual next trip with 15% to spare:
+
+```yaml
+alias: Charge for tomorrow
+triggers:
+  - trigger: time
+    at: "20:00:00"
+conditions:
+  - condition: state
+    entity_id: sensor.kilowatch_charging_state
+    state: "unplugged"
+  - condition: template
+    value_template: >
+      {{ has_value('sensor.kilowatch_battery_for_the_usual_next_trip') and
+         states('sensor.kilowatch_battery') | float(100) <
+         states('sensor.kilowatch_battery_for_the_usual_next_trip') | float(0) + 15 }}
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      message: "The car may need a charge before {{ states('sensor.kilowatch_usual_next_trip') }}."
+```
+
 **Energy dashboard.** Go to **Settings > Dashboards > Energy**, and under individual devices add **Energy this month**. A charge is counted when Kilowatch logs it, so an overnight charge can show in the hour the car woke up. If your charger already reports its energy, use that instead, or it's counted twice.
+
+## Backups
+
+Home Assistant isn't a place for backups: Kilowatch only sends to it, so it can't get anything back. Home Assistant does keep its own history of the sensors. For a copy you can restore, use a USB drive or [your own server](../server/README.md): Settings > Backup in the car.
 
 ## If something doesn't work
 
