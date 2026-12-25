@@ -230,10 +230,13 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   everything (`Monitor.took`), else what it said.
 - The Charging page's Last session card (when not charging) opens that session's page (`page` 2,
   `session`); its Back returns to the Charging page (`sessionFromCharging`). Preview `14b`.
-- Background: the accent glow only on the Charging page (behind the car); other pages the same
+- Tester feedback on the Energy page (2026-12-25): its battery is the Charging page's (`cells`, one method for both, so also the wave, the next cell coming up and the warming); the lights keep their own place and
+  easing speed (`dotAt`, `dotSpeed`), as taking them from the clock made them jump at each reading; drawn every 30 ms. The rail's bolt goes to the Charging page (`go(0)`), and still counts its seven taps. Preview: `smooth` checks the lights,
+  the glow and the rail frame by frame.
+- Background: the accent glow (`glow`, a layer over the same vignette, eased in and out with the screens, `background`) only on the Charging page (behind the car); other pages the same
   vignette without it, so it doesn't show through their cards. A new screen fades in under the
   page's own background drawn at fading alpha (`bg` with `setAlpha`), so the glow isn't dimmed
-  and lit again at every transition (an owner's report, 2026-12-21).
+  and lit again at every transition (an owner's report, 2026-12-21). It's clipped to right of the rail.
 - Layout (`DashView.onDraw`): drawn at 1920x720 and scaled to the view's height. With the car's
   top bar showing the view is shorter, so wider than 1920 at that scale (`lw`); the extra width
   is `E`. The rail keeps its size and the pages use E: Charging moves its right column to the
