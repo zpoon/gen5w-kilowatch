@@ -183,7 +183,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   was. Logged 60 s after READY goes off (or at the next reading), from 0.5 km. Set off before the head unit was up: the start is where the last drive ended,
   if that fits; joined in the middle otherwise: not logged. Cost: the average of the last charges up to a full battery. "Usual" is the last 300 mi of drives
   (at least 30 km); `why` names the parts that differ most. Climate's range cost on the Energy page (`climateKm`): the energy left at this drive's Wh/km with
-  and without climate, from 5 km and 0.5 kWh. Test: `CoreTest.drives` (cut off at any point). Only place names, never a position.
+  and without climate, from 5 km and 0.5 kWh. Test: `CoreTest.drives` (cut off at any point). Only place names, never a position. Each motor's Wh is sixteen bits with a sign: past 32.8 kWh in one go it reads as minus, put right by `Drives.whole` (2026-12-24 review).
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
   plugged in above 90 % (`careHigh`: 80/85/90, the chip on the chart; worked out again from the logs) and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
@@ -279,7 +279,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   yet: whether Wi-Fi comes up on such a wake, and whether it can wake again and again. Without it, the unit woke itself every
   30 min for ~2 h after switch-off, then stayed down (Dec 8 logs).
 - DC limits are 100 % in every preset and place Kilowatch comes with, except Battery care (80 %): idle fees (owner, 2026-12-23).
-- `core/Geofence` (spots, arrival with an exit margin, left also by the odometer when there's no GPS (`odometer`, `fenceKm`; 0.1.3), and an open session takes its place and price once known, `Sessions.moveTo`; "Anywhere else" on plug-in), `Cloud`
+- `core/Geofence` (spots, arrival with an exit margin, left also by the odometer when there's no GPS (`odometer`, `fenceKm`; 0.1.3; the last position is then not used again until a new one comes), and an open session takes its place and price once known, `Sessions.moveTo`; "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).
 - `server/kilowatch_cloud.py`: Python standard library only (sqlite, scrypt); `KW_MODE=self`

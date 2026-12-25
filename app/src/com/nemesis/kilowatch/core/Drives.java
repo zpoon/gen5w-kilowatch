@@ -56,6 +56,7 @@ public final class Drives {
     private final List<Drive> log = new ArrayList<Drive>();
     private Drive open;
     private float lastOdo = Float.NaN, closedT = -1, km = Float.NaN;
+    private float[] closedWh;
     private long saved;
 
     public Drives(Sessions.Store store) {
@@ -81,6 +82,17 @@ public final class Drives {
     /** climate and electronics: these only go up during a drive, so less means the car was switched on again */
     private static float mark(float[] wh) { return wh[1] + wh[2]; }
 
+    /**
+     * The car keeps each motor's energy in sixteen bits with a sign: past 32.8 kWh in one go it comes round as
+     * minus. A jump that big since the last reading (or the saved one, after a restart) is that; it's put right
+     * in the snapshot, so the Energy page has it too.
+     */
+    private static void whole(float[] wh, float[] was) {
+        if (was == null) return;
+        while (wh[0] - was[0] < -32768) wh[0] += 65536;
+        while (wh[0] - was[0] > 32768) wh[0] -= 65536;
+    }
+
     /** a reading; the clock must be set. rate: what the energy in the battery cost per kWh */
     public void update(Snapshot s, String place, float rate) {
         if (s.asleep || s.driveWh == null || Float.isNaN(s.odoKm)) {
@@ -88,8 +100,9 @@ public final class Drives {
             return;
         }
         float t = mark(s.driveWh);
+        whole(s.driveWh, open != null && t >= mark(open.wh) - 1 ? open.wh : open == null && closedT >= 0 && t >= closedT ? closedWh : null);
         if (open != null && (t < mark(open.wh) - 1 || s.odoKm < open.odo1 - 0.2f || s.time < open.start)) close(rate);
-        if (t < closedT) closedT = -1;   // the car started its totals again
+        if (t < closedT) { closedT = -1; km = Float.NaN; }   // the car started its totals again
         if (!s.carOn) {
             if (open == null) return;
             if (!place.isEmpty()) open.to = place;   // the position can come in after parking
@@ -119,7 +132,7 @@ public final class Drives {
     private void close(float rate) {
         Drive d = open;
         open = null;
-        closedT = mark(d.wh); lastOdo = d.odo1; km = d.km();
+        closedWh = d.wh; closedT = mark(d.wh); lastOdo = d.odo1; km = d.km();
         d.rate = rate;
         if (d.km() >= MIN_KM && d.end > d.start) { log.add(d); store.append(LOG, d.csv()); }
         store.delete(OPEN);   // after the log has it
