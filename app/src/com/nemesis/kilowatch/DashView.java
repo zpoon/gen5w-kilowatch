@@ -227,8 +227,12 @@ final class DashView extends View {
     /** everything but the text drawn small and blown up into blocks, then the text over it in a pixel font */
     private void drawPixels(Canvas canvas) {
         int w = (getWidth() + BLOCK - 1) / BLOCK, h = (getHeight() + BLOCK - 1) / BLOCK;
-        if (small == null || small.getWidth() != w || small.getHeight() != h) small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        if (small == null || small.getWidth() != w || small.getHeight() != h) {
+            small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            small.setDensity(Bitmap.DENSITY_NONE);   // never resized to the screen's density
+        }
         List<Word> l = words = new ArrayList<Word>();
+        qrAt = null;
         p.setAntiAlias(false);
         try {
             Canvas tiny = new Canvas(small);
@@ -245,13 +249,14 @@ final class DashView extends View {
         }
         p.setShader(null); p.setStyle(Paint.Style.FILL); p.setTypeface(pixelFont);
         for (Word o : l) {
-            float z = o.size * 1.3f, m;   // a small font for its size: this makes its capitals as tall as the plain one's
+            float z = o.size * 1.3f;   // a small font for its size: this makes its capitals as tall as the plain one's
             p.setTextSize(z);
-            m = p.measureText(o.s);
-            if (m > o.width * 1.02f) p.setTextSize(z * o.width * 1.02f / m);   // never wider than the layout was made for
+            // never wider than the layout was made for; in steps, as each letter's width is rounded to whole pixels
+            for (int i = 0; i < 20 && p.measureText(o.s) > o.width * 1.02f; i++) p.setTextSize(z *= 0.97f);
             p.setColor(o.color); p.setTextAlign(o.a);
             canvas.drawText(o.s, o.x, o.y, p);
         }
+        if (qrAt != null) qrCode(canvas, qrAt[0], qrAt[1], qrAt[2]);
     }
 
     /** icons drawn by hand, a character a block: the bolt, the five of the rail (by page number), the Energy page's four */
@@ -3438,17 +3443,31 @@ final class DashView extends View {
                 text("Last viewed: " + (lv == 0 ? "not yet" : Format.clock(lv)), 664, 548, 24, DIM, regular, Paint.Align.LEFT);
                 if (Remote.lastError != null) text("Error: " + Remote.lastError, 664, 576, 24, AMBER, regular, Paint.Align.LEFT);
                 if (!url.equals(qrFor)) { qrFor = url; qr = Qr.encode(url.getBytes(), -1); }
-                float size = 220, l = 1636 + E, t = 334, m = size / (qr.length + 8);
-                p.setColor(0xFFFFFFFF); r.set(l, t, l + size, t + size); c.drawRoundRect(r, 10, 10, p);
-                p.setColor(0xFF000000);
-                for (int yy = 0; yy < qr.length; yy++) for (int xx = 0; xx < qr.length; xx++) {
-                    if (qr[yy][xx]) c.drawRect(l + (xx + 4) * m, t + (yy + 4) * m, l + (xx + 5) * m + .5f, t + (yy + 5) * m + .5f, p);
+                float size = 220, l = 1636 + E, t = 334;
+                if (words == null) qrCode(c, l, t, size);
+                else {   // in blocks no phone could read it: drawn over them, as it is (drawPixels)
+                    c.getMatrix(at);
+                    pt[0] = l; pt[1] = t; pt[2] = l + size; pt[3] = t;
+                    at.mapPoints(pt);
+                    qrAt = new float[] { pt[0] * BLOCK, pt[1] * BLOCK, (pt[2] - pt[0]) * BLOCK };
                 }
                 text("Scan, then enter the PIN", l + size / 2, t + size + 28, 24, GREY, regular, Paint.Align.CENTER);
             }
         }
         wrap("Uses the head unit's Wi-Fi, which can make wireless CarPlay drop every 1–2 minutes. Never "
             + "on the CarPlay hotspot. Works only while the head unit is awake.", 664, 634, 930 + E, 24, GREY);
+    }
+
+    private float[] qrAt;   // pixel mode: where the page's code goes, on the screen
+
+    private void qrCode(Canvas on, float l, float t, float size) {
+        float m = size / (qr.length + 8);
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF); r.set(l, t, l + size, t + size); on.drawRoundRect(r, 10, 10, p);
+        p.setColor(0xFF000000);
+        for (int yy = 0; yy < qr.length; yy++) for (int xx = 0; xx < qr.length; xx++) {
+            if (qr[yy][xx]) on.drawRect(l + (xx + 4) * m, t + (yy + 4) * m, l + (xx + 5) * m + .5f, t + (yy + 5) * m + .5f, p);
+        }
     }
 
     private void secHomeAssistant(final SharedPreferences sp, final Context ctx) {

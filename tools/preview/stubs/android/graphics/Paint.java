@@ -17,6 +17,7 @@ public class Paint {
     Shader shader;
     Cap cap = Cap.BUTT;
     private static final Graphics2D M = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+    static { M.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON); }   // as Canvas draws it
 
     public Paint() { }
     public Paint(int flags) { }
