@@ -28,7 +28,7 @@
 **Energy**
 - Live power to the drivetrain, climate, electronics and battery care
 - How much range climate is costing you
-- Drive log: each drive's energy, cost and efficiency against your usual
+- Drive log: each drive's energy, cost and efficiency against your usual, with green for better and amber or red for worse
 - Regular trips: what each usually takes, and whether you have enough to get there and back
 
 ![Energy page: live power to each part of the car, this drive so far, and the last 10 minutes](docs/mockups/energy.png)
@@ -55,6 +55,8 @@
 | ![Charge plan](docs/mockups/plan.png) | ![Places](docs/mockups/places.png) |
 | **History** | **Drive log** |
 | ![History](docs/mockups/history.png) | ![Drive log](docs/mockups/drives.png) |
+| **One drive** | **A regular trip** |
+| ![One drive: 22% more than usual, mostly climate](docs/mockups/drive.png) | ![A regular trip and its last drives](docs/mockups/trips.png) |
 
 **More**
 - ★ key shortcuts for preconditioning, the charge port or opening Kilowatch

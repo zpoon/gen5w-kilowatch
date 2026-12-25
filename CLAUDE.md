@@ -39,7 +39,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.3 released 2026-12-24; the next is 0.1.4: drive log privacy and regular trips. Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.3 released 2026-12-24; the next is 0.1.4: drive log privacy, regular trips and the new detail pages. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -189,6 +189,11 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   not with all driving. Before leaving (`Trips.next`, parked at a place, not charging): the usual outing from here, from leaving until back, by battery level (not the motors' Wh, whose regen is TO CHECK),
   so parked time and unnamed stops count; weekdays and weekends apart, 3 in 60 days, today's until 90 min past its usual time, then tomorrow's; the figure four of five stayed under. An outing
   with a charge or a missed drive in it isn't used. A renamed place starts a new route. Preview `21*`, `22*`. Not yet on a car.
+- Detail pages (a drive, a trip, a charge; owner, 2026-12-25: the Energy page's look): glass cards, one big number (`hero`), a verdict in a pill under it (`badge`), a gauge or strip, slim rows
+  (`line`), the picture on the right. Good or bad is always against the owner's own usual, never a fixed figure: `tone` (8 % or more: green better, amber worse; `BAD` from 25 %; about usual
+  stays plain), and never by colour alone: an arrow (`mark`; beside an efficiency `markEff`, which goes the way that number went) or words. A drive: its trip's other drives, else all driving
+  (`usualFor`); a charge's price: the same kind of charging, from 3 of them (`priced`: DC against DC); "Driven before": the same battery-level reckoning, from 30 km; months: the six together.
+  A charge's power and battery are two charts over one time axis, not one chart with two scales. Same rules for anything new.
 - Drive log privacy (0.1.4; owner, 2026-12-24): Settings > Help and privacy has "Keep a drive log" (`driveLog`, on; off, a drive is only followed in memory: `Drives.keep`) and "Delete
   drives" (two taps; `Drives.forget`, and `files/forget-drives` asks the package's root service, `svc/star-wheel.sh`, to delete it from `keep` and `keep.last` too). Exports get posted in public
   issues: `core/Redact` replaces names of places and presets ("Place 1", the same in every file) and addresses, and `drives.csv` goes along only when asked for, each time. `signals.csv`
@@ -315,7 +320,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
   plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8b3, smart-waiting <- 1d,
   charge-port <- 14b-charge-port-open, tonight <- 1e,
-  care <- 6c, energy <- 16, drives <- 17, drive <- 17b, settings-home-assistant <- 8e2, settings-server <- 8e3; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
+  care <- 6c, energy <- 16, drives <- 17, drive <- 22d, trips <- 22f, session <- 7, settings-home-assistant <- 8e2, settings-server <- 8e3; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
 - Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).

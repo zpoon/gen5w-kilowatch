@@ -15,6 +15,7 @@ final class WhatsNew {
     static final String[] LINES = {
         "Your regular trips, in History > Trips: what each usually takes, and why one took more.",
         "Parked at a saved place, the Charging page shows what your usual trip and back takes.",
+        "New pages for drives and charges: green is better than your usual, amber and red worse.",
         "Your drive log, your choice: switch it off or delete it in Settings > Help and privacy.",
         "Saved logs hide the names of your places, and leave the drive log out unless you ask for it.",
     };
