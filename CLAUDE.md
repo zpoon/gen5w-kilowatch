@@ -39,7 +39,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.2 released 2026-12-23; the next is 0.1.3: fixes (`CarReply`, one charge across a restart, the place without GPS) and the Energy page and drive log (owner, 2026-12-24). Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.3 released 2026-12-24. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -306,7 +306,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
   plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8b3, smart-waiting <- 1d,
   charge-port <- 14b-charge-port-open, tonight <- 1e,
-  care <- 6c; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
+  care <- 6c, energy <- 16, drives <- 17, drive <- 17b, settings-home-assistant <- 8e2, settings-server <- 8e3; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
 - Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).
