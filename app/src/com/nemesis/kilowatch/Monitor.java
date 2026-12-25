@@ -50,7 +50,7 @@ public final class Monitor extends Service {
     static volatile String notice;          // what an automatic send did, for the Charging page
     static volatile long noticeTime;
     static com.nemesis.kilowatch.core.Power power = new com.nemesis.kilowatch.core.Power();   // for the Energy page
-    static com.nemesis.kilowatch.core.Drives drives;
+    static volatile com.nemesis.kilowatch.core.Drives drives;
     private Geofence fence;
     static Sessions sessions;
 
@@ -93,7 +93,33 @@ public final class Monitor extends Service {
         sf.addAction(Intent.ACTION_SCREEN_ON);
         registerReceiver(screen, sf);
         h.post(tick);
+        speedThread = new android.os.HandlerThread("kilowatch-speed");
+        speedThread.start();
+        speedHandler = new Handler(speedThread.getLooper());
+        speedHandler.post(speed);
     }
+
+    private android.os.HandlerThread speedThread;
+    private Handler speedHandler;
+
+    /**
+     * The speed once a second while the car is on, for how a drive was driven (core/Style). It's only added up: never
+     * among the raw signals, logged or shown, and not read while the drive log is off.
+     */
+    private final Runnable speed = new Runnable() {
+        @Override
+        public void run() {
+            Snapshot s = latest;
+            com.nemesis.kilowatch.core.Drives d = drives;
+            boolean on = s != null && s.carOn && d != null && d.keep;
+            if (on) {
+                Integer v = null;
+                try { v = ChargePort.speed(); } catch (Throwable ignored) { }
+                d.speed(android.os.SystemClock.elapsedRealtime(), v == null ? -1 : v);
+            }
+            speedHandler.postDelayed(this, on ? 1000 : 5000);
+        }
+    };
 
     private final Awake.Screen screen = new Awake.Screen();
 
@@ -330,6 +356,7 @@ public final class Monitor extends Service {
     @Override
     public void onDestroy() {
         h.removeCallbacks(tick);
+        if (speedThread != null) speedThread.quit();
         try { unregisterReceiver(screen); } catch (Throwable ignored) { }
         try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(where); } catch (Throwable ignored) { }
         if (sessions != null) sessions.close();

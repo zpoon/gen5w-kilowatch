@@ -35,7 +35,7 @@ public final class Preview {
             .set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", (kw / 3) & 1023).set("MCU_MG2PWRAVNKWVAL", (kw - kw / 3) & 1023)
             .set("DATC_CLMTPWRCNSMPTN_W", climate).set("PWR_OTHER_ECU", 31 + (i * 7) % 5).set("DATC_BATTERYCOMPPWRCON_W", 0).set("XEV_BATHEATPWRMONCON_W", heat)
             .set("MCU_MG1MOTPOWER_WH", i * 8).set("MCU_MG2MOTPOWER_WH", i * 18).set("DATC_CLMTPWRSUM_W", i * 4).set("LDC_LOADPWRSUMVAL", i / 9)
-            .set("XEV_BATHEATPWRSUM_WH", 0).set("DATC_BATTERYPOWSUM_WH", 0).set("ODOMETER", 123000 + i * 209 / 125).set("XEV_MIN_BATT_TEMP", 18), t);
+            .set("MCU_MG1GENPOWER_WH", i * 2).set("MCU_MG2GENPOWER_WH", i * 5).set("XEV_BATHEATPWRSUM_WH", 0).set("DATC_BATTERYPOWSUM_WH", 0).set("ODOMETER", 123000 + i * 209 / 125).set("XEV_MIN_BATT_TEMP", 18), t);
     }
 
     static Car ac() {
@@ -136,7 +136,7 @@ public final class Preview {
                 float use = (m + c0 + e0 + b0) / 774f;
                 long at = now - (24 - i) * 6 * 3600000L;
                 db.append(at).append(',').append(at + (long) (km * 95000)).append(',').append(odo).append(',').append(odo + km).append(',').append(soc).append(',')
-                    .append(soc - use).append(',').append(m).append(',').append(c0).append(',').append(e0).append(',').append(b0).append(",").append(6 - i / 3).append(",0.1420,").append(x[0]).append(',').append(x[1]).append('\n');
+                    .append(soc - use).append(',').append(m).append(',').append(c0).append(',').append(e0).append(',').append(b0).append(",").append(6 - i / 3).append(",0.1420,").append(x[0]).append(',').append(x[1]).append(style(km, m, i, i == 23 ? 1 : 0)).append('\n');
                 odo += km + 0.0f; soc -= use; if (soc < 30) soc = 90;
             }
             fs.write(com.nemesis.kilowatch.core.Drives.LOG, db.toString());
@@ -238,7 +238,8 @@ public final class Preview {
         v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");
         tap(v, 900, 72); shot(v, out, "17-drives"); tap(v, 1200, 150); shot(v, out, "17b-drive"); v.height = 640; shot(v, out, "tb-drive"); v.height = 720;
-        tap(v, 240, 656); tap(v, 1780, 72); shot(v, out, "17c-drives-older"); tap(v, 760, 72);
+        tap(v, 1790, 68); shot(v, out, "17d-driving"); v.height = 640; shot(v, out, "tb-driving"); v.height = 720;
+        tap(v, 1640, 68); tap(v, 240, 656); tap(v, 1780, 72); shot(v, out, "17c-drives-older"); tap(v, 760, 72);
         ChargePlan editWas = v.edit;
         // near misses, held steppers, and a sheet keeping taps off what's under it
         v.page = 1; v.planEdit = false; tap(v, 1794, 95); say("a tap 11 px under Edit opens edit mode", v.planEdit); v.planEdit = false;
@@ -542,6 +543,13 @@ public final class Preview {
         }
     }
 
+    /** the end of a drive's line: energy back and how it was driven; how: 1 fast and hard, -1 gently */
+    static String style(float km, int m, int i, int how) {
+        double v = (how > 0 ? 22.5 : how < 0 ? 14 : 17) + i % 3 * 0.4;   // m/s that air sees
+        return "," + Math.round(m * (how > 0 ? 0.17 : how < 0 ? 0.31 : 0.23 + i % 4 * 0.01)) + ",0," + Math.round(km / (how > 0 ? 62 : 48) * 3600) + ":" + (140 + i * 7 % 90) + ":" + km * 0.99 + ":" + Math.round(v * v * km) + ":"
+            + Math.round(km * (how > 0 ? 95 : how < 0 ? 38 : 62)) + ":" + km * 0.31 + ":" + km * (how > 0 ? 0.25 : 0.52) + ":" + (how > 0 ? 7 : i % 3) + ":" + (how > 0 ? 5 : i % 2) + ":" + (6 + i % 5);
+    }
+
     static void trips(DashView v, File out, android.content.Context ctx, long now) throws Exception {
         // regular trips: four weeks, leaving an hour from now each day; the last one cold
         {
@@ -553,9 +561,9 @@ public final class Preview {
                 String[][] legs = day % 7 == 3 ? new String[][] { { "Home", "Mom's house", "48" }, { "Mom's house", "Home", "48.4" } } : new String[][] { { "Home", "Work", day == 9 ? "30" : "21.4" }, { "Work", "Home", "21.6" } };
                 for (int k = 0; k < 2; k++) {
                     float km = Float.parseFloat(legs[k][2]); long at = now - day * 86400000L + 3600000L + k * 9 * 3600000L;
-                    int m = (int) (km * (150 + day * 13 % 25)), c0 = (int) (km * (day == 1 && k == 0 ? 85 : 18 + (28 - day))), e0 = (int) (km * 9), b0 = day % 6 == 0 && k == 0 ? 500 : 0;
+                    int m = (int) (km * (150 + day * 13 % 25) * (day == 1 && k == 1 ? 1.24 : 1)), c0 = (int) (km * (day == 1 && k == 0 ? 85 : 18 + (28 - day))), e0 = (int) (km * 9), b0 = day % 6 == 0 && k == 0 ? 500 : 0;
                     float use = (m + c0 + e0 + b0) / 774f;
-                    db.append(at + "," + (at + (long) (km * 95000)) + "," + odo + "," + (odo + km) + "," + soc + "," + (soc - use) + "," + m + "," + c0 + "," + e0 + "," + b0 + "," + (day == 1 ? -9 : 12 - (28 - day) / 2) + ",0.1420," + legs[k][0] + "," + legs[k][1] + "\n");
+                    db.append(at + "," + (at + (long) (km * 95000)) + "," + odo + "," + (odo + km) + "," + soc + "," + (soc - use) + "," + m + "," + c0 + "," + e0 + "," + b0 + "," + (day == 1 ? -9 : 12 - (28 - day) / 2) + ",0.1420," + legs[k][0] + "," + legs[k][1] + style(km, m, day * 2 + k, day == 1 && k == 1 ? 1 : day == 28 && k == 0 ? -1 : 0) + "\n");
                     odo += km; soc -= use + 0.5f;
                 }
             }
@@ -573,6 +581,10 @@ public final class Preview {
             v.height = 640; shot(v, out, "tb-trip"); v.height = 720;
             tap(v, 1800, 400); say("its last drive opens", v.drive != null); shot(v, out, "22c-trip-drive");
             v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 2); shot(v, out, "22d-drive-cold"); v.drive = Monitor.drives.history().get(0); shot(v, out, "22e-drive-good");
+            tap(v, 1790, 68); shot(v, out, "22g-driving-first"); v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 1); shot(v, out, "22h-driving-hard");
+            { Snapshot km = Monitor.latest; boolean mi = km.miles; km.miles = false; shot(v, out, "22i-driving-km"); km.miles = mi; }
+            { com.nemesis.kilowatch.core.Style was = v.drive.style; v.drive.style = new com.nemesis.kilowatch.core.Style(); shot(v, out, "22j-driving-none"); v.drive.style = was; }
+            tap(v, 1640, 68);
             tap(v, 240, 656); say("Back: the trip again", v.drive == null && v.trip != null);
             v.trip = "Home\nWork"; shot(v, out, "22f-trip-cold");
             tap(v, 240, 656); say("Back: the list", v.trip == null && v.showTrips);
