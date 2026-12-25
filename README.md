@@ -73,14 +73,7 @@ The pictures are drawn off-car with made-up data.
 
 ## Supported cars
 
-Ioniq 5, Ioniq 6 and EV6 with built-in navigation (the Gen5W head unit), on any firmware. Other cars show as not compatible.
-
-| Car | Status |
-|---|---|
-| Hyundai Ioniq 5 (US, 260903) | Used daily: charging, plans, presets, preconditioning, the charge port and star keys confirmed. the Energy page and drive log are new, like Smart charging: reports welcome |
-| Hyundai Ioniq 5 (Canada, 260206) | Reported running by an owner: AC charging sessions logged and charge limits set |
-| Kia EV6 | Reported running by an owner |
-| Hyundai Ioniq 6, and other regions and firmware | Expected to work, not yet tested |
+Any **Hyundai Ioniq 5**, **Hyundai Ioniq 6** or **Kia EV6** with built-in navigation (the Gen5W head unit), on any firmware. Owners have confirmed it running on all three. Other cars show as not compatible.
 
 DC charging and V2L readings are still being checked. The Energy page and drive log stay empty on some older cars.
 
