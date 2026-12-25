@@ -96,4 +96,12 @@ $SH "$ROOT/package/scripts/post.sh" >/dev/null
 echo "off 12" > "$T/data/files/star-wheel"; $SH "$SVC" >/dev/null
 [ "$(prop persist.sys.key.swrccustom)" = com.example.mine ] || fail "off after open: the car's own choice"
 echo "ok   star keys can open Kilowatch"
+# the drive log deleted in the app: gone from the kept copies too, the rest stays
+mkdir -p "$T/data/files" "$T/state/keep/files" "$T/state/keep.last/files"
+for k in keep keep.last; do echo d > "$T/state/$k/files/drives.csv"; echo d > "$T/state/$k/files/drive.csv"; echo s > "$T/state/$k/files/sessions.csv"; done
+echo 1 > "$T/data/files/forget-drives"
+KWT_STAR_POLL=0 KWT_STAR_PASSES=1 $SH "$ROOT/package/svc/star-wheel.sh" >/dev/null
+[ ! -e "$T/data/files/forget-drives" ] && [ ! -e "$T/state/keep/files/drives.csv" ] && [ ! -e "$T/state/keep.last/files/drives.csv" ] && [ ! -e "$T/state/keep.last/files/drive.csv" ] || fail "drive log deleted from the kept copies"
+[ -s "$T/state/keep/files/sessions.csv" ] && [ -s "$T/state/keep.last/files/sessions.csv" ] || fail "only the drive log"
+echo "ok   deleting the drive log reaches the copies kept for updates, and only the drive log"
 echo "all passed"

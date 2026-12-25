@@ -11,7 +11,9 @@
 #   open: the key opens Kilowatch's screen
 #         (either way the key's previous action is noted first, unless it was already Kilowatch's)
 #   off:  only if the key still sends one of Kilowatch's actions, back to the noted one (else "None")
-# It reads one small file every few seconds and sends nothing to the car's network: a press
+# It also deletes the drive log from the copies of the app's data that preun.sh and post.sh keep, when the
+# owner deletes it in the app (files/forget-drives): those are root's, the app can't.
+# It reads two small files every few seconds and sends nothing to the car's network: a press
 # only sends the action as a broadcast, as the car's own button settings make it do.
 # Output goes to NEMESIS's service log: nemesis log service kilowatch/star-wheel
 # KWT_STAR_PASSES=N stops after N passes (off-car test; unset = forever).
@@ -23,6 +25,7 @@ STATE=${KWT_STATE:-/data/nemesis/state/kilowatch}
 REQ=$DATA/files/star-wheel
 SEEN=$STATE/star-wheel.seen
 PREV=$STATE/star-wheel.prev
+FORGET=$DATA/files/forget-drives
 STAR=com.nemesis.kilowatch.action.PRECONDITION
 PORT=com.nemesis.kilowatch.action.CHARGE_PORT
 OPEN=com.nemesis.kilowatch.action.OPEN
@@ -64,6 +67,10 @@ while :; do
     if [ -n "$req" ] && [ "$req" != "$(cat "$SEEN" 2>/dev/null)" ]; then
         apply "${req%% *}"
         echo "$req" > "$SEEN"
+    fi
+    if [ -f "$FORGET" ]; then
+        for k in keep keep.last keep.new; do rm -f "$STATE/$k/files/drives.csv" "$STATE/$k/files/drive.csv" "$STATE/$k/files/forget-drives"; done
+        rm -f "$FORGET" && log "drive log deleted from the kept copies"
     fi
     n=$((n + 1))
     if [ "$PASSES" -gt 0 ] && [ "$n" -ge "$PASSES" ]; then exit 0; fi

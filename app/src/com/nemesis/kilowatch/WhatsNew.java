@@ -11,15 +11,10 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "0.1.3";
+    static final String ID = "0.1.4";
     static final String[] LINES = {
-        "New Energy page: what the drivetrain, climate, electronics and battery care use, live.",
-        "New drive log in History: where each drive's energy went, against your usual.",
-        "Larger, brighter text and bigger buttons on every screen. Hold − or + to keep going.",
-        "Fixed: Kilowatch could make the head unit restart by itself, most likely on cars with Digital Key.",
-        "Fixed: when the head unit restarted while charging, Energy added started again from 0 and History showed one charge as two.",
-        "Fixed: after a drive with no GPS, a charge could be logged at the last place, with its price.",
-        "Fixed: climate power showed five times too high.",
+        "Your drive log, your choice: switch it off or delete it in Settings > Help and privacy.",
+        "Saved logs hide the names of your places, and leave the drive log out unless you ask for it.",
     };
 
     /** true once after an update that brought new LINES */

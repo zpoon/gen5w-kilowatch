@@ -2850,7 +2850,7 @@ final class DashView extends View {
         final List<com.nemesis.kilowatch.core.Drives.Drive> l = Monitor.drives == null ? new ArrayList<com.nemesis.kilowatch.core.Drives.Drive>() : Monitor.drives.history();
         Snapshot s = Monitor.latest;
         if (l.isEmpty() || s == null) {
-            text("None yet: each drive shows here once the car is switched off.", 700, 150, 26, DIM, regular, Paint.Align.LEFT);
+            text(prefs().getBoolean("driveLog", true) ? "None yet: each drive shows here once the car is switched off." : "The drive log is off (Settings > Help and privacy).", 700, 150, 26, DIM, regular, Paint.Align.LEFT);
             return;
         }
         if (l.size() > LIST_ROWS) {
@@ -3026,7 +3026,7 @@ final class DashView extends View {
     // ---------------------------------------------------------------- settings
 
     /** the settings sections, in the list on the left */
-    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates and battery", "Remote access", "Help" };
+    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates and battery", "Remote access", "Help and privacy" };
     int section;   // package-visible for the preview
     int remotePage;   // Remote access: 0 its three choices, 1 phone page, 2 Home Assistant, 3 your server
 
@@ -3526,23 +3526,51 @@ final class DashView extends View {
             664, 260, 1100 + E, 26, DIM);
     }
 
+    private boolean exportDrives;
+    private long forgetAt;   // "Delete drives" tapped once, and when
+
+    /** the log, the drive under way, and the copies the NEMESIS package keeps for updates (its root service: svc/star-wheel.sh) */
+    private void forgetDrives(Context ctx, int n) {
+        Monitor.drives.forget();
+        drive = null; drivesFrom = 0; usualN = -1;
+        if (!StarKey.hmgApi()) new Monitor.FileStore(ctx.getFilesDir()).write("forget-drives", System.currentTimeMillis() + "\n");
+        show("Drives deleted", one(n + (n == 1 ? " drive" : " drives") + " deleted. Charging history stays."), 5000);
+    }
+
     private void secHelp(final Context ctx, Snapshot s) {
         text("Kilowatch " + Cloud.version(ctx), 664, 150, 30, TEXT, regular, Paint.Align.LEFT);
         text("Open source (AGPL-3.0). Report problems at github.com/zpoon/gen5w-kilowatch", 664, 182, 26, DIM, regular, Paint.Align.LEFT);
         button("What's new", 1646 + E, 126, 1856 + E, 186, false, true, new Runnable() { public void run() { newsDue = true; page = 0; } });
         p.setColor(0xFF1E2731); c.drawRect(664, 214, 1856 + E, 215, p);
         text("Save logs to USB", 664, 256, 30, TEXT, regular, Paint.Align.LEFT);
-        text(fitW(exportMsg != null ? exportMsg : "For a problem report. Nothing that identifies the car, and no positions.", 960 + E, 26), 664, 288, 26,
+        text(fitW(exportMsg != null ? exportMsg : "Shows when you drove and charged, not where.", 740 + E, 26), 664, 288, 26,
             exportMsg != null ? CYAN : DIM, regular, Paint.Align.LEFT);
+        final boolean with = exportDrives;
+        button(with ? "Drives: yes" : "Drives: no", 1424 + E, 236, 1630 + E, 296, with, true, new Runnable() { public void run() { exportDrives = !with; } });
         button("Save to USB", 1646 + E, 236, 1856 + E, 296, false, true, new Runnable() { public void run() {
             exportMsg = "Saving\u2026 leave the drive in.";
-            new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext()); postInvalidate(); } }).start();
+            new Thread(new Runnable() { public void run() { exportMsg = Export.run(getContext(), with); postInvalidate(); } }).start();
+            exportDrives = false;   // asked for each time
         } });
         p.setColor(0xFF1E2731); c.drawRect(664, 320, 1856 + E, 321, p);
         final SharedPreferences sp = prefs();
+        final boolean keep = sp.getBoolean("driveLog", true);
+        text("Keep a drive log", 664, 368, 30, TEXT, regular, Paint.Align.LEFT);
+        text(fitW(keep ? "Times, distance, energy and place names. It stays on the head unit." : "Off: new drives aren't kept.", 850 + E, 26), 664, 400, 26, keep ? DIM : GREY, regular, Paint.Align.LEFT);
+        hit(664, 338, 1856 + E, 426, new Runnable() { public void run() { forgetAt = 0; sp.edit().putBoolean("driveLog", !sp.getBoolean("driveLog", true)).apply(); } });
+        toggle(1800 + E, 344, keep, null);
+        final int kept = Monitor.drives == null ? 0 : Monitor.drives.history().size();
+        final long up = SystemClock.uptimeMillis();
+        final boolean sure = forgetAt > 0 && up - forgetAt < 6000;
+        button(kept == 0 ? "No drives" : sure ? "Tap to confirm" : "Delete drives", 1530 + E, 352, 1750 + E, 412, sure, kept > 0, new Runnable() { public void run() {
+            if (!sure) { forgetAt = up; return; }
+            forgetAt = 0;
+            forgetDrives(ctx, kept);
+        } });
+        p.setColor(0xFF1E2731); c.drawRect(664, 434, 1856 + E, 435, p);
         final boolean hw = sp.getBoolean("hwDraw", true);
         switchRow("Hardware drawing", hw ? "Switch it off only if something on screen looks wrong."
-            : "Off: drawn in software, slower.", hw ? DIM : AMBER, hw, 368, new Runnable() { public void run() {
+            : "Off: drawn in software, slower.", hw ? DIM : AMBER, hw, 482, new Runnable() { public void run() {
                 boolean on = !sp.getBoolean("hwDraw", true);
                 sp.edit().putBoolean("hwDraw", on).apply();
                 useHardware(on);
@@ -3550,12 +3578,12 @@ final class DashView extends View {
         String ci = ChargeInfo.error;
         text("Charging readings: " + (ci != null ? ci : s == null ? "not yet" : "charger " + raw(s, "HS_CCM_EVSEMAINSPWR") + " / "
             + raw(s, "HS_VCMS_EVSEPWRDIS") + " · AC " + raw(s, "HS_OBC_ACPWRDIS") + " (EV service " + raw(s, "OBC_ACPWRDIS")
-            + ") · derating " + raw(s, "BCM_VCMS_CHGPWRDERATING")), 664, 484, 24, GREY, regular, Paint.Align.LEFT);
+            + ") · derating " + raw(s, "BCM_VCMS_CHGPWRDERATING")), 664, 594, 24, GREY, regular, Paint.Align.LEFT);
         long ga = Monitor.fixAge();
         text("GPS: " + (ga == Long.MAX_VALUE ? Monitor.gps : "last position " + (ga < 60000 ? ga / 1000 + " s" : ga / 60000 + " min") + " ago"
-            + (Monitor.gps.startsWith("the head") || Monitor.gps.startsWith("no GPS") ? " · " + Monitor.gps : "")), 664, 520, 24, GREY, regular, Paint.Align.LEFT);
+            + (Monitor.gps.startsWith("the head") || Monitor.gps.startsWith("no GPS") ? " · " + Monitor.gps : "")), 664, 630, 24, GREY, regular, Paint.Align.LEFT);
         text("Reading the car: " + (Monitor.status == null ? "not yet" : Monitor.status) + (s == null ? "" : " · " + s.raw.size() + " values"),
-            664, 556, 24, GREY, regular, Paint.Align.LEFT);
+            664, 666, 24, GREY, regular, Paint.Align.LEFT);
     }
 
     private static String raw(Snapshot s, String name) {
