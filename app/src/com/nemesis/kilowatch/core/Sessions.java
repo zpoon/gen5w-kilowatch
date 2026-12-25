@@ -36,6 +36,8 @@ public final class Sessions {
         float battCost;                // the cost of kwh alone, before the losses
         TimeOfUse tou;                 // while open: the place's hours, for pricing as it charges
         float lastSoc = Float.NaN;     // while open: the level last priced
+        long lastAt;                   // while open: when that was
+        boolean resumed;               // carried on after a restart: the range at plug-in isn't known any more
 
         public String csv() {
             return String.format(Locale.US, "%d,%d,%s,%.1f,%.1f,%.2f,%.2f,%s,%d,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s",
@@ -135,6 +137,8 @@ public final class Sessions {
     static final float MOVED_KM = 0.3f;
     /** a rise with no gap, no plug and no charging read is only believed from here, % */
     static final float BLIND_RISE = 3f;
+    /** a rise priced after this long without a reading went in over that time, not just now */
+    static final long GAP_PRICE_MS = 2 * 60000L;
     /** a jump in the level bigger than this has to be read twice: a wrong reading isn't a charge, % */
     static final float JUMP = 5f;
     /** 2020-01-01: before it the head unit's clock isn't set yet (it starts in 2015) */
@@ -160,6 +164,7 @@ public final class Sessions {
     private int lastPlug = -1;
     private boolean blind;    // the open session was found by its rise, with no plug read
     private Session missed;
+    private Session resume;   // left open when the app last stopped, until the first reading says whether it goes on
     private final List<Session> unsaved = new ArrayList<Session>();
 
     /** false while the head unit's clock isn't set: nothing can be logged with a right time yet */
@@ -252,6 +257,7 @@ public final class Sessions {
             if ("dc".equals(a.kind)) finish(a, a.kwh > 0 ? a.kwh / (a.soc1 - a.soc0) * 100 : capacity(s));   // at the DC rate, now that it's known
             a.estimated = !live;
             a.lastSoc = s.soc;
+            a.lastAt = s.time;
             open = a;
             blind = !live && !s.plugged;
             lastSample = Long.MIN_VALUE / 2;
@@ -306,24 +312,48 @@ public final class Sessions {
 
     /**
      * On start-up, before the first update(): a session that was still open when the app last
-     * stopped (the head unit went off while charging, or within PAUSE_MS of charging stopping)
-     * is logged as of its last saved sample, and returned. Whatever charged after that is found
-     * by update(), from the last reading. Logged before it's deleted, so a power cut in between
-     * can't lose it; one that got into the log already isn't logged twice.
+     * stopped (the head unit went off while charging, or within PAUSE_MS of charging stopping),
+     * or null. The first reading decides (carryOn): the same charge goes on, or it's logged as of
+     * its last saved sample. Its file stays until then, so a power cut in between can't lose it;
+     * one that got into the log already isn't logged twice.
      */
     public Session recover() {
         String line = store.read(OPEN);
         if (line == null) return null;
         Session s = null;
         try { s = Session.parse(line.trim()); } catch (RuntimeException ignored) { }
-        if (s == null || s.soc1 - s.soc0 < 0.5f) {
-            if (s != null) store.delete(s.samplesFile());
-            store.delete(OPEN);
-            return null;
-        }
+        if (s == null) { store.delete(OPEN); return null; }
         for (Session h : history()) if (h.start == s.start) { store.delete(OPEN); return null; }
-        if (log(s)) store.delete(OPEN);
-        return s;
+        return resume = s;
+    }
+
+    /** the time-of-use hours of the place a recovered session was at (they aren't saved with it) */
+    public void resumeHours(TimeOfUse t) {
+        if (resume != null && t != null && t.on && !Float.isNaN(resume.touRate)) resume.tou = t.copy();
+    }
+
+    /**
+     * The first reading after a start with a session left open: still plugged in, not moved, no
+     * lower level and the same kind is the same charge, so it goes on, with whatever went in
+     * while the head unit was off (it used to be logged there and a new one begun, so the
+     * Charging page counted from 0 again, 2026-12-24). Otherwise it ends as it was, and what
+     * charged after it is found by find(). Returns it if it ended.
+     */
+    private Session carryOn(Snapshot s, boolean live) {
+        Session r = resume;
+        resume = null;
+        boolean same = (live || s.plugged) && s.time >= r.end && s.soc >= r.soc1 - 1
+            && !(Math.abs(s.odoKm - r.odoKm) > MOVED_KM)
+            && (!live || r.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac"));
+        open = r;
+        if (!same) return close();
+        r.resumed = true;
+        r.lastSoc = r.soc1;
+        r.lastAt = r.end;
+        r.battCost = r.wallKwh > 0 && r.kwh > 0 ? r.cost * r.kwh / r.wallKwh : r.cost;
+        r.touCost = Float.isNaN(r.touRate) ? 0 : r.touKwh * r.touRate;
+        lastSample = Long.MIN_VALUE / 2;
+        return null;
     }
 
     public Sessions(Store store) {
@@ -345,9 +375,11 @@ public final class Sessions {
         if (!believed(s)) return null;
         Session ended = null;
         boolean live = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC;
+        if (resume != null) ended = carryOn(s, live);
         if (open != null && (live && !open.kind.equals(s.state == Snapshot.State.DC ? "dc" : "ac")   // AC to DC: a new one
             || Math.abs(s.odoKm - open.odoKm) > MOVED_KM)) ended = close();                             // driven since: another charge
         find(s, live);
+        if (open != null && !where.isEmpty() && !where.equals(open.where)) moveTo(s);
         if (live) {
             blind = false;
             if (open == null) {
@@ -372,10 +404,11 @@ public final class Sessions {
             if (open.soc1 != s.soc) save = true;   // on disk at every step: a restart then loses none of it
             open.end = s.time;
             open.soc1 = s.soc;
-            if (!Float.isNaN(s.rangeKm)) { open.range1 = s.rangeKm; if (Float.isNaN(open.range0)) open.range0 = s.rangeKm; }
+            if (!Float.isNaN(s.rangeKm)) { open.range1 = s.rangeKm; if (Float.isNaN(open.range0) && !open.resumed) open.range0 = s.rangeKm; }
             if (!Float.isNaN(s.powerKw) && (Float.isNaN(open.peakKw) || s.powerKw > open.peakKw)) open.peakKw = s.powerKw;
             boolean ac = s.state == Snapshot.State.AC && !s.powerEstimated;
-            open.wallFull = wall.add(open.start, s.time, s.soc, ac ? s.powerKw : Float.NaN);
+            float w = wall.add(open.start, s.time, s.soc, ac ? s.powerKw : Float.NaN);
+            if (!Float.isNaN(w)) open.wallFull = w;   // else what was measured before a restart stays
             price(open, s.time, capacity(s));
             if (save) { store.write(OPEN, open.csv()); save = false; }
         } else if (open != null && ended(s)) {
@@ -385,6 +418,21 @@ public final class Sessions {
         rebase(s);
         saveLast(s);
         return ended;
+    }
+
+    /** where the car is became known after the session began (no GPS at first): its place and price, from the start */
+    private void moveTo(Snapshot s) {
+        open.where = where;
+        open.rate = whereRate;
+        open.tou = whereTou != null && whereTou.on ? whereTou.copy() : null;
+        open.touKwh = open.freeKwh = open.touCost = 0;
+        open.touMixed = false;
+        open.touRate = open.tou == null ? Float.NaN : open.tou.rate;
+        finish(open, capacity(s));
+        open.touCost = Float.isNaN(open.touRate) ? 0 : open.touKwh * open.touRate;
+        open.lastSoc = open.soc1;
+        open.lastAt = open.end;
+        store.write(OPEN, open.csv());
     }
 
     /**
@@ -535,24 +583,36 @@ public final class Sessions {
      * A session watched live: each rise in the battery level is priced at the rate of the time
      * it went in (the time-of-use hours' rate inside them, the session's rate outside), so a
      * charge from the afternoon into the evening is split. Energy as before: level change x
-     * pack size.
+     * pack size. A rise with no readings for GAP_PRICE_MS (the head unit was off) is split by
+     * the share of that time in each of the hours, as finish() does.
      */
     private void price(Session s, long now, float cap) {
-        if (Float.isNaN(s.lastSoc)) { s.lastSoc = s.soc0; s.battCost = 0; s.touKwh = 0; s.touCost = 0; s.freeKwh = 0; s.touMixed = false; }
+        if (Float.isNaN(s.lastSoc)) { s.lastSoc = s.soc0; s.lastAt = now; s.battCost = 0; s.touKwh = 0; s.touCost = 0; s.freeKwh = 0; s.touMixed = false; }
         float d = s.soc1 - s.lastSoc;
         if (d > 0) {
             float e = d / 100f * cap;
-            TimeOfUse in = s.tou == null ? null : s.tou.at(now);
-            if (in != null) {
+            boolean gap = s.tou != null && now - s.lastAt >= GAP_PRICE_MS;
+            TimeOfUse in = s.tou == null || gap ? null : s.tou.at(now);
+            float[] w = gap ? s.tou.shares(s.lastAt, now) : null;
+            if (gap && w[0] > 0) {
+                float k = e * w[0];
+                if (s.touKwh <= 0) s.touRate = w[1];
+                else if (s.touRate != w[1]) s.touMixed = true;
+                if (w[3] > 0) s.touMixed = true;
+                s.touKwh += k; s.touCost += k * w[1]; s.freeKwh += e * w[2];
+                if (s.touMixed) s.touRate = s.touCost / s.touKwh;
+                s.battCost += k * w[1] + (e - k) * rateFor(s);
+            } else if (in != null) {
                 if (s.touKwh <= 0) s.touRate = in.rate;
                 else if (s.touRate != in.rate) s.touMixed = true;
                 s.touKwh += e; s.touCost += e * in.rate;
                 if (in.rate <= 0) s.freeKwh += e;
                 if (s.touMixed) s.touRate = s.touCost / s.touKwh;
             }
-            s.battCost += e * (in != null ? in.rate : rateFor(s));
+            if (!(gap && w[0] > 0)) s.battCost += e * (in != null ? in.rate : rateFor(s));
             s.lastSoc = s.soc1;
         }
+        s.lastAt = now;
         s.kwh = Math.max(0, (s.soc1 - s.soc0) / 100f * cap);
         losses(s, cap);
     }

@@ -87,6 +87,7 @@ jobs:
           sh tests/test_rescue.sh
           KWT_SH=mksh sh tests/test_rescue.sh
           sh tests/test_star.sh
+          sh tests/test_listener.sh
           KWT_SH=mksh sh tests/test_star.sh
 
       - name: Test Smart charging against a stand-in car

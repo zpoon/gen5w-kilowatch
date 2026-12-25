@@ -29,6 +29,15 @@ public final class Preview {
         public int[] group(String n) { return g.get(n); }
     }
 
+    /** READY, with the car's power readings; i: how far into a drive of about 13 miles */
+    static Snapshot energy(int kw, int climate, int heat, int i, long t) {
+        return Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
+            .set("HEV_CANDB_GEN", 2).set("MCU_MG1PWRAVNKWVAL", (kw / 3) & 1023).set("MCU_MG2PWRAVNKWVAL", (kw - kw / 3) & 1023)
+            .set("DATC_CLMTPWRCNSMPTN_W", climate).set("PWR_OTHER_ECU", 31 + (i * 7) % 5).set("DATC_BATTERYCOMPPWRCON_W", 0).set("XEV_BATHEATPWRMONCON_W", heat)
+            .set("MCU_MG1MOTPOWER_WH", i * 8).set("MCU_MG2MOTPOWER_WH", i * 18).set("DATC_CLMTPWRSUM_W", i * 4).set("LDC_LOADPWRSUMVAL", i / 9)
+            .set("XEV_BATHEATPWRSUM_WH", 0).set("DATC_BATTERYPOWSUM_WH", 0).set("ODOMETER", 123000 + i * 209 / 125).set("XEV_MIN_BATT_TEMP", 18), t);
+    }
+
     static Car ac() {
         Car c = new Car().set("DISPLAY_SOC", 126).set("TARGET_SOC_SLOW", 160).set("TARGET_SOC_QUICK", 180).set("BMS_EVENERGYCAPA", 38700)
             .set("CHG_STS", 1).set("STD_CHA", 1).set("OBC_ACPWRDIS", 66).set("CHARGING_INTEGRATED_REM_TIME", 135).set("ELECTRIC_DTE", 180)
@@ -97,7 +106,7 @@ public final class Preview {
         shot(v, out, "11-fast-charging"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "11-fast-charging-hw"); android.graphics.Canvas.hardware = hw0; }
         // parked on a cold morning, the car conditioning the battery (its indicator on)
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
-            .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 4200), now);
+            .set("BCM_BATTCONDINDSTA", 1).set("XEV_MIN_BATT_TEMP", 3).set("XEV_BATHEATPWRMONCON_W", 42), now);
         PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
         PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = 9 * 60000;
         shot(v, out, "12-conditioning"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "12-conditioning-hw"); android.graphics.Canvas.hardware = hw0; }
@@ -115,6 +124,47 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1)
             .set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 4), now);
         shot(v, out, "13-cold-suggest");
+        // a week of drives, then the Energy page's drive under way
+        {
+            Monitor.FileStore fs = new Monitor.FileStore(ctx.getFilesDir());
+            StringBuilder db = new StringBuilder();
+            String[][] w = { { "Home", "Work", "21.4", "18" }, { "Work", "Home", "21.6", "26" }, { "Home", "", "6.2", "31" }, { "", "Home", "6.4", "20" } };
+            float odo = 11800, soc = 90;
+            for (int i = 0; i < 24; i++) {
+                String[] x = w[i % 4]; float km = Float.parseFloat(x[2]); int cl = Integer.parseInt(x[3]) + (i / 4) * 3;
+                int m = (int) (km * (150 + (i * 13) % 25)), c0 = (int) (km * cl), e0 = (int) (km * 9), b0 = i % 7 == 6 ? 700 : 0;
+                float use = (m + c0 + e0 + b0) / 774f;
+                long at = now - (24 - i) * 6 * 3600000L;
+                db.append(at).append(',').append(at + (long) (km * 95000)).append(',').append(odo).append(',').append(odo + km).append(',').append(soc).append(',')
+                    .append(soc - use).append(',').append(m).append(',').append(c0).append(',').append(e0).append(',').append(b0).append(",").append(6 - i / 3).append(",0.1420,").append(x[0]).append(',').append(x[1]).append('\n');
+                odo += km + 0.0f; soc -= use; if (soc < 30) soc = 90;
+            }
+            fs.write(com.nemesis.kilowatch.core.Drives.LOG, db.toString());
+            Monitor.drives = new com.nemesis.kilowatch.core.Drives(fs);
+        }
+        // the Energy page: driving, regen, parked and heating the battery, no readings
+        v.page = 4; shot(v, out, "16d-energy-no-readings");
+        for (int i = 0; i <= 125; i++) {
+            double q = i / 125.0;
+            int kw = (int) Math.round(i < 8 ? 0 : 17 + 13 * Math.sin(q * 21) + 11 * Math.sin(q * 47 + 1) - (i % 31 < 5 ? 34 : 0));
+            if (i > 120) kw = 18;
+            Monitor.drives.update(energy(kw, 62, 0, i, now - (125 - i) * 5000L), i < 5 ? "Home" : "", 0.142f);
+            Monitor.power.add(Monitor.latest = energy(kw, 62 + (int) (26 * Math.cos(q * 5) + 6 * Math.sin(q * 40)), 0, i, now - (125 - i) * 5000L));
+        }
+        shot(v, out, "16-energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
+        { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "16-energy-hw"); android.graphics.Canvas.hardware = hw0; }
+        {   // creeping about in a car park, then parked: frames 0, 3, 6 and 12 s apart must show the same past (a car's video, 2026-12-24)
+            com.nemesis.kilowatch.core.Power keepPower = new com.nemesis.kilowatch.core.Power();
+            java.util.Random rnd = new java.util.Random(5);
+            for (int i = 0; i <= 492; i++) {
+                int kw = i > 40 && i < 130 ? (rnd.nextInt(5) == 0 ? 8 + rnd.nextInt(18) : rnd.nextInt(8) == 0 ? -9 : 0) : 0;
+                keepPower.add(Monitor.latest = energy(kw, 27 + i / 40, 0, 125, now + i * 1000L));
+                if (i == 480 || i == 483 || i == 486 || i == 492) { { com.nemesis.kilowatch.core.Power was = Monitor.power; Monitor.power = keepPower; shot(v, out, "16e-energy-parked-" + (i - 480)); Monitor.power = was; } }
+            }
+        }
+        Monitor.latest = energy(-34, 62, 0, 125, now); shot(v, out, "16b-energy-regen");
+        Monitor.latest = energy(0, 62, 38, 125, now); shot(v, out, "16c-energy-parked");
+        v.page = 0;
         // parked in P, not plugged in: the charge port button under the car
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1), now);
@@ -162,8 +212,15 @@ public final class Preview {
         w = Plans.place(ctx, pf); w.name = "Gym"; w.rate = 0.35f; Plans.savePlace(ctx, pf, w);
         w = Plans.place(ctx, pg); w.name = "Cabin"; Plans.savePlace(ctx, pg, w);
         w = Plans.place(ctx, 0); w.rate = 0.14f; Plans.savePlace(ctx, 0, w);
-        tap(v, 300, 116 + 1 * 44 + 20);   // Work in the list
+        tap(v, 300, 116 + 1 * 62 + 28);   // Work in the list
         shot(v, out, "5b-places-many");
+        {   // as many as there can be: six rows, the last one turns the page
+            int had = Plans.count(v.getContext());
+            while (Plans.add(v.getContext()) >= 0) { }
+            shot(v, out, "5i-places-most"); tap(v, 340, 454); shot(v, out, "5j-places-most-next");
+            say("the places list turns the page", v.targets().size() > 6);
+            while (Plans.count(v.getContext()) > had) Plans.delete(v.getContext(), had - 1);
+        }
         // Home's cost: $0.14/kWh, free 9 AM-5 PM every day (solar)
         w = Plans.place(ctx, 0); w.tou.on = true; w.tou.start = 9 * 60; w.tou.end = 17 * 60; w.tou.rate = 0; Plans.savePlace(ctx, 0, w);
         tap(v, 300, 116 + 20);   // Home
@@ -180,6 +237,24 @@ public final class Preview {
         v.editing = false;
         v.page = 1; shot(v, out, "2d-plan-many-places");
         v.page = 2; shot(v, out, "6-history");
+        tap(v, 900, 72); shot(v, out, "17-drives"); tap(v, 1200, 150); shot(v, out, "17b-drive"); v.height = 640; shot(v, out, "tb-drive"); v.height = 720;
+        tap(v, 240, 656); tap(v, 1780, 72); shot(v, out, "17c-drives-older"); tap(v, 760, 72);
+        ChargePlan editWas = v.edit;
+        // near misses, held steppers, and a sheet keeping taps off what's under it
+        v.page = 1; v.planEdit = false; tap(v, 1794, 95); say("a tap 11 px under Edit opens edit mode", v.planEdit); v.planEdit = false;
+        tap(v, 1794, 20); say("and one above it", v.planEdit);
+        v.planEdit = true; tap(v, 1100, 508); v.planEdit = false; shot(v, null, null);
+        int ac = v.edit.acLimit;
+        v.onTouchEvent(new MotionEvent(694, 188, MotionEvent.ACTION_DOWN));
+        for (int i = 0; i < 10; i++) { v.posted.run(); shot(v, null, null); }
+        v.onTouchEvent(new MotionEvent(694, 188, MotionEvent.ACTION_UP));
+        say("held: 10 steps, none more on letting go", v.edit.acLimit == Math.max(50, ac - 10) && v.posted == null);
+        tap(v, 694, 188); say("tapped: one step", v.edit.acLimit == Math.max(50, ac - 11));
+        tap(v, 1200, 300); String was = v.edit.name; int lim = v.edit.acLimit; tap(v, 694, 188); say("a sheet keeps taps off the page under it", v.edit.acLimit == lim);
+        v.editing = false; v.placeSheet = 0; v.edit = editWas; v.page = 3; v.section = 2;
+        boolean remWas = v.getContext().getSharedPreferences("settings", 0).getBoolean("plugReminder", false);
+        tap(v, 800, 500); say("a switch's whole row works", v.getContext().getSharedPreferences("settings", 0).getBoolean("plugReminder", false) != remWas);
+        tap(v, 800, 500); v.section = 0; v.page = 2;
         tap(v, 1200, 150); shot(v, out, "7-session");
         v.session = null; tap(v, 1200, 208); shot(v, out, "7b-session-time-of-use");
         v.session = null;
@@ -247,7 +322,7 @@ public final class Preview {
         v.section = 2; shot(v, out, "8c2-star-keys-not-answering");
         StarKey.headPending = null; StarKey.wheelPending = null;
         // the wheel key's root service didn't answer (#36)
-        StarKey.wheelSaid = "No answer: this needs the Kilowatch NEMESIS package's service (with HMG-API, use the car's button settings).";
+        StarKey.wheelSaid = "No answer: this needs the NEMESIS package, or HMG-API.";
         StarKey.wheelSaidAt = System.currentTimeMillis();
         shot(v, out, "8c3-star-keys-wheel-no-answer");
         StarKey.wheelSaid = null;
@@ -376,15 +451,40 @@ public final class Preview {
         System.out.println("wrote " + out);
     }
 
+    static void say(String what, boolean ok) { System.out.println((ok ? "TAP ok   " : "AUDIT TAP FAIL ") + what); }
+
     static void tap(DashView v, float x, float y) {
         shot(v, null, null);   // hit targets come from the last frame
         v.onTouchEvent(new MotionEvent(x, y));
     }
 
+    static int audit;
+
+    /** tap targets: 56 px or more each way as drawn (a press counts out to DashView.TOUCH), and none over another */
+    static void taps(DashView v, String name) {
+        java.util.List<float[]> q = v.targets();
+        for (int i = 0; i < q.size(); i++) {
+            float[] a = q.get(i);
+            float w = a[2] - a[0], h = a[3] - a[1];
+            String at = (int) a[0] + "," + (int) a[1] + " " + (int) w + "x" + (int) h;
+            if (w < 56 || h < 56) { System.out.println("AUDIT " + name + ": small target: " + at); audit++; }
+            for (int j = 0; j < i; j++) {
+                float[] b = q.get(j);
+                float ow = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oh = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+                boolean inside = a[0] >= b[0] - 8 && a[2] <= b[2] + 8 && a[1] >= b[1] - 8 && a[3] <= b[3] + 8;
+                boolean popup = a[0] == 560 && a[1] == 24 || b[0] == 560 && b[1] == 24;   // it lies over the page
+                if (ow > 4 && oh > 4 && !inside && !popup) { System.out.println("AUDIT " + name + ": targets over each other: " + at + " and " + (int) b[0] + "," + (int) b[1] + " " + (int) (b[2] - b[0]) + "x" + (int) (b[3] - b[1])); audit++; }
+            }
+        }
+    }
+
     static void shot(DashView v, File dir, String name) {
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
+        android.graphics.Audit.start();
         v.onDraw(new Canvas(img));
         if (dir == null) return;
+        if (!name.equals("0b-transition")) taps(v, name);
+        if (!name.equals("0b-transition")) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
         try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
     }
 }

@@ -176,7 +176,7 @@ final class BatteryInfo {
             if (c == code) {
                 try { data.enforceInterface(desc); takeStatus(data); } catch (Throwable t) { error = "outside temperature: " + HevSource.root(t); }
             }
-            if (reply != null) reply.writeNoException();
+            CarReply.answer(data, reply);
             return true;
         }
     }
@@ -277,7 +277,7 @@ final class BatteryInfo {
                 int[] a = data.createIntArray();
                 synchronized (this) { got = a; notifyAll(); }
             }
-            if (reply != null) reply.writeNoException();
+            CarReply.answer(data, reply);
             return true;
         }
 

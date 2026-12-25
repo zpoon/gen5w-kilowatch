@@ -11,6 +11,9 @@ public class View {
     public void invalidate() { }
     public void postInvalidate() { }
     public void postInvalidateDelayed(long d) { }
+    public Runnable posted;   // the last one posted, for the preview to run
+    public boolean postDelayed(Runnable r, long d) { posted = r; return true; }
+    public boolean removeCallbacks(Runnable r) { if (posted == r) posted = null; return true; }
     public boolean performClick() { return true; }
     public void playSoundEffect(int id) { }
     protected void onDraw(android.graphics.Canvas c) { }

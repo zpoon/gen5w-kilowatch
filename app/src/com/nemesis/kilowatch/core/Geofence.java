@@ -46,6 +46,11 @@ public final class Geofence {
 
     /** the place index the car is at now (-1: none), kept between calls */
     public int at = -1;
+    /** the odometer (km) when the position last said so; NaN: not known */
+    public float atKm = Float.NaN;
+    private float odo = Float.NaN;
+    private double lastLat = Double.NaN, lastLon = Double.NaN;   // the last position seen
+    private boolean old;                                         // it was from before the car drove off: not used again
     private boolean sentHere, wasPlugged, sentAway;
 
     public Geofence() {}
@@ -62,11 +67,29 @@ public final class Geofence {
     }
 
     /**
+     * The odometer with every reading, before update(). Driven further than out of the place since
+     * the position last put the car there: it has left, position or not. Without this a drive home
+     * with no GPS still counted as Work, with Work's price (an owner's report, 2026-12-24).
+     */
+    public void odometer(float km, ChargePlan[] places) {
+        if (Float.isNaN(km)) return;
+        odo = km;
+        if (at < 0 || at >= places.length) return;
+        if (Float.isNaN(atKm)) { atKm = km; return; }   // from before this was kept: counts from here
+        if (Math.abs(km - atKm) > (places[at].radius + EXIT_MARGIN) / 1000f + 0.3f) { at = -1; sentHere = false; atKm = Float.NaN; old = true; }
+    }
+
+    /**
      * One position (accuracy in metres; NaN position = no fix) and the plug state.
      * Returns the index of the place whose settings should be sent now, or -1.
      */
     public int update(double lat, double lon, float accuracy, boolean plugged, ChargePlan[] places) {
         boolean fix = !Double.isNaN(lat) && !Double.isNaN(lon);
+        if (fix) {   // the same position is handed in until the next one comes, up to two minutes
+            if (lat != lastLat || lon != lastLon) old = false;
+            lastLat = lat; lastLon = lon;
+            if (old) fix = false;
+        }
         int send = -1;
         if (fix) {
             if (at >= 0) {
@@ -83,6 +106,7 @@ public final class Geofence {
                 }
                 if (at >= 0) { sentHere = true; sentAway = false; send = at; }
             }
+            atKm = at >= 0 ? odo : Float.NaN;
         }
         boolean plugIn = plugged && !wasPlugged;
         wasPlugged = plugged;

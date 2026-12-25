@@ -39,7 +39,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.1 released 2026-12-22; the next is 0.1.2, a full release. Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.2 released 2026-12-23; the next is 0.1.3: fixes (`CarReply`, one charge across a restart, the place without GPS) and the Energy page and drive log (owner, 2026-12-24). Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -70,6 +70,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   only from 3 %. Files are swapped in whole, the log and the open session synced, and `open.csv`
   is deleted only once the log has the session. Test: `CoreTest.gaps` and `randomDays` (thousands of
   random days, every charge compared with the log): run it with more seeds after any change there.
+  A charge left open when the head unit went off goes on after the restart (`recover`, `carryOn`, 0.1.3: still plugged in, not moved, no
+  lower level, same kind; before, it was logged there and a second one began at 0 kWh); its file stays until the first reading decides.
   Still missed: a charge between drives the app didn't see, if the level ended up no higher;
   nothing is logged while the clock is still in 2015) and raw signal and group changes (`signals.csv`); starts
   `Remote` (web page, port 8080) and `HomeAssistant` (MQTT) when on. `CarWriter`: the only
@@ -167,6 +169,21 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   size doesn't spoil it). Not measured (a short charge, or one while the head unit was off): the middle of the last eight, else 1.15 (two owners'
   charges in our logs: 84 and 87 % reached the battery; Ioniq5_CAN's 95 % is the converter alone). DC, and "away" faster than 12 kW: nothing added.
   Sessions from before 0.1.2 keep their cost.
+- Energy page (`DashView.energy`, page 4, second on the rail; owner's call, 2026-12-24: its own page, not on the Charging page): the battery with a
+  ribbon to each of the four, as thick as its share (regen runs back in green), this drive's totals with mi/kWh next to the usual (`Sessions.recent`, last 300 mi), a trend line per reading on its own scale, and the last 10 minutes net, with average and peak (quarter-minute averages by the clock, `Power.points`, so a short burst reads lower; counted back from now at first, which redrew the past every few seconds, seen on a car 2026-12-24). Look after a reference the owner sent (2026-12-24): darker glass cards (`glass`), a teal-to-lime line (`GLOW`), a fine grid, a gauge with a marker
+  (`core/Power`, in memory). Colours (`USE`) checked for colour blindness with their names beside. Paths are made once per reading, not per frame.
+  This drive's totals are the car's own (`Snapshot.driveWh`): they restart with each drive; the distance is only known when Kilowatch saw the drive start. The readings:
+  drivetrain, climate, electronics and battery care, as the car's own Electricity use screen (`HKMC_TAppEV3`, the method that fills
+  `ElectricPowerData`): `MCU_MG1/MG2PWRAVNKWVAL` signed 10-bit kW (minus regen), `DATC_CLMTPWRCNSMPTN_W` and `DATC_BATTERYCOMPPWRCON_W` 20 W steps,
+  `PWR_OTHER_ECU` 10 W, `XEV_BATHEATPWRMONCON_W` 100 W. Only for data generation 2 on (`HEV_CANDB_GEN` = `getCanDBGenerationInfo`); older cars use other
+  readings. Climate checked against the car's own counter in four logs; until 0.1.3 it was read as 100 W steps (five times too high) and the
+  battery heater as watts. Whether the motors' totals (`MCU_MG*MOTPOWER_WH`) are net of regen: TO CHECK. Not yet on a car.
+- Drive log (`core/Drives`, 2026-12-24; History > Drives, a drive's page, `drives.csv`, exported): from the car's own totals, which restart each time it's
+  switched on. The open drive is in `drive.csv` every 20 s; after a restart it goes on while the totals and the odometer only went up, else it's logged as it
+  was. Logged 60 s after READY goes off (or at the next reading), from 0.5 km. Set off before the head unit was up: the start is where the last drive ended,
+  if that fits; joined in the middle otherwise: not logged. Cost: the average of the last charges up to a full battery. "Usual" is the last 300 mi of drives
+  (at least 30 km); `why` names the parts that differ most. Climate's range cost on the Energy page (`climateKm`): the energy left at this drive's Wh/km with
+  and without climate, from 5 km and 0.5 kWh. Test: `CoreTest.drives` (cut off at any point). Only place names, never a position. Each motor's Wh is sixteen bits with a sign: past 32.8 kWh in one go it reads as minus, put right by `Drives.whole` (2026-12-24 review).
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
   plugged in above 90 % (`careHigh`: 80/85/90, the chip on the chart; worked out again from the logs) and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at
@@ -178,7 +195,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Plan: the car's settings in five rows, full charges (once, monthly) together under them. Charging: no
   state label over the car, no repeat of the limit and time in the status card; not charging, the range
   is the big number and the last session is below. The arrival line is "At Home · settings sent" when the car took
-  everything (`Monitor.took`), else what it said. New help text 17 px or larger (History and the preset sheet still have some smaller).
+  everything (`Monitor.took`), else what it said.
 - The Charging page's Last session card (when not charging) opens that session's page (`page` 2,
   `session`); its Back returns to the Charging page (`sessionFromCharging`). Preview `14b`.
 - Background: the accent glow only on the Charging page (behind the car); other pages the same
@@ -192,6 +209,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   History, Settings, Plan (presets and place cards widen), the places editor and a session (the
   graph) stretch: right-aligned items and right-hand columns `+ E`; sheets and the popup centre. A page's shifts are undone after it (`restoreToCount`). The top-bar previews are
   `0-with-top-bar`, `0d-…` and `tb-*`. Seen on a car 2026-12-18: before this, bare strips at both sides.
+- Readable text (owner, 2026-12-24: much of it was too small on the head unit): nothing under 24 px at 1920x720, normal text 26, titles 28 and up (ISO 15008's
+  character heights at about 75 cm on this 12.3" screen), and at least 7:1 contrast: `TEXT`, `DIM`, `GREY` are all meant to be read, `GREY` only for the least important.
+  Text over a glow goes on a dark `plate`. No text in capitals for labels. When something doesn't fit, say it shorter, don't make it smaller. The preview checks every screen
+  (`tools/preview/stubs/.../Audit.java`: too small, low contrast, over other text, across a box's edge, off the screen) and prints `AUDIT` lines: there should be none.
+- Easy to press (owner, 2026-12-24): the main button on the Charging page is 368 x 100, other targets at least 56 px each way as drawn, and a press counts out to `TOUCH`
+  (84 px, about 13 mm) around a small one when nothing else is there; beside a card, the small button wins within 14 px (`find`: a miss just under Edit used to send the preset
+  below it). A switch's whole row works; held, a stepper goes on (`repeat`). Lists show 8 rows with Newer/Older, the places list 6 with "More places". The preview checks
+  target sizes and overlaps (`Preview.taps`) and tries real taps (`TAP` lines).
 - Feel (`DashView`): taps play the system click (`playSoundEffect(CLICK)`, as stock buttons and
   HMG-API's do; the car's touch-sound setting decides), a shade on the target from finger-down,
   a 220 ms slide and fade into a new screen (`screenKey`; a settings section fades the right
@@ -236,6 +261,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   eclipseempire's hkmc-chargeport-button (MIT, `NOTICE.md`; confirmed on a US Ioniq 5 260507);
   the door's status from a body-control listener (`onCDMChanged`) into the raw signals
   (`BCM_CDM_TYPE`/`STATE`/`WARN`). First seen on an owner's car (#36, 2026-12-21: the button and the head unit's ★ both opened the door): `BCM_CDM_STATE` 2 -> 1 about 2 s after the open request, warning 1; a request while it reads 1 changes nothing. So 2 closed, 1 open, as the car's telematics app reads it (`EV_RemoteControlChargeDoorMgr`: 2 LOCK, 1 UNLOCK; a command took when the state reached its target with warning 1).
+- `CarReply` (0.1.3): every listener given to a car service must answer all calls through it, the ignored ones too. Some have an
+  `out` array (`IBCMListener.onDigitalKeyDataChanged`, `onModemInfoChanged`); a reply without one threw inside system_server and
+  restarted the head unit. In 0.1.0-0.1.2. Test: `tests/test_listener.sh`.
 - `core/FullCharge` + `FullChargeControl`: "100% once" (Plan page button: both limits to 100 %
   until the battery reads 100 %, then the saved limits go back) and "Full charge once a month"
   (Plan page switch, off by default; the owner's manual recommends 100 % once a month, on AC:
@@ -251,7 +279,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   yet: whether Wi-Fi comes up on such a wake, and whether it can wake again and again. Without it, the unit woke itself every
   30 min for ~2 h after switch-off, then stayed down (Dec 8 logs).
 - DC limits are 100 % in every preset and place Kilowatch comes with, except Battery care (80 %): idle fees (owner, 2026-12-23).
-- `core/Geofence` (spots, arrival with an exit margin, "Anywhere else" on plug-in), `Cloud`
+- `core/Geofence` (spots, arrival with an exit margin, left also by the odometer when there's no GPS (`odometer`, `fenceKm`; 0.1.3; the last position is then not used again until a new one comes), and an open session takes its place and price once known, `Sessions.moveTo`; "Anywhere else" on plug-in), `Cloud`
   (link with a code, status every 60 s / 20 s charging, sessions, queued stop/resume; TLS 1.2
   switched on and ISRG roots bundled for Android 4.4).
 - `server/kilowatch_cloud.py`: Python standard library only (sqlite, scrypt); `KW_MODE=self`
@@ -324,6 +352,6 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Unit and whether an app may call the service: TO CHECK on AC at home (Help's "Charging
   readings" line). The battery's own current and voltage may be in its diagnosis answers (the DC log stick). Range added (range now
   minus at plug-in, `Session.range0/range1`, in memory only) is shown with the energy added.
-- Planned for 0.1.3 (owner, 2026-12-23): stop and resume a charge from Home Assistant, `notes/home-assistant-stop.md`.
+- Planned (owner, 2026-12-23; first meant for 0.1.3, which became a crash fix): stop and resume a charge from Home Assistant, `notes/home-assistant-stop.md`.
 - HMG-API side: named readings for charging (power, time left, limits, inlet, V2L) in
   HMG-API core, then reviewed commands; the mod reads the EV service directly until then.
