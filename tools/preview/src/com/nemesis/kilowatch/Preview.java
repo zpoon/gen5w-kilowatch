@@ -93,7 +93,7 @@ public final class Preview {
         Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
         Monitor.notice("At Home · settings sent");
         v.newsDue = false;   // the What's new card only in its own shot (15)
-        shot(v, out, "1-charging"); themed(v, out, "charging");
+        shot(v, out, "1-charging"); themed(v, out, "charging"); cars(v, out, "charging");
         // with the car's top bar showing: the view is shorter (the bar's height here is a guess)
         v.height = 640; shot(v, out, "0-with-top-bar"); v.height = 720;
         // fast charging (DC): 231 kW, 38% to an 80% DC limit
@@ -151,7 +151,7 @@ public final class Preview {
             Monitor.drives.update(energy(kw, 62, 0, i, now - (125 - i) * 5000L), i < 5 ? "Home" : "", 0.142f);
             Monitor.power.add(Monitor.latest = energy(kw, 62 + (int) (26 * Math.cos(q * 5) + 6 * Math.sin(q * 40)), 0, i, now - (125 - i) * 5000L));
         }
-        shot(v, out, "16-energy"); themed(v, out, "energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
+        shot(v, out, "16-energy"); themed(v, out, "energy"); cars(v, out, "energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
         { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "16-energy-hw"); android.graphics.Canvas.hardware = hw0; }
         {   // creeping about in a car park, then parked: frames 0, 3, 6 and 12 s apart must show the same past (a car's video, 2026-12-24)
             com.nemesis.kilowatch.core.Power keepPower = new com.nemesis.kilowatch.core.Power();
@@ -169,7 +169,7 @@ public final class Preview {
         // parked in P, not plugged in: the charge port button under the car
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1), now);
-        shot(v, out, "14-parked-charge-port");
+        shot(v, out, "14-parked-charge-port"); cars(v, out, "parked");
         // the last session card opens that session's page; Back returns to the Charging page
         tap(v, 1676, 570); shot(v, out, "14b-last-session-opened");
         tap(v, 240, 656); System.out.println("back from the last session: page " + v.page + (v.session == null ? ", closed" : ", still open"));
@@ -678,6 +678,15 @@ public final class Preview {
     }
 
     /** a screen in ccNC's look (CcncLook): its bars, themes, a made-up wallpaper and a wide font standing in for its own; then back */
+    /** the same screen as the owner of an EV6 or an Ioniq 6 sees it */
+    static void cars(DashView v, File dir, String name) {
+        for (String[] m : new String[][] { { "CVEV", "ev6" }, { "CEEV", "ioniq6" } }) {
+            DashView.carShown = m[0]; v.carImg = null; v.carTried = false;
+            shot(v, dir, "25-" + m[1] + "-" + name);
+        }
+        DashView.carShown = null; v.carImg = null; v.carTried = false;
+    }
+
     static void themed(DashView v, File dir, String name) {
         CcncBar.title = "A song with quite a long title"; CcncBar.artist = "Someone"; CcncBar.at = 90000; CcncBar.length = 200000;
         for (String id : new String[] { "nebula", "starfield", "sunset", "day", "mono", "font" }) {
@@ -724,7 +733,7 @@ public final class Preview {
     static void shot(DashView v, File dir, String name) {
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         android.graphics.Audit.start();
-        android.graphics.Audit.onScreen = CcncLook.now != null && v.height == 720 && (v.page == 0 || v.page == 1 && !v.editing);
+        android.graphics.Audit.onScreen = CcncLook.now != null && v.height == 720 && (v.page == 0 || v.page == 4 || v.page == 1 && !v.editing);
         v.onDraw(new Canvas(img));
         android.graphics.Audit.onScreen = false;
         if (dir == null) return;
