@@ -27,7 +27,7 @@ public final class Signals {
         // car on
         "EV_RDY", "VCU_RDY", "VCMS_RDY",
         // utility mode: 2 on, as the car's own system service takes it (SystemService.IsEvUtilityMode)
-        "VCU_UTILMODUSMSTA",
+        "VCU_UTILMODUSMSTA", "VCU_UTILMODWRNMSGSTA",
         // V2L
         "VCMS_V2LMODE", "VCMS_V2L_EST_DISCHG_RMNTIME", "VCU_DTE_V2L_VAL", "CHRG_V2XDISCHRGLIMSOCVAL_SYNC",
         "VCMS_PWRDIS", "OBC_ACPWRDIS",
@@ -78,6 +78,8 @@ public final class Signals {
         // the body control service: open the charge port door, only false (open), only in Park,
         // only through ChargePort (notes/vehicle-commands.md, "Charge port door")
         "requestChargeLockDoor",
+        // the level V2L stops at, 20-80 % in tens, and Utility Mode, only 2 (on): CarPower, "V2L limit" and "Utility Mode"
+        "setV2XDischrgLimSocVal", "setUtilModeSet",
     };
 
     /** true for a name Kilowatch may never read (charging contract ids) */

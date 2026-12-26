@@ -1694,6 +1694,27 @@ public class CoreTest {
         check(Skin.pack("not json", base)[1] == 2 && Skin.pack("{\"colors\":{\"background\":[]}}", base)[1] == 2, "a broken one: neither");
     }
 
+    /** the V2L limit and Utility Mode (core/CarPower): what may be sent, and when */
+    static void carPower() {
+        int good = 0;
+        for (int raw = -300; raw < 600; raw++) if (CarPower.limitRaw(raw)) { good++; if (raw < 40 || raw > 160 || raw % 20 != 0) check(false, "V2L limit " + raw); }
+        check(good == 7, "V2L limit: only 20 to 80 % in tens (" + good + ")");
+        Snapshot s = Decoder.decode(driving().set("VCU_UTILMODUSMSTA", 1).set("MICOM_GEAR_P", 1), 0);
+        check(s.v2lStopSoc == 20 && s.carOn && s.park && s.utilityState == CarPower.OFF, "V2L limit and Utility Mode read");
+        check(CarPower.limitBlocked(s, true) == null && CarPower.limitBlocked(s, false).contains("off"), "V2L limit: only while changes are allowed");
+        check(CarPower.limitBlocked(null, true) != null && CarPower.limitBlocked(Decoder.decode(driving().set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 0), 0), true) != null
+            && CarPower.limitBlocked(Decoder.decode(driving().set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 255), 0), true) != null, "V2L limit: not on a car that doesn't report one, or asleep");
+        s.soc = 40;
+        check(CarPower.limitNote(s, 30).isEmpty() && CarPower.limitNote(s, 50).contains("won't start"), "V2L limit above the level: said beforehand");
+        check(CarPower.limitDone(30, 30).equals("V2L stops at 30%") && CarPower.limitDone(30, 20).contains("shows 20%"), "V2L limit: what the car shows, not what was sent");
+        check(CarPower.utilityBlocked(s, true) == null && CarPower.utilityBlocked(s, false).contains("off"), "utility: READY, in Park, allowed");
+        s.park = false; check(CarPower.utilityBlocked(s, true).contains("Park"), "utility: not out of Park"); s.park = true;
+        s.carOn = false; check(CarPower.utilityBlocked(s, true).contains("READY"), "utility: not without READY"); s.carOn = true;
+        s.utilityState = 0; check(CarPower.utilityBlocked(s, true) != null && CarPower.utilityBlocked(null, true) != null, "utility: not on a car that doesn't report it");
+        s.utilityState = 2; check(CarPower.utilityBlocked(s, true).contains("already"), "utility: not twice");
+        check(CarPower.utilityDone(2, 0).contains("power button") && CarPower.utilityDone(1, 2).contains("didn't") && CarPower.utilityDone(1, 0).contains("doesn't show"), "utility: how it went");
+    }
+
     /** what other apps are told (core/Shared) */
     static void shared() {
         TimeZone tz = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
@@ -1723,6 +1744,7 @@ public class CoreTest {
         handover();
         skin();
         shared();
+        carPower();
         racer();
         privacy();
         trips();

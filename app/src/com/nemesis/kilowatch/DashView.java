@@ -26,6 +26,7 @@ import android.widget.EditText;
 import com.nemesis.kilowatch.core.ChargePlan;
 import com.nemesis.kilowatch.core.FullCharge;
 import com.nemesis.kilowatch.core.TimeOfUse;
+import com.nemesis.kilowatch.core.CarPower;
 import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Qr;
 import com.nemesis.kilowatch.core.Decoder;
@@ -692,6 +693,7 @@ final class DashView extends View {
         if (placeSheet > 0 && edit != null && page == 1 && editing && s != null) placeSheet(ChargePlan.fromCar(s), s.fahrenheit);
         if (presetIdx >= 0 && presetEdit != null && page == 1 && !editing && s != null) presetSheet();
         if (tonightOpen) tonightSheet(s);
+        if (powerOpen) powerSheet(s);
         if (supportOpen) supportSheet();
         if (Backups.found != null) restoreSheet(Backups.found);
         Sessions.Session a = Monitor.awaySession;
@@ -941,7 +943,7 @@ final class DashView extends View {
     /** a tab from its start, with nothing open on it */
     void go(int tab) {
         page = tab;
-        editing = false; placeSheet = 0; costEdit = false; remotePage = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; planEdit = false; sessionFromCharging = false;
+        editing = false; placeSheet = 0; costEdit = false; remotePage = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; powerOpen = false; planEdit = false; sessionFromCharging = false;
     }
 
     private void icon(int i, float x, float y, int color) {
@@ -1341,8 +1343,9 @@ final class DashView extends View {
             case DONE: return new String[] { "Charge complete", "At your limit · unplug any time" };
             case STOPPED: return new String[] { "Charging stopped", "Stopped before your limit (code " + Math.max(s.stopCode, s.alarmCode) + ")" };
             case V2L: return new String[] { "V2L", "Powering devices" + (s.v2lStopSoc > 0 ? " · stops at " + s.v2lStopSoc + "%" : "") };
-            case IDLE: return new String[] { "Parked", "Car on · climate running" };
-            default: return new String[] { "Ready to drive", "Not plugged in" };
+            case IDLE: if (s.utility) return new String[] { "Utility Mode", "Press the car's power button to end it" };
+                return new String[] { "Parked", "Car on · climate running" };
+            default: return s.utility ? new String[] { "Utility Mode", "Press the car's power button to end it" } : new String[] { "Ready to drive", "Not plugged in" };
         }
     }
 
@@ -1966,6 +1969,7 @@ final class DashView extends View {
         text("Charge plan", 160, 84, 36, TEXT, light, Paint.Align.LEFT);
         boolean dash = car.acLimit <= 0 || car.dcLimit <= 0 || car.current < 0 || !car.hasOffPeak() || !car.hasDepartures() || car.conditioning < 0;
         text("In the car now" + (dash ? " · a dash: not reported yet" : ""), 160, 120, 26, DIM, regular, Paint.Align.LEFT);
+        button("V2L and Utility Mode", 568, 40, 868, 104, false, true, new Runnable() { public void run() { powerOpen = true; v2lTo = 0; utilityArmed = 0; } });
         row("Charge limits", "AC " + pct(car.acLimit) + "  ·  DC " + pct(car.dcLimit), 160, 868, 176, TEXT, null);
         row("AC charging current", cur(car.current), 160, 868, 232, TEXT, null);
         boolean same = car.weekday != null && java.util.Arrays.equals(car.weekday, car.weekend);
@@ -4123,6 +4127,54 @@ private void session(Sessions.Session x) {
     private boolean[][] koFi, sponsors;
 
     /** where to support the project: codes for a phone, as the head unit has no browser to open them in */
+    boolean powerOpen;              // Plan > V2L and Utility Mode
+    private int v2lTo;              // the V2L limit chosen, not sent yet (0: the car's)
+    private long utilityArmed;      // "Turn on" tapped once: a second tap within 5 s sends it
+
+    /** power taken from the car while it stands (core/CarPower): each is sent on its own button, nothing by itself */
+    private void powerSheet(final Snapshot s) {
+        final Context ctx = getContext();
+        final boolean ok = CarWriter.allowed(ctx);
+        dim(0xC8040A0E);
+        hit(-E / 2, 0, lw - E / 2, H, null);
+        r.set(420, 44, 1500, 676); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(420, 44, 1500, 676);
+        text("Power from the car", 468, 112, 36, TEXT, light, Paint.Align.LEFT);
+
+        text("V2L stops at", 468, 182, 30, TEXT, regular, Paint.Align.LEFT);
+        text("Whatever is plugged into the car is cut off", 468, 218, 26, DIM, regular, Paint.Align.LEFT);
+        text("at this battery level.", 468, 250, 26, DIM, regular, Paint.Align.LEFT);
+        String no = CarPower.limitBlocked(s, ok);
+        final int now = s == null ? -1 : s.v2lStopSoc, to = v2lTo > 0 ? v2lTo : now;
+        if (no == null) {
+            stepper(1130, 206, to + "%", 100, new Runnable() { public void run() { v2lTo = Math.max(CarPower.MIN, (to - 1) / CarPower.STEP * CarPower.STEP); } },
+                new Runnable() { public void run() { v2lTo = Math.min(CarPower.MAX, (to / CarPower.STEP + 1) * CarPower.STEP); } });
+            button("Send", 1290, 174, 1460, 238, to != now, to != now, new Runnable() { public void run() {
+                powerOpen = false;
+                DashView.this.run("V2L limit", new Task() { public List<String> run() { return one(CarWriter.v2lLimit(ctx, to)); } });
+            } });
+        }
+        String note = no != null ? no : CarPower.limitNote(s, to);
+        if (!note.isEmpty()) text(note, 468, 294, 24, AMBER, regular, Paint.Align.LEFT);
+
+        p.setColor(0xFF1E2731); c.drawRect(468, 326, 1460, 327, p);
+        text("Utility Mode", 468, 388, 30, TEXT, regular, Paint.Align.LEFT);
+        text("Runs the climate, lights and audio from the main battery while parked.", 468, 424, 26, DIM, regular, Paint.Align.LEFT);
+        text("The car can't be driven, and sets its parking brake.", 468, 456, 26, DIM, regular, Paint.Align.LEFT);
+        text("Only the car's power button ends it.", 468, 488, 26, DIM, regular, Paint.Align.LEFT);
+        no = CarPower.utilityBlocked(s, ok);
+        boolean on = s != null && s.utility, armed = no == null && SystemClock.uptimeMillis() - utilityArmed < 5000 && utilityArmed > 0;
+        text(on ? "On" : no != null ? no : armed ? "Sure? Tap again to turn it on." : "Uses the battery until you end it.", 468, 536, 24, on ? CYAN : no != null || armed ? AMBER : GREY, regular, Paint.Align.LEFT);
+        if (!on) button(armed ? "Tap again" : "Turn on", 1250, 500, 1460, 564, armed, no == null, new Runnable() { public void run() {
+            long t = SystemClock.uptimeMillis();
+            if (utilityArmed == 0 || t - utilityArmed >= 5000) { utilityArmed = t; return; }
+            utilityArmed = 0;
+            powerOpen = false;
+            DashView.this.run("Utility Mode", new Task() { public List<String> run() { return one(CarWriter.utility(ctx)); } });
+        } });
+        button("Done", 1290, 592, 1460, 656, true, true, new Runnable() { public void run() { powerOpen = false; } });
+    }
+
     private void supportSheet() {
         dim(0xC8040A0E);
         hit(-E / 2, 0, lw - E / 2, H, null);

@@ -183,6 +183,18 @@ public final class Preview {
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");
+        {   // V2L and Utility Mode
+            Snapshot before = Monitor.latest, pw = Decoder.decode(ac().set("STD_CHA", 0).set("CHG_STS", 0).set("EV_RDY", 1).set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40).set("VCU_UTILMODUSMSTA", 1).set("MICOM_GEAR_P", 1), System.currentTimeMillis());
+            Monitor.latest = pw;
+            tap(v, 718, 72); say("the Plan page's V2L button opens its sheet", v.powerOpen); shot(v, out, "2i-power"); v.height = 640; shot(v, out, "tb-power"); v.height = 720;
+            for (int i = 0; i < 9; i++) tap(v, 1216, 206); shot(v, out, "2j-power-limit-above-level");
+            tap(v, 1355, 532); say("Utility Mode: one tap sends nothing", v.powerOpen); shot(v, out, "2k-power-utility-sure");
+            tap(v, 1375, 624); say("Done closes it", !v.powerOpen);
+            pw.utilityState = 2; pw.utility = true; v.powerOpen = true; shot(v, out, "2l-power-utility-on"); v.powerOpen = false;
+            v.page = 0; shot(v, out, "1h-utility-mode"); v.page = 1;
+            pw.utilityState = 0; pw.utility = false; pw.v2lStopSoc = -1; v.powerOpen = true; shot(v, out, "2m-power-not-reported"); v.powerOpen = false;
+            Monitor.latest = before;
+        }
         // a quick preset edited: its sheet, then the card with the owner's values
         v.presetIdx = 2; v.presetEdit = Plans.preset(ctx, 2).copy();
         v.presetEdit.name = "Long stay"; v.presetEdit.acLimit = 70; v.presetEdit.current = 1;

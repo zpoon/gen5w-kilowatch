@@ -12,9 +12,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Precondition button only `setBattCondRouteDis`, `setBattCondRemainTime`, `setBattCondEvStation`,
   and for the charge port button only the body control service's `requestChargeLockDoor(false)` (open)
   in Park, and `requestChargeLockDoor(true)` (close) in Park, unplugged, with the door reading open (`ChargePort`, 2026-12-21); reviews in `notes/vehicle-commands.md`),
+  and since 2026-12-26 `setV2XDischrgLimSocVal` (20-80 % in tens) and `setUtilModeSet(2)` (on only; READY and Park; two taps), both from Plan > V2L and Utility Mode only, never by a routine, a place or remotely (`core/CarPower`);
   only through `CarWriter`, only while "Let Kilowatch change charge settings" is on (default on
   since 2026-12-18, owner's call; an owner can switch it off), each sent on the owner's tap (or
-  the owner's own automations: places on arrival, full charges, Smart charging), logged (`commands.log`) and read back. A new setter (V2L limit, `setVCMSCurrent`,
+  the owner's own automations: places on arrival, full charges, Smart charging), logged (`commands.log`) and read back. A new setter (`setVCMSCurrent`,
   `setChgStopSta`, DC power, route conditioning, ...) needs its own review first; the notes
   say what is known about each (from the car's own EV app, `HKMC_TAppEV3`). With HMG-API, commands go through `hmgapid vehicle-do`
   once HMG-API offers them.

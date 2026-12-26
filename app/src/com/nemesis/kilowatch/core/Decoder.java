@@ -122,7 +122,9 @@ public final class Decoder {
         int g1 = get(s, "MCU_MG1GENPOWER_WH"), g2 = get(s, "MCU_MG2GENPOWER_WH");
         if (gen2 && (sane(g1, 0, 65534) || sane(g2, 0, 65534))) s.regenWh = (sane(g1, 0, 65534) ? g1 : 0) + (sane(g2, 0, 65534) ? g2 : 0);
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
-        s.utility = get(s, "VCU_UTILMODUSMSTA") == 2;
+        s.utilityState = Math.max(0, get(s, "VCU_UTILMODUSMSTA"));
+        s.utilityWarn = Math.max(0, get(s, "VCU_UTILMODWRNMSGSTA"));
+        s.utility = s.utilityState == CarPower.ON;
         s.park = get(s, "MICOM_GEAR_P") == 1;
         int door = get(s, "BCM_CDM_STATE");
         s.portDoor = door == 1 || door == 2 ? door : 0;

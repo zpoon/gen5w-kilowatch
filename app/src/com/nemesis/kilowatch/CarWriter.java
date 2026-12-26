@@ -2,6 +2,7 @@ package com.nemesis.kilowatch;
 
 import android.content.Context;
 
+import com.nemesis.kilowatch.core.CarPower;
 import com.nemesis.kilowatch.core.ChargePlan;
 import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Decoder;
@@ -163,6 +164,45 @@ final class CarWriter {
         return "Limits back to AC " + ac + "%, DC " + dc + "%. " + join(r);
     }
 
+    /** the level V2L stops at, on the owner's tap */
+    static synchronized String v2lLimit(Context c, int pct) {
+        HevSource car = new HevSource();
+        if (!car.connect()) return "The EV service isn't answering: nothing sent.";
+        Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        String why = CarPower.limitBlocked(s, allowed(c));
+        if (why != null) return why + " Nothing sent.";
+        if (s.v2lStopSoc == pct) return "V2L already stops at " + pct + "%.";
+        try { call(c, car, "setV2XDischrgLimSocVal", new Class<?>[] { int.class }, pct * 2); }
+        catch (Throwable t) { log(c, "error " + HevSource.root(t)); return "Couldn't send it: " + HevSource.root(t); }
+        try { Thread.sleep(4000); } catch (InterruptedException ignored) { }
+        String r = CarPower.limitDone(pct, Decoder.decode(car, System.currentTimeMillis()).v2lStopSoc);
+        log(c, "read back: " + r);
+        return r;
+    }
+
+    /** Utility Mode on, on the owner's two taps; only the car's power button ends it */
+    static synchronized String utility(Context c) {
+        HevSource car = new HevSource();
+        if (!car.connect()) return "The EV service isn't answering: nothing sent.";
+        Snapshot s = Decoder.decode(car, System.currentTimeMillis());
+        String why = CarPower.utilityBlocked(s, allowed(c));
+        if (why != null) return why + " Nothing sent.";
+        boolean stale = s.utilityWarn == CarPower.REFUSED;   // left from an earlier try: says nothing about this one until it clears
+        try { call(c, car, "setUtilModeSet", new Class<?>[] { int.class }, CarPower.ON); }
+        catch (Throwable t) { log(c, "error " + HevSource.root(t)); return "Couldn't send it: " + HevSource.root(t); }
+        int warn = 0;
+        for (int i = 0; i < 12; i++) {
+            try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+            s = Decoder.decode(car, System.currentTimeMillis());
+            if (s.utilityWarn != CarPower.REFUSED) stale = false;
+            warn = stale ? 0 : s.utilityWarn;
+            if (s.utilityState == CarPower.ON || warn == CarPower.REFUSED) break;
+        }
+        String r = CarPower.utilityDone(s.utilityState, warn);
+        log(c, "read back: utility " + s.utilityState + ", warning " + s.utilityWarn + (stale ? " (old)" : "") + ": " + r);
+        return r;
+    }
+
     private static String join(List<String> l) {
         StringBuilder b = new StringBuilder();
         for (String x : l) b.append(b.length() > 0 ? " " : "").append(x).append(x.endsWith(".") ? "" : ".");
@@ -201,6 +241,9 @@ final class CarWriter {
      */
     static void command(Context c, HevSource car, String name, boolean logged, Class<?>[] types, Object... args) throws Exception {
         if (!Arrays.asList(Signals.SETTERS).contains(name)) throw new SecurityException(name + " is not a reviewed setter");
+        // last line of defence for the two whose wrong value would matter most
+        if (name.equals("setV2XDischrgLimSocVal") && !CarPower.limitRaw((Integer) args[0])) throw new SecurityException("not a V2L limit the car offers");
+        if (name.equals("setUtilModeSet") && (Integer) args[0] != CarPower.ON) throw new SecurityException("Utility Mode is only ever switched on");
         if (logged) {
             StringBuilder b = new StringBuilder(name).append('(');
             for (int i = 0; i < args.length; i++) b.append(i > 0 ? ", " : "").append(args[i] instanceof int[] ? Arrays.toString((int[]) args[i]) : String.valueOf(args[i]));

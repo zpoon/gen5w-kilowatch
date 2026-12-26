@@ -311,7 +311,7 @@ sent on the car's network. A press then runs the Precondition toggle, with its u
 
 ## Not called
 
-Everything else, among them `setV2LMode`, `setV2XDischrgLimSocVal`, `setV2XInstantRun`,
+Everything else, among them `setV2LMode`, `setV2XInstantRun`,
 `setBattCondEvStationFlag`, `setBattCondEvStationType`, `setPnCModeSta`, `setQckChrgCustom`,
 `setMaxPowerModVal`, `setSchedUpdate`, `setChgStopSta`, `setVCMSCurrent`, `setEVReset`,
 `setDepartTime` (PHEV), `reqChargingTimeInfo`, and the USM settings the EV app sets
@@ -379,3 +379,38 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   whether a departure set this way changes when the car charges (the car's own departure-time
   charging) alongside the off-peak window Smart charging sets; both aim at the same time.
 
+## setV2XDischrgLimSocVal(int limSoc): the level V2L stops at (2026-12-26)
+
+Reviewed and built on the owner's OK (`CarPower`, `CarWriter.v2lLimit`; Plan > V2L and Utility Mode). Not yet on a car.
+
+- Service (`HEVService`, 260903): logs, packet `0xc5a`, one byte, the value unchanged; after 120 ms `0xc5a` again with 0xff
+  ("to Invalid"), the end of the request, as for the others of this kind. No check of the caller or the value.
+- The car's EV app: one setting id (0x34), `a/a/c.i`: `setV2XDischrgLimSocVal(round(pct / 0.5))`, so half steps; its slider
+  gives tens only (`position * 10`), and it takes 20 to 80 as valid. It also sends 40 (20 %) by itself, with the ignition on,
+  when the car reports a value outside that. The owner's manuals say the same: 20 to 80 %, V2L is cut off at the limit.
+- Read back: `CHRG_V2XDISCHRGLIMSOCVAL_SYNC` (0x4c). 40 in all 5,234 readings of owners' logs with the car awake, 0 asleep.
+- What it can do: end V2L that's running (a limit at or above the level), or let it drain the battery to 20 %, the car's own
+  lowest. It doesn't start V2L, touch charging or change anything about driving.
+- Rules: 20-80 in tens only, checked again right before sending (`CarWriter.command`); only with "allow changes" on; only on a
+  car that reports a limit now; only on "Send", never from a place, a routine or the remote page; the sheet says beforehand when
+  the limit is above the level.
+- Not handled: with V2G on (some regions), the car's app wants the charge limit at least 20 % above this one. No car seen has it.
+- TO CHECK on a car: that it's taken, also with READY off.
+
+## setUtilModeSet(int mode): Utility Mode (2026-12-26)
+
+Reviewed and built on the owner's OK (`CarPower`, `CarWriter.utility`, same sheet). Not yet on a car by us; ccNC's settings app
+(MIT) sends the same call.
+
+- Service: logs, packet `0xc5d`, one byte; after 120 ms `0xc5d` with 0 ("to Default"). No check of the caller or the value.
+- The car's EV app: its button (`ui/ev_settings/l`) sends 2, only while the car reports 1 (off). While it's on the button
+  is disabled: there's no "off" to send. Only the power button ends it (owner's manual too).
+- Read back: `VCU_UTILMODUSMSTA` (0x50): 1 off, 2 on, 0 not reported. `VCU_UTILMODWRNMSGSTA` (0x51): 2 = refused, conditions not
+  met; it can stay at 2 after a refused try, so one that was there before doesn't count (as ccNC found).
+- The car's own conditions (manual): READY, Park, a working parking brake. It then sets the parking brake, locks the gear in Park
+  and READY goes out. So it can't take effect while driving, and the car decides, not us.
+- What it can do: use the battery until someone ends it. The manual doesn't say at what level it stops by itself: TO CHECK.
+- Rules: only the value 2, checked again right before sending; READY, Park and a reported "off", read fresh; "allow changes" on;
+  two taps within 5 s; never from a routine, the star key, a place, the phone page, the server or Home Assistant.
+- Preconditioning isn't offered in it (`Precondition.blocked`), and READY going out ends one that's running, as before.
+- TO CHECK on a car: how `EV_RDY` reads in it, as the drive log and the Charging page's words go by it.

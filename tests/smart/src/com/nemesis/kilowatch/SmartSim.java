@@ -122,6 +122,40 @@ public class SmartSim {
         HevSource.f.put("TARGET_SOC_QUICK", 160);
     }
 
+    /** the V2L limit and Utility Mode as they're sent (CarWriter) */
+    static void carPower(Context c, SharedPreferences sp) throws Exception {
+        Map<String, Integer> f = HevSource.f;
+        settle();   // the preconditioning commands from the last test are still going out
+        HevSource.sent.clear();
+        f.put("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40); f.put("VCU_UTILMODUSMSTA", 1); f.put("EV_RDY", 1); f.put("MICOM_GEAR_P", 0);
+        String r = CarWriter.v2lLimit(c, 30);
+        check(HevSource.sent.toString().equals("[setV2XDischrgLimSocVal 60]") && r.equals("V2L stops at 30%"), "V2L limit: sent once, read back: " + r);
+        CarWriter.v2lLimit(c, 30);
+        check(HevSource.sent.size() == 1, "the same again: not sent");
+        for (int bad : new int[] { 10, 25, 90, 0, -20 }) CarWriter.v2lLimit(c, bad);
+        check(HevSource.sent.size() == 1, "a limit the car doesn't offer: never sent " + HevSource.sent);
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 1 && r.contains("Park"), "utility out of Park: nothing sent: " + r);
+        f.put("MICOM_GEAR_P", 1);
+        sp.edit().putBoolean("allowChanges", false).apply();
+        CarWriter.utility(c); CarWriter.v2lLimit(c, 50);
+        check(HevSource.sent.size() == 1, "changes off: neither is sent");
+        sp.edit().putBoolean("allowChanges", true).apply();
+        HevSource.deaf = true;
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 2 && r.contains("didn't turn it on"), "refused by the car: said: " + r);
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 3 && r.contains("doesn't show"), "the old refusal isn't taken for a new one: " + r);
+        HevSource.deaf = false;
+        r = CarWriter.utility(c);
+        check(HevSource.sent.get(3).equals("setUtilModeSet 2") && r.contains("is on"), "utility on: " + r);
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 4 && r.contains("already"), "on already: not sent again: " + r);
+        try { CarWriter.command(c, new HevSource(), "setUtilModeSet", false, new Class<?>[] { int.class }, 1); check(false, "utility off was sent"); }
+        catch (SecurityException e) { check(HevSource.sent.size() == 4, "any other Utility Mode value: refused"); }
+        for (String k : new String[] { "CHRG_V2XDISCHRGLIMSOCVAL_SYNC", "VCU_UTILMODUSMSTA", "VCU_UTILMODWRNMSGSTA", "EV_RDY", "MICOM_GEAR_P" }) f.remove(k);
+    }
+
     static StarKey.Answer ask(Context c, String action, boolean one, boolean on) throws Exception { return StarKey.answer(c, action, one, on); }
 
     /** what another app's routine asks for (StarKey.answer), and what it's told */
@@ -415,6 +449,7 @@ public class SmartSim {
             && !Monitor.took(Arrays.asList("The EV service isn't answering: nothing sent.")), "arrival: anything else is spelled out");
         elsewhere(c, sp, t + 3 * D, econ0, dep0);
         asked(c, sp);
+        carPower(c, sp);
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);
