@@ -1632,7 +1632,84 @@ public class CoreTest {
         check(Racer.size(Float.NaN) == 50 && Racer.size(10) == 70 && Racer.size(500) == 100, "race: the battery's size");
     }
 
+    /** the schedule Smart charging and other apps share (core/Handover) */
+    static void handover() {
+        int[] z = new int[12], zd = new int[28], e = { 23, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        check(Handover.unread(z, zd, false, 1000) && Handover.unread(z, zd, false, 900000), "zeros with the car off: never a schedule");
+        check(!Handover.unread(e, zd, false, 1000), "one schedule set: read");
+        check(Handover.unread(z, zd, true, 1000) && Handover.unread(z, zd, true, 9000) && !Handover.unread(z, zd, true, 17000), "zeros for 15 s while READY: a car without schedules");
+        check(!Handover.unread(z, zd, false, 20000), "and it stays so once switched off");
+        check(!Handover.unread(e, zd, true, 21000) && Handover.unread(z, zd, false, 22000), "until a schedule was seen");
+        check(!Handover.unread(e, zd, true, 23000), "seen again");
+    }
+
+    static double contrast(int a, int b) {
+        double x = Skin.luminance(a) + 0.05, y = Skin.luminance(b) + 0.05;
+        return Math.max(x, y) / Math.min(x, y);
+    }
+
+    /** another app's theme on Kilowatch's colours (core/Skin) */
+    static void skin() {
+        Skin.clear();
+        check(Skin.map(0xEB1C2A37) == 0xEB1C2A37 && !Skin.on(), "no theme: every colour as it is");
+        int[][] themes = { { 0x4FB3E8, 0x101922 }, { 0x6FA8FF, 0x0E1A30 }, { 0x00AAD2, 0x142846 }, { 0xE39A5B, 0x1F3240 }, { 0xD9D9D9, 0x1C1D1F }, { 0x5FE0D0, 0x0B4350 },
+            { 0xFF9C6B, 0x4A1F2C }, { 0xB7D96A, 0x183222 }, { 0xFF6B35, 0x3A1A12 }, { 0xFFFFFF, 0x121212 }, { 0xE5484D, 0x000000 }, { 0x0000FF, 0x0000FF }, { 0, 0 } };
+        int[] ground = { 0x0F171F, 0x1C2A37, 0x1D2733, 0x18303A, 0x15303B, 0x0C2027, 0x080D12 }, text = { 0xF4F8FB, 0xD0D9E1, 0xB4C0CA, 0x5CD3F2, 0xF5B550, 0x5FD69C, 0xFFA294 };
+        double worst = 99, off = 0;
+        for (int[] t : themes) {
+            Skin.set(t[0], t[1]);
+            for (int g : ground) {
+                off = Math.max(off, Math.abs(Skin.luminance(Skin.map(g)) - Skin.luminance(g)));
+                for (int x : text) worst = Math.min(worst, contrast(Skin.map(x), Skin.map(g)) / Math.min(7, contrast(x, g)));
+            }
+            for (int keep : new int[] { 0xFFF5B550, 0xFF5FD69C, 0xFFFFA294, 0xFF2AA3C7, 0xFFC9851F, 0xFFF4F8FB, 0xFFFFFFFF, 0x66000000 })
+                if (Skin.map(keep) != keep) { check(false, "a colour with a meaning changed: " + Integer.toHexString(keep)); return; }
+        }
+        check(worst > 0.97, "text stays as readable on every theme (" + worst + ")");
+        check(off < 0.004, "surfaces keep their brightness (" + off + ")");
+        Skin.set(0xFFFF9C6B, 0xFF4A1F2C);
+        int s = Skin.map(0xFF1C2A37);
+        check((s >> 16 & 255) > (s & 255), "Sunset: a warm surface, " + Integer.toHexString(s));
+        int ac = Skin.map(0x305CD3F2);
+        check(ac >>> 24 == 0x30 && (ac >> 16 & 255) == 255 && (ac & 255) < 160, "the accent, with its own alpha: " + Integer.toHexString(ac));
+        check(!Skin.set(0xFFFF9C6B, 0xFF4A1F2C) && Skin.clear() && Skin.map(0xFF5CD3F2) == 0xFF5CD3F2, "and back");
+        int[] base = { 1, 2 };
+        int[] p = Skin.pack("{\"name\":\"X\",\"light\": false,\"colors\":{\"background\":[\"#010203\",\"#040506\",\"#FF070809\",\"#0a0b0c\"],\"accent\":\"#80A1B2C3\"}}", base);
+        check(p[0] == 0xA1B2C3 && p[1] == 0x070809, "a theme pack's accent and background");
+        p = Skin.pack("{\"light\":true,\"colors\":{\"background\":[\"#ffffff\"],\"accent\":\"#112233\"}}", base);
+        check(p[0] == 0x112233 && p[1] == 2, "a light pack: only its accent");
+        check(Skin.pack("not json", base)[1] == 2 && Skin.pack("{\"colors\":{\"background\":[]}}", base)[1] == 2, "a broken one: neither");
+    }
+
+    /** what other apps are told (core/Shared) */
+    static void shared() {
+        TimeZone tz = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        long now = 1798300000000L / 86400000L * 86400000L + 22 * 3600000L;
+        Snapshot s = Decoder.decode(realAc().set("CHG_STS", 0).set("DISPLAY_SOC", 100), now);
+        s.charging = false; s.plugged = true;
+        Shared x = new Shared();
+        x.allowed = true;
+        String j = x.json(s, "0.1.4-beta.3", now);
+        check(j.contains("\"api\":1,\"version\":\"0.1.4-beta.3\"") && j.contains("\"tonight\":null") && j.contains("\"title\":\"Plugged in\"") && j.contains("\"off_peak\":false"), "shared: nothing planned: " + j);
+        Tonight t = new Tonight();
+        t.where = "Secret place"; t.start = now + 4 * 3600000L; t.end = now + 8 * 3600000L; t.departure = now + 9 * 3600000L; t.target = 80;
+        x.tonight = t; x.schedule = true;
+        j = x.json(s, "0.1.4", now);
+        check(j.contains("\"off_peak\":true") && j.contains("Charges at 2:00 AM") && j.contains("To 80% by 6:00 AM") && j.contains("\"start\":" + t.start), "shared: tonight: " + j);
+        check(!j.contains("Secret"), "never a place's name");
+        x.schedule = false;
+        j = x.json(s, "0.1.4", now);
+        check(j.contains("\"start\":-1") && !j.contains("Charges at"), "a schedule that isn't ours has no start");
+        j = x.json(s, "0.1.4", now + 120000);
+        check(j.contains("\"live\":false") && !j.contains("\"battery\""), "an old reading isn't given as now");
+        check(x.json(null, "0.1.4", now).contains("\"live\":false"), "no reading yet");
+        TimeZone.setDefault(tz);
+    }
+
     public static void main(String[] a) {
+        handover();
+        skin();
+        shared();
         racer();
         privacy();
         trips();

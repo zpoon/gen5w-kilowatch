@@ -57,7 +57,21 @@ final class DashView extends View {
 
     volatile String exportMsg;
 
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);   // dithered: dark gradients show bands otherwise
+    /** every colour goes through the theme (core/Skin); gradients take theirs through sk() */
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG) {   // dithered: dark gradients show bands otherwise
+        @Override public void setColor(int color) { super.setColor(sk(color)); }
+        @Override public void setShadowLayer(float radius, float dx, float dy, int color) { super.setShadowLayer(radius, dx, dy, sk(color)); }
+    };
+    private static int sk(int color) { return com.nemesis.kilowatch.core.Skin.map(color); }
+
+    /** another look (CcncLook): the kept gradients are made again in its colours */
+    void look() {
+        CcncLook.show(getContext());
+        bg = glow = platform = railShader = energyGlow = null;
+        cardShaders.clear(); sheetShaders.clear();
+        invalidate();
+    }
+
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
     private final Typeface regular = Typeface.create("sans-serif", Typeface.NORMAL);
     private final Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -135,7 +149,7 @@ final class DashView extends View {
         Shader g = cardShaders.get(key);
         if (g == null) {
             if (cardShaders.size() > 160) cardShaders.clear();
-            cardShaders.put(key, g = new LinearGradient(l, t, rr, b, 0xEB1C2A37, 0xEB0F171F, Shader.TileMode.CLAMP));
+            cardShaders.put(key, g = new LinearGradient(l, t, rr, b, sk(0xEB1C2A37), sk(0xEB0F171F), Shader.TileMode.CLAMP));
         }
         p.setShader(g);
         c.drawRoundRect(r, 18, 18, p);
@@ -502,7 +516,7 @@ final class DashView extends View {
         E = Math.max(0, lw - W);
         ox = 0;
         oy = (getHeight() - H * scale) / 2;
-        canvas.drawColor(0xFF080D12);
+        canvas.drawColor(sk(0xFF080D12));
         canvas.save();
         canvas.translate(ox, oy);
         canvas.scale(scale, scale);
@@ -521,9 +535,9 @@ final class DashView extends View {
         // the accent glow only behind the car on the Charging page, over the same dark vignette on every
         // page, so it doesn't show through the other pages' cards
         if (bg == null || bgAccent != accent || bgE != E) {
-            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { 0xFF0B1218, 0xFF0B1218, 0xFF080D12 },
+            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { sk(0xFF0B1218), sk(0xFF0B1218), sk(0xFF080D12) },
                 new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP);
-            glow = new RadialGradient(992 + E / 2, 450, (760 + E / 2) * .55f, tint(accent, 0x30), tint(accent, 0), Shader.TileMode.CLAMP);
+            glow = new RadialGradient(992 + E / 2, 450, (760 + E / 2) * .55f, sk(tint(accent, 0x30)), sk(tint(accent, 0)), Shader.TileMode.CLAMP);
             bgAccent = accent; bgE = E;
         }
         // a short slide and fade into a new screen (a rail tab, a session, the places editor),
@@ -769,7 +783,7 @@ final class DashView extends View {
     private static final int[] RAIL = { 0, 4, 1, 2, 3 };
 
     private void rail() {
-        if (railShader == null) railShader = new LinearGradient(0, 0, 0, H, 0xFF111A23, 0xFF0B1117, Shader.TileMode.CLAMP);
+        if (railShader == null) railShader = new LinearGradient(0, 0, 0, H, sk(0xFF111A23), sk(0xFF0B1117), Shader.TileMode.CLAMP);
         p.setShader(railShader);
         c.drawRect(0, 0, 104, H, p);
         p.setShader(null);
@@ -1133,7 +1147,7 @@ final class DashView extends View {
     private void car(Snapshot s, int A, long now, boolean live, boolean v2l) {
         // platform
         if (platform == null || platformColor != A) {
-            platform = new RadialGradient(992, 560, 380, tint(A, 0x50), tint(A, 0), Shader.TileMode.CLAMP);
+            platform = new RadialGradient(992, 560, 380, sk(tint(A, 0x50)), sk(tint(A, 0)), Shader.TileMode.CLAMP);
             platformColor = A;
         }
         p.setShader(platform);
@@ -1365,7 +1379,7 @@ final class DashView extends View {
     private void flow(Snapshot s, float[] w, float shift) {
         float all = w == null ? Float.NaN : s.usingW();
         boolean back = all < 0;
-        if (energyGlow == null) energyGlow = new RadialGradient(384, 323, 280, 0x403DC4E6, 0x003DC4E6, Shader.TileMode.CLAMP);
+        if (energyGlow == null) energyGlow = new RadialGradient(384, 323, 280, sk(0x403DC4E6), sk(0x003DC4E6), Shader.TileMode.CLAMP);
         p.setShader(energyGlow); c.drawRect(104, 43, 664, 603, p); p.setShader(null);
         label(back ? "Going back to the battery" : "Using now", 128, 62);
         float bw = w == null ? 0 : text(Format.num(Math.abs(all) / 1000f, 1), 124, 168, 112, back ? GREEN : TEXT, light, Paint.Align.LEFT);
@@ -1449,8 +1463,8 @@ final class DashView extends View {
         Shader g = cardShaders.get(key), e = cardShaders.get(key + "e");
         if (g == null || e == null) {
             if (cardShaders.size() > 160) cardShaders.clear();
-            cardShaders.put(key, g = new LinearGradient(l, t, l, b, 0xF20C2027, 0xF2070D11, Shader.TileMode.CLAMP));
-            cardShaders.put(key + "e", e = new LinearGradient(l, t, l, b, 0xFF2B5A62, 0xFF16242B, Shader.TileMode.CLAMP));
+            cardShaders.put(key, g = new LinearGradient(l, t, l, b, sk(0xF20C2027), sk(0xF2070D11), Shader.TileMode.CLAMP));
+            cardShaders.put(key + "e", e = new LinearGradient(l, t, l, b, sk(0xFF2B5A62), sk(0xFF16242B), Shader.TileMode.CLAMP));
         }
         p.setStyle(Paint.Style.FILL); p.setShader(g); c.drawRoundRect(r, 18, 18, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setShader(e); c.drawRoundRect(r, 18, 18, p);
@@ -2633,7 +2647,7 @@ final class DashView extends View {
         Shader g = sheetShaders.get(key);
         if (g == null) {
             if (sheetShaders.size() > 60) sheetShaders.clear();
-            sheetShaders.put(key, g = new LinearGradient(0, y0, 0, y1, c0, c1, Shader.TileMode.CLAMP));
+            sheetShaders.put(key, g = new LinearGradient(0, y0, 0, y1, sk(c0), sk(c1), Shader.TileMode.CLAMP));
         }
         return g;
     }
@@ -3648,6 +3662,13 @@ private void session(Sessions.Session x) {
         wrap("This covers everything Kilowatch can send to the car: charge limits, AC current, off-peak hours and departures "
             + "(presets and places on the Plan page, and places on arrival), full charges, Stop charging, and preconditioning. "
             + "The car keeps what it's sent and goes on using it after it's switched off.", 664, 280, 1190 + E, 26, DIM);
+        if (!CcncLook.installed(ctx)) return;
+        final boolean match = CcncLook.wanted(ctx);
+        p.setColor(0xFF1E2731); c.drawRect(664, 450, 1856 + E, 451, p);
+        text("With ccNC", 664, 502, 32, TEXT, regular, Paint.Align.LEFT);
+        switchRow("Match ccNC's theme", match ? "Its accent colour and background, on Kilowatch's screens." : "Off: Kilowatch's own colours.", match ? DIM : GREY, match, 556,
+            new Runnable() { public void run() { CcncLook.want(ctx, !match); look(); } });
+        wrap("If you change off-peak hours in ccNC, Smart charging leaves them alone until you next plug in.", 664, 656, 1190 + E, 26, DIM);
     }
 
     private void secKeysPopups(final SharedPreferences sp, final Context ctx) {

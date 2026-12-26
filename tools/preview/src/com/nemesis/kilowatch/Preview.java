@@ -93,7 +93,7 @@ public final class Preview {
         Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
         Monitor.notice("At Home · settings sent");
         v.newsDue = false;   // the What's new card only in its own shot (15)
-        shot(v, out, "1-charging");
+        shot(v, out, "1-charging"); themed(v, out, "charging");
         // with the car's top bar showing: the view is shorter (the bar's height here is a guess)
         v.height = 640; shot(v, out, "0-with-top-bar"); v.height = 720;
         // fast charging (DC): 231 kW, 38% to an 80% DC limit
@@ -151,7 +151,7 @@ public final class Preview {
             Monitor.drives.update(energy(kw, 62, 0, i, now - (125 - i) * 5000L), i < 5 ? "Home" : "", 0.142f);
             Monitor.power.add(Monitor.latest = energy(kw, 62 + (int) (26 * Math.cos(q * 5) + 6 * Math.sin(q * 40)), 0, i, now - (125 - i) * 5000L));
         }
-        shot(v, out, "16-energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
+        shot(v, out, "16-energy"); themed(v, out, "energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
         { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "16-energy-hw"); android.graphics.Canvas.hardware = hw0; }
         {   // creeping about in a car park, then parked: frames 0, 3, 6 and 12 s apart must show the same past (a car's video, 2026-12-24)
             com.nemesis.kilowatch.core.Power keepPower = new com.nemesis.kilowatch.core.Power();
@@ -313,7 +313,7 @@ public final class Preview {
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "backup", "help" };
-        for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); if (i == 0) themed(v, out, "settings"); }
         com.nemesis.kilowatch.core.PackSize.health = 93; v.section = 3; Monitor.latest = Decoder.decode(ac(), now); shot(v, out, "8d1-battery-health");
         ctx.getSharedPreferences("settings", 0).edit().putFloat("packOwn", 65f).apply(); shot(v, out, "8d2-battery-own-size");
         ctx.getSharedPreferences("settings", 0).edit().remove("packOwn").apply(); com.nemesis.kilowatch.core.PackSize.health = 0;
@@ -395,7 +395,7 @@ public final class Preview {
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
             shot(v, out, "1d-smart-charging-waiting");
-            v.tonightOpen = true; shot(v, out, "1e-tonight-plan");
+            v.tonightOpen = true; shot(v, out, "1e-tonight-plan"); themed(v, out, "tonight");
             // a night the battery already covers: no charge, the car's own off-peak 11 PM-7 AM
             com.nemesis.kilowatch.core.Tonight t2 = com.nemesis.kilowatch.core.Tonight.build("Home", plugAt, 72, 80, 55, 77.4f, Float.NaN,
                 jp.departure, new int[] { 23 * 60, 7 * 60 }, null, java.util.TimeZone.getDefault());
@@ -608,7 +608,7 @@ public final class Preview {
             v.height = 640; shot(v, out, "tb-trip"); v.height = 720;
             tap(v, 1800, 400); say("its last drive opens", v.drive != null); shot(v, out, "22c-trip-drive");
             v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 2); shot(v, out, "22d-drive-cold"); v.drive = Monitor.drives.history().get(0); shot(v, out, "22e-drive-good");
-            tap(v, 1790, 68); shot(v, out, "22g-driving-first"); v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 1); shot(v, out, "22h-driving-hard");
+            tap(v, 1790, 68); shot(v, out, "22g-driving-first"); v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 1); shot(v, out, "22h-driving-hard"); themed(v, out, "driving");
             { Snapshot km = Monitor.latest; boolean mi = km.miles; km.miles = false; shot(v, out, "22i-driving-km"); km.miles = mi; }
             { com.nemesis.kilowatch.core.Style was = v.drive.style; v.drive.style = new com.nemesis.kilowatch.core.Style(); shot(v, out, "22j-driving-none"); v.drive.style = was; }
             tap(v, 1640, 68);
@@ -662,6 +662,19 @@ public final class Preview {
         say(String.format(java.util.Locale.US, "the lights move evenly, whatever the reading does: at most %.3f of the way a frame", worst), worst < 0.06f);
         say(String.format(java.util.Locale.US, "and faster where more goes: %.1f times", fast / slow), fast > 3 * slow);
         Monitor.latest = was;
+    }
+
+    /** a screen in ccNC's themes (CcncLook), then back in Kilowatch's own colours */
+    static void themed(DashView v, File dir, String name) {
+        Object[][] th = { { "sunset", 0xFF9C6B, 0x4A1F2C }, { "hyundai", 0x00AAD2, 0x142846 }, { "mono", 0xFFFFFF, 0x121212 }, { "forest", 0xB7D96A, 0x183222 } };
+        android.content.SharedPreferences p = new Context().getSharedPreferences("settings", 0);
+        for (Object[] x : th) {
+            p.edit().putBoolean("ccncSeen", true).putInt("ccncAccent", (Integer) x[1]).putInt("ccncGround", (Integer) x[2]).apply();
+            v.look();
+            shot(v, dir, "24-" + x[0] + "-" + name);
+        }
+        p.edit().remove("ccncSeen").remove("ccncAccent").remove("ccncGround").apply();
+        v.look();
     }
 
     static void shot(DashView v, File dir, String name) {

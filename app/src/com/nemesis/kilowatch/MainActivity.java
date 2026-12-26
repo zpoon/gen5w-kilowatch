@@ -15,6 +15,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         keepOn(!byItself(getIntent()));
+        CcncLook.show(this);
         view = new DashView(this);
         setContentView(view);
         startService(new Intent(this, Monitor.class));
@@ -51,6 +52,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Monitor.fast = true;
+        CcncLook.refresh(getApplicationContext(), new Runnable() { public void run() { view.post(new Runnable() { public void run() { view.look(); } }); } });
         view.invalidate();
     }
 

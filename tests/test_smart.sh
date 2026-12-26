@@ -14,7 +14,7 @@ javac -encoding UTF-8 -nowarn -d "$B" $(find "$ROOT/tools/preview/stubs" "$APP/c
   "$APP/DashView.java" "$APP/Format.java" "$APP/Plans.java" "$APP/CarWriter.java" "$APP/Remote.java" "$APP/Pages.java" \
   "$APP/HomeAssistant.java" "$APP/Export.java" "$APP/Monitor.java" "$APP/Cloud.java" "$APP/BatteryInfo.java" "$APP/PrecondControl.java" \
   "$APP/FullChargeControl.java" "$APP/Awake.java" "$APP/StarKey.java" "$APP/ChargePort.java" "$APP/CarReply.java" "$APP/WhatsNew.java" "$APP/ChargeInfo.java" \
-  "$APP/SmartCharge.java" "$APP/Backups.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
+  "$APP/SmartCharge.java" "$APP/Backups.java" "$APP/CcncLook.java" "$APP/Share.java" "$APP/ShareProvider.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
 cd "$W"
 rc=0
 java -Dfile.encoding=UTF-8 -cp "$B" com.nemesis.kilowatch.SmartSim > out.txt 2>&1 || rc=$?

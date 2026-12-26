@@ -34,6 +34,8 @@
       </intent-filter>
     </activity>
     <service android:name=".Monitor" android:exported="false" />
+    <!-- what Kilowatch is looking after, read-only, for ccNC and other apps on the head unit (docs/integration.md) -->
+    <provider android:name=".ShareProvider" android:authorities="com.nemesis.kilowatch.share" android:exported="true" />
     <!-- the ★ key (kilowatch/mod.json "star_key", or Settings > Star keys): start or cancel
          preconditioning, or open the charge port (both with the same checks as the buttons) -->
     <receiver android:name=".StarKey" android:exported="true">
@@ -41,6 +43,9 @@
         <action android:name="com.nemesis.kilowatch.action.PRECONDITION" />
         <action android:name="com.nemesis.kilowatch.action.CHARGE_PORT" />
         <action android:name="com.nemesis.kilowatch.action.OPEN" />
+        <!-- for other apps' routines, with the same checks (docs/integration.md) -->
+        <action android:name="com.nemesis.kilowatch.action.FULL_CHARGE" />
+        <action android:name="com.nemesis.kilowatch.action.SKIP_TONIGHT" />
       </intent-filter>
     </receiver>
     <receiver android:name=".Monitor$Boot" android:exported="true">

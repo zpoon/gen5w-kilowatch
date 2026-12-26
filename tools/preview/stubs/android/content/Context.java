@@ -13,6 +13,7 @@ public class Context {
         if (p == null) PREFS.put(name, p = new SharedPreferences());
         return p;
     }
+    public ContentResolver getContentResolver() { return new ContentResolver(); }
     public File getFilesDir() { files.mkdirs(); return files; }
     public Context getApplicationContext() { return this; }
     public void startService(Intent i) { }

@@ -23,6 +23,10 @@ public final class StarKey extends BroadcastReceiver {
     static final String ACTION = "com.nemesis.kilowatch.action.PRECONDITION";
     static final String ACTION_PORT = "com.nemesis.kilowatch.action.CHARGE_PORT";
     static final String ACTION_OPEN = "com.nemesis.kilowatch.action.OPEN";
+    /** for other apps' routines (ccNC Automation; docs/integration.md), not for the keys: what the buttons "100% once" and
+     *  "Skip tonight" do, with the same checks. Extra "on" (boolean): PRECONDITION and FULL_CHARGE start or cancel instead of toggling */
+    static final String ACTION_FULL = "com.nemesis.kilowatch.action.FULL_CHARGE";
+    static final String ACTION_SKIP = "com.nemesis.kilowatch.action.SKIP_TONIGHT";
 
     /** what a key can do: 0 the car's own setting, 1 Precondition, 2 Charge port (open, or close while open), 3 Open Kilowatch */
     static final int OFF = 0, PRECONDITION = 1, PORT = 2, OPEN = 3;
@@ -43,6 +47,8 @@ public final class StarKey extends BroadcastReceiver {
             try { open(app, false); } catch (Throwable t) { toast(app, "Kilowatch: couldn't open (" + HevSource.root(t) + ")"); }
             return;
         }
+        if (ACTION_FULL.equals(i.getAction())) { toast(app, full(app, i.hasExtra("on"), i.getBooleanExtra("on", true))); return; }
+        if (ACTION_SKIP.equals(i.getAction())) { toast(app, skip(app)); return; }
         if (ACTION_PORT.equals(i.getAction())) {
             final PendingResult done = goAsync();
             new Thread(new Runnable() {
@@ -65,6 +71,11 @@ public final class StarKey extends BroadcastReceiver {
             toast(app, "Kilowatch is starting: press the star key again in a moment.");
             return;
         }
+        if (i.hasExtra("on")) {   // asked for one way: nothing to do if it's already so
+            com.nemesis.kilowatch.core.Precondition.Phase ph = PrecondControl.state.phase;
+            boolean going = ph == com.nemesis.kilowatch.core.Precondition.Phase.STARTING || ph == com.nemesis.kilowatch.core.Precondition.Phase.ON;
+            if (going == i.getBooleanExtra("on", true)) return;
+        }
         final PendingResult done = goAsync();
         new Thread(new Runnable() {
             public void run() {
@@ -80,6 +91,24 @@ public final class StarKey extends BroadcastReceiver {
                 }
             }
         }, "kilowatch-starkey").start();
+    }
+
+    /** "100% once" asked for or cancelled from another app; what to say, starting with "Kilowatch: " */
+    static String full(Context c, boolean asked, boolean on) {
+        com.nemesis.kilowatch.core.FullCharge f = FullChargeControl.get(c);
+        boolean going = f.once || f.active();
+        if (!asked) on = !going;
+        if (on == going) return "Kilowatch: " + (on ? "a full charge is already set" : "no full charge to cancel");
+        if (on && !CarWriter.allowed(c)) return "Kilowatch: changing charge settings is off";
+        if (on) FullChargeControl.once(c); else FullChargeControl.cancel(c);
+        return "Kilowatch: " + (on ? "100% once, then back to your limits" : "full charge cancelled");
+    }
+
+    /** "Skip tonight" from another app */
+    static String skip(Context c) {
+        if (!SmartCharge.holding(c)) return "Kilowatch: Smart charging has nothing planned to skip";
+        SmartCharge.skip(c);
+        return "Kilowatch: Smart charging skipped tonight";
     }
 
     /** Kilowatch's screen, as its launcher tile opens it. onPlug: opened by itself, so it doesn't keep the screen on */

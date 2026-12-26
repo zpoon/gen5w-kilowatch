@@ -19,6 +19,13 @@ https://github.com/eclipseempire/hkmc-chargeport-button (MIT, Copyright (c) 2026
 Taylor): the body control service's `requestChargeLockDoor(false)` and the system service's
 `getGearPStatus()`. Kilowatch's code (`ChargePort`) is its own.
 
+## ccNC for Gen5W
+
+`CcncLook` has the background and accent colours of ccNC's built-in themes, and reads the owner's choice
+from ccNC Home's theme provider, as JacobPantuso's ccNC for Gen5W documents it for other apps,
+https://github.com/JacobPantuso/ccnc-gen5w (MIT, Copyright (c) 2026 Jacob Pantuso). Kilowatch's code is
+its own.
+
 ## Images
 
 `app/assets/car_top.png`: see `app/assets/NOTICE.md`.

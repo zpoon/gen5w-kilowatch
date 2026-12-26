@@ -23,6 +23,105 @@ public class SmartSim {
     static int[] econ() { return HevSource.g.get("getLastEconomicChargeTime"); }
     static int[] dep() { return HevSource.g.get("getLastDepartTimeNClimateSet"); }
 
+    static void econSet(int... v) { int[] n = econ().clone(); System.arraycopy(v, 0, n, 0, v.length); HevSource.g.put("getLastEconomicChargeTime", n); }
+
+    /** the car's schedules and limits changed in another app (ccNC, the car's own screen) while Smart charging is at work */
+    static void elsewhere(Context c, SharedPreferences sp, long t, int[] econ0, int[] dep0) throws Exception {
+        sp.edit().putBoolean("smartOn", true).putBoolean("smartEnough", false).putBoolean("smartWarm", false)
+            .remove("smartBuffer").remove("smartFloor").remove("smartExtra").apply();
+        Monitor.place = "Home";
+        HevSource.f.put("TARGET_SOC_SLOW", 160); HevSource.f.put("DATC_OUTSIDE_TEMP", 150);
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        int[] mine = { 23, 0, 7, 0, 23, 0, 7, 0, 0, 0, 0, 0 };
+        SmartCharge.step(c, snap(t - H, 45, false));   // unplugged from the last test, and arrived
+        settle();
+        SmartCharge.step(c, snap(t - H + 31000, 45, true)); SmartCharge.step(c, snap(t - H + 40000, 45, false)); settle();
+        SmartCharge.step(c, snap(t - H + 120000, 45, false)); settle();
+        check(SmartCharge.pending(sp) == 0, "elsewhere: a clean start");
+
+        // off-peak switched off in ccNC, which sends the hours on screen (ours) with the weekend as 0:00
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone());
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        int[] ours = econ().clone();
+        check(ours[8] == 3 && sp.getBoolean("smartSeen", false), "elsewhere: planned, and the car shows it");
+        econSet(ours[0], ours[1], ours[2], ours[3], 0, 0, 0, 0, 0);
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        check(!sp.contains("smartHands"), "one reading isn't enough");
+        SmartCharge.step(c, snap(t + 75000, 45, true));
+        check(sp.getBoolean("smartHands", false) && SmartCharge.active == null && !SmartCharge.holding(c) && SmartCharge.status.contains("changed elsewhere"),
+            "switched off elsewhere: Smart charging lets go: " + SmartCharge.status);
+        HevSource.sent.clear();
+        HevSource.f.put("TARGET_SOC_SLOW", 200);   // and the limit raised: no new plan either
+        SmartCharge.step(c, snap(t + 10 * 60000, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 12 * 60000, 45, true)); settle();
+        check(HevSource.sent.isEmpty() && econ()[8] == 0, "nothing sent the rest of the night: " + HevSource.sent);
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(Arrays.equals(econ(), mine), "unplugged: still off, with the owner's own hours back: " + Arrays.toString(econ()));
+        check(SmartCharge.pending(sp) == 0 && !sp.contains("smartHands") && !sp.contains("smartSched"), "nothing left");
+        HevSource.f.put("TARGET_SOC_SLOW", 160);
+
+        // the hours moved in ccNC: all of it stays
+        t += D;
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        econSet(1, 0, 5, 0, 0, 0, 0, 0, 2);
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        SmartCharge.step(c, snap(t + 75000, 45, true));
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(econ()[0] == 1 && econ()[2] == 5 && econ()[8] == 2, "new hours set elsewhere stay: " + Arrays.toString(econ()));
+        check(econ()[4] == 23 && econ()[6] == 7 && SmartCharge.pending(sp) == 0, "and the weekend's go back to the owner's");
+
+        // changed just before unplugging: not undone either
+        t += D;
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone());
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        econSet(2, 0, 6, 0, 0, 0, 0, 0, 3);
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(econ()[0] == 2 && econ()[2] == 6 && econ()[8] == 3, "changed right before unplugging: stays");
+
+        // the car's own echo of the weekend as 0:00 isn't a change
+        t += D;
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone());
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        ours = econ().clone();
+        econSet(ours[0], ours[1], ours[2], ours[3], 0, 0, 0, 0, 3);
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        SmartCharge.step(c, snap(t + 90000, 45, true));
+        check(!sp.contains("smartHands") && SmartCharge.active != null, "the weekend read back as 0:00: still ours");
+
+        // unplugged while the car's schedules read as nothing but zeros: waits, then puts everything back
+        int[] real = econ().clone();
+        HevSource.g.put("getLastEconomicChargeTime", new int[12]); HevSource.g.put("getLastDepartTimeNClimateSet", new int[28]);
+        HevSource.sent.clear();
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(HevSource.sent.isEmpty() && SmartCharge.pending(sp) == SmartCharge.SCHED, "schedules not in yet: nothing sent, nothing forgotten");
+        HevSource.g.put("getLastEconomicChargeTime", real); HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        SmartCharge.step(c, snap(t + 13 * H + 90000, 80, false)); settle();
+        check(Arrays.equals(econ(), mine) && SmartCharge.pending(sp) == 0, "once they are: the owner's back: " + Arrays.toString(econ()));
+
+        // plugged in with zeros only: no plan is made from them
+        t += D;
+        HevSource.g.put("getLastEconomicChargeTime", new int[12]); HevSource.g.put("getLastDepartTimeNClimateSet", new int[28]);
+        HevSource.sent.clear();
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        check(HevSource.sent.isEmpty() && SmartCharge.pending(sp) == 0, "plugged in on zeros: left alone: " + SmartCharge.status);
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone()); HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+
+        // a stop, then the limit changed elsewhere: unplugging puts back only what's still the stop's
+        sp.edit().putInt("stoppedAc", 80).putInt("stoppedDc", 90).putInt("stoppedToAc", 60).putInt("stoppedToDc", 90).apply();
+        HevSource.f.put("TARGET_SOC_SLOW", 180); HevSource.f.put("TARGET_SOC_QUICK", 180);
+        CarWriter.resume(c, "unplugging after a stop", true);
+        check(HevSource.f.get("TARGET_SOC_SLOW") == 180 && !CarWriter.stopped(c), "a limit changed after a stop stays");
+        sp.edit().putInt("stoppedAc", 80).putInt("stoppedDc", 90).putInt("stoppedToAc", 60).putInt("stoppedToDc", 90).apply();
+        HevSource.f.put("TARGET_SOC_SLOW", 120);
+        CarWriter.resume(c, "unplugging after a stop", true);
+        check(HevSource.f.get("TARGET_SOC_SLOW") == 160, "a stop nobody touched: the limit goes back");
+        HevSource.f.put("TARGET_SOC_QUICK", 160);
+    }
+
     public static void main(String[] a) throws Exception {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         Context c = new Context();
@@ -270,6 +369,7 @@ public class SmartSim {
             "arrival: the car took it all");
         check(!Monitor.took(Arrays.asList("Charge limits set: AC 80%, DC 80%", "Sent departures; the car shows Off / Off")) && !Monitor.took(new ArrayList<String>())
             && !Monitor.took(Arrays.asList("The EV service isn't answering: nothing sent.")), "arrival: anything else is spelled out");
+        elsewhere(c, sp, t + 3 * D, econ0, dep0);
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

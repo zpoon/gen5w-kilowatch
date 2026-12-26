@@ -207,6 +207,17 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   not with all driving. Before leaving (`Trips.next`, parked at a place, not charging): the usual outing from here, from leaving until back, by battery level (not the motors' Wh, whose regen is TO CHECK),
   so parked time and unnamed stops count; weekdays and weekends apart, 3 in 60 days, today's until 90 min past its usual time, then tomorrow's; the figure four of five stayed under. An outing
   with a charge or a missed drive in it isn't used. A renamed place starts a new route. Preview `21*`, `22*`. Not yet on a car.
+- Working with ccNC (`docs/integration.md`; owner and ccNC's author agreed, 2026-12-25). Settings changed elsewhere are never undone:
+  `core/Handover` + `SmartCharge.handsOff` (our schedule in `smartSched`, `smartSeen` once the car has shown it, `smartHands` once it read
+  differently for 10 s: no more planning until unplugged; only what's still ours goes back, and the weekend window doesn't count, as ccNC and the
+  car's EV app send it as 0:00); after a stop, a limit changed since stays (`stoppedToAc`/`Dc`). Both schedules read as nothing but zeros while the
+  car sleeps or hasn't sent them (two cars' logs): `Handover.unread`, not a schedule until 15 s of that while READY; putting back waits for real ones.
+  Preconditioning needs nothing: either app stopping it turns the car's indicator off, which ends the other's.
+  `ShareProvider` (`content://com.nemesis.kilowatch.share/status`, `core/Shared`): what we're looking after, tonight, the charge; never a place's name,
+  a position, drives or costs; a change in a field's meaning needs a new `API`. `StarKey` also takes FULL_CHARGE and SKIP_TONIGHT, and an "on" extra.
+  Theme: `core/Skin` maps every colour drawn (`DashView.p`, `sk()` for gradients: a new gradient must use it): surfaces take the theme's hue at the same
+  brightness, the accent replaces `CYAN`, colours with a meaning stay. `CcncLook` reads it; on by default, only with ccNC installed. Preview `24-*`.
+  Tests: `CoreTest.handover`/`skin`/`shared`, `SmartSim.elsewhere`. Not yet on a car.
 - Detail pages (a drive, a trip, a charge; owner, 2026-12-25: the Energy page's look): glass cards, one big number (`hero`), a verdict in a pill under it (`badge`), a gauge or strip, slim rows
   (`line`), the picture on the right. Good or bad is always against the owner's own usual, never a fixed figure: `tone` (8 % or more: green better, amber worse; `BAD` from 25 %; about usual
   stays plain), and never by colour alone: an arrow (`mark`; beside an efficiency `markEff`, which goes the way that number went) or words. A drive: its trip's other drives, else all driving
