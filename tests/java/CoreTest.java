@@ -910,7 +910,7 @@ public class CoreTest {
         }
         Mem s = new Mem(); s.write(Drives.LOG, "1,2,10.0,20.0,80.0,75.0,1500,200,100,0,5.0,0.1500,Home,Work\n1,2,10.0,20.0,80.0,75.0,1500,200,100,0,5.0,0.1500,Home,Gym,300.0,0.0,x:y:z\n");
         l = new Drives(s).history();
-        check(l.size() == 2 && Float.isNaN(l.get(0).regen) && !Style.known(l.get(0)) && l.get(0).to.equals("Work"), "drives: a line from before 0.1.4");
+        check(l.size() == 2 && Float.isNaN(l.get(0).regen) && !Style.known(l.get(0)) && l.get(0).to.equals("Work"), "drives: a line from before 0.2.0");
         check(l.get(1).regen == 300 && !Style.known(l.get(1)) && l.get(1).to.equals("Gym"), "drives: a broken style doesn't lose the drive");
         Snapshot z = Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535).set("MCU_MG2GENPOWER_WH", 420), 0);
         check(z.regenWh == 420 && Float.isNaN(Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535), 0).regenWh), "regen: 65535 is no reading");
