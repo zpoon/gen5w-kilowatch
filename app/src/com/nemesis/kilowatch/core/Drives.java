@@ -129,6 +129,33 @@ public final class Drives {
         while (wh[0] - was[0] > 32768) wh[0] -= 65536;
     }
 
+    private float over;         // Wh used since a motor's total stopped at its top
+    private int[] lastMotor;
+    private float lastMark;
+    private long lastAt;
+
+    /**
+     * On some cars that total doesn't come round but stays at its top, 32,767 Wh: an Ioniq 6 stood at 34.5 kWh with
+     * climate and electronics from 140 km on (#71). From there its power now is added up instead. was: the same drive's
+     * last figures, which had it in before a restart. Returns what whole() is to compare with.
+     */
+    private float[] topped(Snapshot s, float t, float[] was) {
+        if (s.motorWh == null) return was;
+        if (lastMotor != null && t < lastMark - 1) { over = 0; lastMotor = null; }   // the totals started again
+        else if (lastMotor == null) over = was != null && (atTop(s.motorWh[0]) || atTop(s.motorWh[1])) ? Math.max(0, was[0] - s.driveWh[0]) : 0;
+        else {
+            float h = Math.max(0, Math.min(30000, s.time - lastAt)) / 3600000f;
+            for (int i = 0; i < 2; i++) if (atTop(s.motorWh[i]) && s.motorWh[i] == lastMotor[i]) over += s.motorW[i] * h;
+            over = Math.max(0, over);
+        }
+        lastMotor = s.motorWh; lastMark = t; lastAt = s.time;
+        if (was == null || over == 0) return was;
+        was = was.clone(); was[0] -= over;
+        return was;
+    }
+
+    private static boolean atTop(int wh) { return wh >= 32700 && wh <= 32767; }
+
     /** a reading; the clock must be set. rate: what the energy in the battery cost per kWh */
     public void update(Snapshot s, String place, float rate) {
         if (!keep && open != null && !drop) { drop = true; store.delete(OPEN); }
@@ -137,7 +164,8 @@ public final class Drives {
             return;
         }
         float t = mark(s.driveWh);
-        whole(s.driveWh, open != null && t >= mark(open.wh) - 1 ? open.wh : open == null && closedT >= 0 && t >= closedT ? closedWh : null);
+        whole(s.driveWh, topped(s, t, open != null && t >= mark(open.wh) - 1 ? open.wh : open == null && closedT >= 0 && t >= closedT ? closedWh : null));
+        s.driveWh[0] += over;
         if (open != null && (t < mark(open.wh) - 1 || s.odoKm < open.odo1 - 0.2f || s.time < open.start)) close(rate);
         if (t < closedT) { closedT = -1; km = regen = Float.NaN; }   // the car started its totals again
         if (!s.carOn) {
