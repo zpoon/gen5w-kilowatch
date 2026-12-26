@@ -4,7 +4,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 
 public class Paint {
-    public static final int ANTI_ALIAS_FLAG = 1;
+    public static final int ANTI_ALIAS_FLAG = 1, DITHER_FLAG = 4;
     public enum Style { FILL, STROKE }
     public enum Align { LEFT, CENTER, RIGHT }
     public enum Cap { BUTT, ROUND, SQUARE }

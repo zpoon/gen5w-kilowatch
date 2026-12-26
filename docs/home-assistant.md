@@ -35,7 +35,7 @@ In Kilowatch, open **Settings > Remote access > Home Assistant** and fill in:
 
 | Field | What to enter |
 |---|---|
-| **Broker** | Home Assistant's address as numbers, like `192.168.1.20`. Names such as `homeassistant.local` don't work on the head unit |
+| **Broker** | Home Assistant's address as numbers: in Home Assistant, **Settings > System > Network**. Names such as `homeassistant.local` don't work on the head unit |
 | **Port** | `1883` |
 | **User name**, **Password** | The login from step 1 |
 | **Topic** | Leave it at `kilowatch` |

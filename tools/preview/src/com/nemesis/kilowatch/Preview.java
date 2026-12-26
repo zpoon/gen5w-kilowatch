@@ -164,6 +164,7 @@ public final class Preview {
         }
         Monitor.latest = energy(-34, 62, 0, 125, now); shot(v, out, "16b-energy-regen");
         Monitor.latest = energy(0, 62, 38, 125, now); shot(v, out, "16c-energy-parked");
+        { long k = android.os.SystemClock.now; Monitor.latest = Decoder.decode(ac(), now); shot(v, out, "16f-energy-charging"); android.os.SystemClock.now += 800; shot(v, out, "16g-energy-charging-later"); android.os.SystemClock.now = k; }
         v.page = 0;
         // parked in P, not plugged in: the charge port button under the car
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
@@ -456,7 +457,14 @@ public final class Preview {
         android.os.SystemClock.now += 70; shot(v, out, "0b-transition");
         android.os.SystemClock.now += 1000;
         v.onTouchEvent(new MotionEvent(52 * 1, 158, MotionEvent.ACTION_DOWN)); shot(v, out, "0c-pressed");
+        smooth(v, now);
+        { Snapshot was24 = Monitor.latest; v.page = 0; DashView.animations = false;
+            for (int soc : new int[] { 0, 20, 50, 79, 100 }) { Monitor.latest = Decoder.decode(ac(), now); Monitor.latest.soc = soc; shot(v, out, "24-level-" + soc); }
+            Monitor.latest = was24; DashView.animations = true; }
         DashView.animations = false;
+        // home from anywhere
+        v.page = 3; v.section = 2; tap(v, 52, 54); say("the bolt goes home", v.page == 0 && !v.pixelMode);
+        for (int i = 0; i < 3; i++) android.os.SystemClock.now += 1000;
         // the bolt, seven times
         v.page = 0; v.editing = false; v.session = null; v.drive = null; v.tonightOpen = false; Monitor.awaySession = null;
         Monitor.latest = Decoder.decode(ac(), now);
@@ -609,6 +617,51 @@ public final class Preview {
             tap(v, 240, 656); say("Back: the list", v.trip == null && v.showTrips);
             Monitor.place = placeWas;
         }
+    }
+
+    static BufferedImage frame(DashView v) {
+        BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
+        v.onDraw(new Canvas(img));
+        return img;
+    }
+
+    private static int off(int a, int b) {
+        int m = 0;
+        for (int k = 0; k < 24; k += 8) m = Math.max(m, Math.abs((a >> k & 255) - (b >> k & 255)));
+        return m;
+    }
+
+    /** a switch of screens frame by frame: the rail stands still, the glow comes and goes evenly; and the Energy page's lights never jump */
+    static void smooth(DashView v, long now) {
+        Snapshot was = Monitor.latest;
+        int[][] go = { { 0, 4 }, { 4, 0 }, { 3, 2 }, { 0, 3 } };
+        Monitor.latest = energy(12, 62, 0, 125, now);
+        for (int[] g : go) {
+            v.page = g[0]; v.section = 0; v.session = null; v.drive = null; v.trip = null; frame(v);
+            android.os.SystemClock.now += 10000;
+            BufferedImage a = frame(v);
+            v.page = g[1]; java.util.List<BufferedImage> l = new java.util.ArrayList<BufferedImage>();
+            for (int i = 0; i < 18; i++) { l.add(frame(v)); android.os.SystemClock.now += 16; }
+            BufferedImage end = l.get(17);
+            int rail = 0, jump = 0, px = 1010, py = 466;
+            for (BufferedImage f : l) for (int y = 0; y < v.height; y += 3) for (int x = 0; x < 102; x += 3) rail = Math.max(rail, off(f.getRGB(x, y), end.getRGB(x, y)));
+            // a bare spot by the middle of the glow; the first frame has only the background there
+            if (g[0] == 0 && g[1] == 4) { int last = l.get(0).getRGB(px, py); int first = off(last, end.getRGB(px, py)); for (BufferedImage f : l) { jump = Math.max(jump, off(last, f.getRGB(px, py))); last = f.getRGB(px, py); }
+                say("the glow fades with the screen: starts " + first + " off, at most " + jump + " a frame", first >= 8 && jump <= first / 2 + 1); }
+            say("the rail stands still from page " + g[0] + " to " + g[1] + " (" + rail + ")", rail == 0);
+        }
+        v.page = 4; frame(v); android.os.SystemClock.now += 5000; frame(v);
+        java.util.Random q = new java.util.Random(4);
+        float worst = 0, slow = 0, fast = 0; int kw = 8;
+        float[] p = v.dotAt.clone();
+        for (int i = 0; i < 2000; i++) {
+            if (i % 33 == 0) { kw = i < 1000 ? q.nextInt(90) - 30 : 40; Monitor.latest = energy(kw, 20, 0, 125, now + i); }
+            android.os.SystemClock.now += 30; frame(v);
+            for (int k = 0; k < 4; k++) { float d = Math.abs(v.dotAt[k] - p[k]); d = Math.min(d, 1 - d); worst = Math.max(worst, d); if (i > 1300) { if (k == 0) fast += d; if (k == 2) slow += d; } p[k] = v.dotAt[k]; }
+        }
+        say(String.format(java.util.Locale.US, "the lights move evenly, whatever the reading does: at most %.3f of the way a frame", worst), worst < 0.06f);
+        say(String.format(java.util.Locale.US, "and faster where more goes: %.1f times", fast / slow), fast > 3 * slow);
+        Monitor.latest = was;
     }
 
     static void shot(DashView v, File dir, String name) {

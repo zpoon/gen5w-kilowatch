@@ -57,7 +57,7 @@ final class DashView extends View {
 
     volatile String exportMsg;
 
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);   // dithered: dark gradients show bands otherwise
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
     private final Typeface regular = Typeface.create("sans-serif", Typeface.NORMAL);
     private final Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -123,7 +123,7 @@ final class DashView extends View {
      * car (2026-12-21) a frame now and then came out with the background's round glow far too
      * bright, a light patch over the page for a frame or two.
      */
-    private Shader bg, platform, railShader;
+    private Shader bg, glow, platform, railShader;
     private int bgAccent, platformColor;
     private float bgE = -1;
     private final java.util.HashMap<String, Shader> cardShaders = new java.util.HashMap<String, Shader>();
@@ -518,20 +518,14 @@ final class DashView extends View {
 
         Snapshot s = Monitor.latest;
         int accent = accent(s);
-        // the accent glow only behind the car on the Charging page; the other pages keep the same
-        // dark vignette without it, so it doesn't show through their cards
-        int centre = page == 0 ? tint(accent, 0x30) : 0xFF0B1218;
-        if (bg == null || bgAccent != centre || bgE != E) {
-            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { centre, 0xFF0B1218, 0xFF080D12 },
+        // the accent glow only behind the car on the Charging page, over the same dark vignette on every
+        // page, so it doesn't show through the other pages' cards
+        if (bg == null || bgAccent != accent || bgE != E) {
+            bg = new RadialGradient(992 + E / 2, 450, 760 + E / 2, new int[] { 0xFF0B1218, 0xFF0B1218, 0xFF080D12 },
                 new float[] { 0, .55f, 1 }, Shader.TileMode.CLAMP);
-            bgAccent = centre; bgE = E;
+            glow = new RadialGradient(992 + E / 2, 450, (760 + E / 2) * .55f, tint(accent, 0x30), tint(accent, 0), Shader.TileMode.CLAMP);
+            bgAccent = accent; bgE = E;
         }
-        p.setShader(bg);
-        c.drawRect(0, 0, lw, H, p);
-        p.setShader(null);
-
-        hx = 0;
-        rail();
         // a short slide and fade into a new screen (a rail tab, a session, the places editor),
         // and a fade of the right side for another settings section
         long t = SystemClock.uptimeMillis();
@@ -543,6 +537,7 @@ final class DashView extends View {
                 transAt = t;
                 transLeft = sectionOnly ? 624 : 104;
                 transDx = sectionOnly ? 0 : key > shownKey ? 56 : -56;
+                glowFrom = shownKey == 0 ? 1 : 0;
             }
             shownKey = key;
         }
@@ -550,8 +545,17 @@ final class DashView extends View {
         float ease = 1 - (1 - k) * (1 - k) * (1 - k);
         boolean moving = k < 1;
         if (!moving) transAt = 0;
+        // the glow comes and goes with the screens: gone or there at once, it flashed at every switch
+        float glowing = page == 0 ? 1 : 0;
+        if (moving) glowing = glowFrom + (glowing - glowFrom) * ease;
+        background(0, glowing, 1);
+        hx = 0;
+        rail();
         int base = c.save();
-        if (moving) c.translate(transDx * (1 - ease), 0);
+        if (moving) {
+            c.clipRect(104, 0, lw, H);   // sliding in from the left, it went over the rail
+            c.translate(transDx * (1 - ease), 0);
+        }
         if (page == 3) settings(s);
         else if (page == 2 && session != null) session(session);
         else if (page == 2 && drive != null) drive(drive);
@@ -566,11 +570,7 @@ final class DashView extends View {
         hx = 0;
         if (moving) {   // the page's own background, fading out over the new screen: the content fades
             // in while the background (and the Charging page's glow) stays as it is, not dimmed and lit again
-            p.setShader(bg);
-            p.setAlpha((int) (235 * (1 - ease)));
-            c.drawRect(transLeft, 0, lw, H, p);
-            p.setShader(null);
-            p.setAlpha(255);
+            background(transLeft, glowing, 0.92f * (1 - ease));
         }
         // sheets and the popup: centred over the pages
         shift(E / 2);
@@ -588,9 +588,9 @@ final class DashView extends View {
         pressed(t);   // tap targets are kept in the view's own coordinates
         canvas.restore();
 
-        boolean animate = page == 4 && flowing || page == 0 && s != null && (s.state == Snapshot.State.AC || s.state == Snapshot.State.DC
+        boolean animate = (page == 0 || page == 4) && s != null && (s.state == Snapshot.State.AC || s.state == Snapshot.State.DC
             || s.state == Snapshot.State.V2L || heating(s));
-        postInvalidateDelayed(moving || pressedHit != null ? 16 : animate ? 50 : 1000);
+        postInvalidateDelayed(moving || pressedHit != null ? 16 : page == 4 && flowing ? 30 : animate ? 50 : 1000);
     }
 
     // ---------------------------------------------------------------- feel: transitions, press, sound
@@ -600,7 +600,17 @@ final class DashView extends View {
     private static final long TRANS_MS = 220, PRESS_MS = 140;
     private int shownKey = Integer.MIN_VALUE;
     private long transAt;
-    private float transLeft, transDx;
+    private float transLeft, transDx, glowFrom;
+
+    /** the vignette and, over it, as much of the glow as asked; both at an alpha when laid over a screen fading in */
+    private void background(float from, float glowing, float alpha) {
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(bg); p.setAlpha(Math.round(255 * alpha));
+        c.drawRect(from, 0, lw, H, p);
+        int a = Math.round(255 * alpha * glowing);
+        if (a > 0) { p.setShader(glow); p.setAlpha(a); c.drawRect(from, 0, lw, H, p); }
+        p.setShader(null); p.setAlpha(255);
+    }
 
     /** which screen is showing: the rail tab, then the screen within it */
     private int screenKey() {
@@ -769,7 +779,7 @@ final class DashView extends View {
         r.set(26, 28, 78, 80); c.drawRoundRect(r, 16, 16, p);
         p.setStyle(Paint.Style.FILL);
         bolt(52, 54, 1.1f, CYAN);
-        hit(8, 14, 96, 94, new Runnable() { public void run() { boltTapped(); } });
+        hit(8, 14, 96, 94, new Runnable() { public void run() { go(0); boltTapped(); } });   // home
         for (int i = 0; i < RAIL.length; i++) {
             final int k = RAIL[i];
             float y = 124 + i * 84;
@@ -781,8 +791,14 @@ final class DashView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             icon(k, 52, y + 34, on ? CYAN : GREY);
-            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { page = k; editing = false; placeSheet = 0; costEdit = false; remotePage = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; planEdit = false; sessionFromCharging = false; } });
+            hit(0, y - 6, 104, y + 74, new Runnable() { public void run() { go(k); } });
         }
+    }
+
+    /** a tab from its start, with nothing open on it */
+    private void go(int tab) {
+        page = tab;
+        editing = false; placeSheet = 0; costEdit = false; remotePage = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; planEdit = false; sessionFromCharging = false;
     }
 
     private void icon(int i, float x, float y, int color) {
@@ -1016,11 +1032,11 @@ final class DashView extends View {
      * heat shimmers rise through the pack.
      */
     private void heatPack(float x0, float y0, float cw, float ch, float gap, int lit, long now) {
-        float w = 6 * cw + 5 * gap, h = 2 * ch + gap;
+        float w = CELLS * cw + (CELLS - 1) * gap, h = 2 * ch + gap;
         for (int row = 0; row < 2; row++) {
-            for (int col = 0; col < 6; col++) {
+            for (int col = 0; col < CELLS; col++) {
                 boolean on = col < lit;
-                double ph = now / 1600.0 * 2 * Math.PI - Math.abs(col - 2.5) * 0.7 - row * 0.4;
+                double ph = now / 1600.0 * 2 * Math.PI - Math.abs(col - (CELLS - 1) / 2.0) * 0.7 - row * 0.4;
                 float wave = 0.5f + 0.5f * (float) Math.sin(ph);
                 r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
                 p.setColor(0xFF120D08); c.drawRoundRect(r, 7, 7, p);   // cover the charge colours
@@ -1061,6 +1077,44 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
+    /** the battery in the car, on the Charging and Energy pages: five pairs of 20 % each, the last filled as far as the level goes; a slow wave and the next one coming up while charging */
+    private void cells(Snapshot s, float x0, float y0, float w, float ch, float gap, int A, long now, boolean live, boolean v2l) {
+        float cw = (w - (CELLS - 1) * gap) / CELLS, level = Float.isNaN(s.soc) ? 0 : Math.max(0, Math.min(100, s.soc)) / 100f * CELLS;
+        int lit = (int) (level + 0.001f);
+        float part = level - lit;   // of the pair after the full ones
+        for (int row = 0; row < 2; row++) {
+            for (int col = 0; col < CELLS; col++) {
+                boolean on = col < lit;
+                boolean filling = live && col == lit;
+                boolean draining = v2l && col == lit - 1;
+                float a = on ? 0.85f : filling ? 0.2f : 0.5f;
+                if ((live || v2l) && on) {
+                    int order = v2l ? (lit - 1 - col) : col;
+                    double ph = ((now / (s.state == Snapshot.State.DC ? 2000.0 : 3200.0)) - order * 0.09) * 2 * Math.PI;
+                    a = draining ? 0.73f + 0.12f * (float) Math.cos(ph) : 0.85f + 0.07f * (float) Math.sin(ph);
+                } else if (filling) {
+                    a = 0.25f + 0.09f * (float) Math.sin(now / 3200.0 * 2 * Math.PI);
+                }
+                r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
+                if (on && (live || v2l)) glowRect(r, 7, 10, A);
+                p.setColor(on || filling ? tint(A, (int) (a * 255)) : 0x800E1A22);
+                c.drawRoundRect(r, 7, 7, p);
+                p.clearShadowLayer();
+                if (col == lit && part > 0.03f) {
+                    c.save();
+                    c.clipRect(r.left, r.top, r.left + cw * part, r.bottom);
+                    p.setColor(tint(A, 0xD8)); c.drawRoundRect(r, 7, 7, p);
+                    c.restore();
+                }
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(A, on ? 0xE6 : 0x55));
+                c.drawRoundRect(r, 7, 7, p); p.setStyle(Paint.Style.FILL);
+            }
+        }
+        if (heating(s)) heatPack(x0, y0, cw, ch, gap, Math.round(level), now);
+    }
+
+    private static final int CELLS = 5;   // 20 % each: easier to read at a glance than sixths (a tester, 2026-12-25)
+
     private android.graphics.Bitmap carImg;
     private boolean carTried;
     static final float CAR_L = 612, CAR_T = 222, PORT_X = 1290, PORT_Y = 263;
@@ -1096,34 +1150,8 @@ final class DashView extends View {
             c.drawBitmap(carImg, null, r, p);
         }
 
-        // battery cells: 2 rows of 6, lit to the battery level, a slow wave while charging
-        int lit = Float.isNaN(s.soc) ? 0 : Math.round(s.soc / 100f * 6);
         // centred on the car body: its outline in car_top.png spans rows 28-318 (centre 173 + CAR_T = 395)
-        float x0 = 786, y0 = 306, cw = 60, ch = 86, gap = 6;
-        for (int row = 0; row < 2; row++) {
-            for (int col = 0; col < 6; col++) {
-                boolean on = col < lit;
-                boolean filling = live && col == lit;
-                boolean draining = v2l && col == lit - 1;
-                float a = on ? 0.85f : filling ? 0.2f : 0.5f;
-                if ((live || v2l) && on) {
-                    int order = v2l ? (lit - 1 - col) : col;
-                    double ph = ((now / (s.state == Snapshot.State.DC ? 2000.0 : 3200.0)) - order * 0.09) * 2 * Math.PI;
-                    a = draining ? 0.73f + 0.12f * (float) Math.cos(ph) : 0.85f + 0.07f * (float) Math.sin(ph);
-                } else if (filling) {
-                    a = 0.25f + 0.09f * (float) Math.sin(now / 3200.0 * 2 * Math.PI);
-                }
-                r.set(x0 + col * (cw + gap), y0 + row * (ch + gap), x0 + col * (cw + gap) + cw, y0 + row * (ch + gap) + ch);
-                if (on && (live || v2l)) glowRect(r, 7, 10, A);
-                p.setColor(on || filling ? tint(A, (int) (a * 255)) : 0x800E1A22);
-                c.drawRoundRect(r, 7, 7, p);
-                p.clearShadowLayer();
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(tint(A, on ? 0xE6 : 0x55));
-                c.drawRoundRect(r, 7, 7, p); p.setStyle(Paint.Style.FILL);
-            }
-        }
-
-        if (heating(s)) heatPack(x0, y0, cw, ch, gap, lit, now);
+        cells(s, 786, 306, 390, 86, 6, A, now, live, v2l);
 
         // cable to the charge port (rear right: top edge near the back), pulses while energy flows
         if (s.plugged || v2l) {
@@ -1318,6 +1346,8 @@ final class DashView extends View {
     private Shader energyGlow;
     private Snapshot flowOf, chartOf;         // the reading the paths were made for
     private float flowE = -1, chartE = -1;
+    final float[] dotAt = new float[4], dotSpeed = new float[4];   // the lights on each ribbon: where, and how fast
+    private long flowAt;
     private int[] chartScale = { 2, 0 };
     private boolean chartAny;
 
@@ -1344,16 +1374,13 @@ final class DashView extends View {
         // the car, smaller than on the Charging page
         carImage();
         if (carImg != null) { r.set(122, 205, 642, 472.5f); p.setColor(0xFFFFFFFF); p.setFilterBitmap(true); c.drawBitmap(carImg, null, r, p); }
-        int lit = Float.isNaN(s.soc) ? 0 : Math.round(s.soc / 100f * 6);
-        for (int row = 0; row < 2; row++) for (int col = 0; col < 6; col++) {
-            r.set(241 + col * 45.2f, PACK_T + row * 62.9f, 241 + col * 45.2f + 41, PACK_T + row * 62.9f + 58.8f);
-            p.setColor(col < lit ? tint(back ? GREEN : CYAN, 0xC8) : 0x800E1A22); c.drawRoundRect(r, 5, 5, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f); p.setColor(tint(back ? GREEN : CYAN, col < lit ? 0xE6 : 0x55)); c.drawRoundRect(r, 5, 5, p);
-            p.setStyle(Paint.Style.FILL);
-        }
+        long now = SystemClock.uptimeMillis();
+        boolean charging = s.state == Snapshot.State.AC || s.state == Snapshot.State.DC, v2l = s.state == Snapshot.State.V2L;
+        cells(s, 241, PACK_T, 266.5f, 58.8f, 4.1f, charging || v2l ? accent(s) : back ? GREEN : CYAN, now, charging, v2l);
 
         if (flowOf != s || flowE != E) { ribbons(w, shift); flowOf = s; flowE = E; }
-        long now = SystemClock.uptimeMillis();
+        float dt = Math.min(100, now - flowAt) / 1000f;
+        flowAt = now;
         for (int i = 0; i < 4; i++) {
             boolean on = w != null && Math.abs(w[i]) >= 10;
             float y = rowY(i);
@@ -1361,13 +1388,16 @@ final class DashView extends View {
                 p.setShader(ribbonShade[i]); c.drawPath(ribbon[i], p); p.setShader(null);
                 flowing = true;
                 // lights along it: more power, faster; towards the battery on regen
+                // they move on from where they are: taken from the clock at the speed of the moment, every
+                // new reading made them jump. The speed itself eases, through standstill when it turns round
                 float len = along[i].getLength(), kw = Math.abs(w[i]) / 1000f;
-                float period = 5200 / (1 + (float) Math.sqrt(kw));
-                float ph = (now % (long) (period * 100)) / period % 1f;
+                float speed = Math.min(1.5f, 0.1f + 0.32f * (float) Math.sqrt(kw)) * (ribbonBack[i] ? -1 : 1);   // times along it a second
+                dotSpeed[i] += (speed - dotSpeed[i]) * Math.min(1, dt * 4);
+                dotAt[i] = ((dotAt[i] + dotSpeed[i] * dt) % 1 + 1) % 1;
                 int color = ribbonBack[i] ? GREEN : USE[i];
                 for (int k = 0; k < 5; k++) {
-                    float f = (ph + k / 5f) % 1f;
-                    along[i].getPosTan((ribbonBack[i] ? 1 - f : f) * len, dot, null);
+                    float f = (dotAt[i] + k / 5f) % 1f;
+                    along[i].getPosTan(f * len, dot, null);
                     int a = (int) (255 * Math.min(1, Math.min(f, 1 - f) * 7));
                     p.setColor(tint(color, a / 3)); c.drawCircle(dot[0], dot[1], 7, p);
                     p.setColor(tint(0xFFFFFFFF, a * 9 / 10)); c.drawCircle(dot[0], dot[1], 2.6f, p);
@@ -4154,7 +4184,7 @@ private void session(Sessions.Session x) {
 
     private void linkCloud() {
         final Context ctx = getContext();
-        ask("Your server's address (e.g. 192.168.1.20:8080)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
+        ask("Your server's address, with :8080 at the end", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, new Answer() {
             public void got(final String url) {
                 ask("Code from the web page (Link a car)", "", InputType.TYPE_CLASS_NUMBER, new Answer() {
                     public void got(final String code) {

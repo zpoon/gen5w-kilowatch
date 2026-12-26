@@ -23,7 +23,6 @@ You can use all three at once.
 ## Before you start
 
 - A computer at home that stays on, with [Docker](https://docs.docker.com/get-docker/) (or Python 3.8 or newer).
-- Its address on your network, for example `192.168.1.20`. Reserve it in your router so it doesn't change.
 - The head unit connected to your home Wi-Fi.
 
 > [!NOTE]
@@ -48,17 +47,34 @@ cd gen5w-kilowatch/server
 python3 kilowatch_cloud.py
 ```
 
-To check it's running, open `http://192.168.1.20:8080/healthz` (with your computer's address). It should say `ok`.
+To check it's running, open <http://localhost:8080/healthz> on the same computer. It should say `ok`.
+
+`localhost` only works on the computer the server runs on. If that one has no screen, like many a Raspberry Pi or NAS, use [its address](#the-servers-address) from another device instead.
 
 ## 2. Create your account
 
-Open `http://192.168.1.20:8080` and choose an email and a password of 10 characters or more. The email is only your user name: nothing is sent to it. There is one account, so do this right away; after that, nobody else can sign up.
+Open <http://localhost:8080> and choose an email and a password of 10 characters or more. The email is only your user name: nothing is sent to it. There is one account, so do this right away; after that, nobody else can sign up.
 
 ## 3. Link the car
 
+### The server's address
+
+The car, your phone and other devices need the computer's address on your home network. It's different in every home. To find it, on the server's computer:
+
+| | |
+|---|---|
+| **Windows** | Run `ipconfig` and look for **IPv4 Address** |
+| **Mac** | System Settings > Wi-Fi or Network > **Details** > **IP address** |
+| **Linux, Raspberry Pi** | Run `hostname -I` and take the first one |
+| **NAS** | Its network settings, or your router's list of devices |
+
+It's four numbers with dots, often starting with `192.168.` or `10.`. Add `:8080` and that's what the car needs. Reserve the address for that computer in your router, so it doesn't change later.
+
+### Link it
+
 1. On the server's page, tap **Link a car**. It shows a 6-digit code, valid for 15 minutes.
 2. In the car, open Kilowatch > **Settings > Remote access > Your server** and tap **Link**.
-3. Type the server's address, `192.168.1.20:8080`, then the code. Use the numbers: names ending in `.local` don't work on the head unit.
+3. Type the server's address with `:8080` at the end, then the code. `localhost` and names ending in `.local` don't work here: to the car, `localhost` is the car itself.
 
 The car says **connected**, and the page shows your battery level within a minute. Your past sessions and drives are sent too.
 
@@ -88,12 +104,14 @@ If the car also uses the `https://` address, for example to send from other Wi-F
 
 ```caddyfile
 kilowatch.example.com {
-    reverse_proxy 192.168.1.20:8080
+    reverse_proxy localhost:8080
     tls {
         ciphers TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA
     }
 }
 ```
+
+`localhost` is right when Caddy is installed on the same computer as the server. If it's on another computer or in its own container, use the server's address instead.
 
 Phones and computers still use TLS 1.3. Kilowatch brings Let's Encrypt's root certificates itself, as the head unit doesn't have them. The ciphers were tested off-car against Caddy 2.10; HTTPS from a real head unit hasn't been confirmed yet. If it doesn't connect, link the car with the home address instead.
 
@@ -130,10 +148,10 @@ docker compose exec kilowatch python3 -c "import sqlite3; d = sqlite3.connect('/
 
 | What you see | What to do |
 |---|---|
-| The page doesn't open | Check `docker compose ps` and `docker compose logs`. Use the computer's address, not `localhost`, from other devices, and allow port 8080 in its firewall |
+| The page doesn't open | Check `docker compose ps` and `docker compose logs`. From other devices use [the server's address](#the-servers-address), not `localhost`, and allow port 8080 in its firewall |
 | `unable to open database file` in the logs | The server can't write to `data`: run `sudo chown -R 10001 data`, then `docker compose restart` |
 | Port 8080 is already used | Change `"8080:8080"` to `"8090:8080"` in `docker-compose.yml`, run `docker compose up -d`, and use port 8090 everywhere |
-| **Couldn't reach ...** in the car | The head unit isn't on the same network. Open the address on a phone on that Wi-Fi to check. Guest networks often keep devices apart |
+| **Couldn't reach ...** in the car | The head unit isn't on the same network. Check the address: [it may have changed](#the-servers-address). Open it on a phone on that Wi-Fi to check. Guest networks often keep devices apart |
 | **That code is wrong or has expired** | Tap **Link a car** again for a new code |
 | **this car isn't linked any more** | The car was removed from the server, or the server's data is new. Link it again |
 | **offline: ...** in the car | No connection right now. It tries again by itself every minute |
