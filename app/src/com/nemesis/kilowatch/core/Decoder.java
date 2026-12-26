@@ -117,6 +117,10 @@ public final class Decoder {
         int w1 = get(s, "MCU_MG1MOTPOWER_WH"), w2 = get(s, "MCU_MG2MOTPOWER_WH");
         if (gen2 && sane(c1, 0, 65534) && sane(e1, 0, 65534) && (sane(w1, 0, 65534) || sane(w2, 0, 65534)))
             s.driveWh = new float[] { motorWh(w1) + motorWh(w2), c1, e1 * 10f, (sane(h1, 0, 254) ? h1 * 100f : 0) + (sane(h2, 0, 65534) ? h2 : 0) };
+        // each motor's own count of what braking gave back (HKMC_TAppService reads the same two, 65535 as none). The car's EV
+        // app takes the totals above as they come on these cars, with a sign, so they are net of this. TO CHECK on a car
+        int g1 = get(s, "MCU_MG1GENPOWER_WH"), g2 = get(s, "MCU_MG2GENPOWER_WH");
+        if (gen2 && (sane(g1, 0, 65534) || sane(g2, 0, 65534))) s.regenWh = (sane(g1, 0, 65534) ? g1 : 0) + (sane(g2, 0, 65534) ? g2 : 0);
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
         s.utility = get(s, "VCU_UTILMODUSMSTA") == 2;
         s.park = get(s, "MICOM_GEAR_P") == 1;

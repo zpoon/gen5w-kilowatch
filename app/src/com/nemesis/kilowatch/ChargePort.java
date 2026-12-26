@@ -73,6 +73,18 @@ final class ChargePort {
         }
     }
 
+    /** the car's speed, whole km/h (the system service's getVehicleSpeed, a plain getter), for core/Style; null if not readable */
+    static synchronized Integer speed() {
+        if (sys == null && park() == null) return null;
+        try {
+            return (Integer) Class.forName("com.hkmc.micom.ISystemService").getMethod("getVehicleSpeed").invoke(sys);
+        } catch (Throwable t) {
+            speedError = HevSource.root(t);
+            return null;   // the gear reading finds out if the service is gone
+        }
+    }
+    static volatile String speedError;
+
     /** one open at a time (button and star keys); not the class lock, which park() takes with every reading */
     private static final Object OPEN = new Object();
 

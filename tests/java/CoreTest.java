@@ -828,6 +828,94 @@ public class CoreTest {
             .set("DISPLAY_SOC", soc2).set("ODOMETER", Math.round(km * 10)), t);
     }
 
+    /** a drive with a speed each second: cruise at kmh, stopping every so many seconds; gap: readings missing, k: the car's unit */
+    static Style ride(int kmh, int every, double accel, int seconds, double k, double[] km, java.util.Random q) {
+        Style s = new Style();
+        double v = 0; boolean down = false;
+        for (int i = 0; i < seconds; i++) {
+            if (every > 0 && i % every == every - 40) down = true;
+            if (down) { v = Math.max(0, v - accel * 3.6); if (v == 0 && i % every < every - 40) down = false; }
+            else v = Math.min(kmh, v + accel * 3.6);
+            km[0] += v / 3600;
+            // the reading is whole numbers and a cruise never quite steady
+            double r = v >= kmh ? v + q.nextInt(3) - 1 : v;
+            s.add(i * 1000L + q.nextInt(120), (int) Math.round(r * k));
+        }
+        return s;
+    }
+
+    static Drives.Drive styled(Style s, double km, float wh, float climate) {
+        Drives.Drive d = new Drives.Drive();
+        d.end = 3600000; d.odo1 = (float) km; d.style = s; d.wh = new float[] { (float) (wh * km), (float) (climate * km), (float) (9 * km), 0 };
+        return d;
+    }
+
+    /** how it was driven (core/Style), and energy recovered */
+    static void style() {
+        java.util.Random q = new java.util.Random(5);
+        double[] a = { 0 }, b = { 0 }, c = { 0 }, e = { 0 };
+        Style slow = ride(90, 0, 1.2, 1800, 1, a, q), fast = ride(120, 0, 1.2, 1800, 1, b, q), town = ride(50, 100, 1.5, 1800, 1, c, q), hard = ride(50, 100, 3.6, 1800, 1, e, q);
+        check(Math.abs(slow.km / a[0] - 1) < 0.02 && Math.abs(fast.km / b[0] - 1) < 0.02, "style: the distance agrees: " + slow.km + " of " + a[0]);
+        // 90 km/h: 0.45 x 25^2 = 281 N, 87 Wh/km at 90 %; 120 km/h is (4/3)^2 of it
+        check(Math.abs(slow.air() - 87) < 3 && Math.abs(fast.air() / slow.air() - 16 / 9.0) < 0.05, "style: air: " + slow.air() + " and " + fast.air());
+        check(slow.again() < 3 && slow.stops == 0 && slow.go == 0 && slow.brake == 0, "style: a wavering cruise isn't speeding up: " + slow.again());
+        // each start from 0 to 50 km/h: 96 J/kg, 19.7 Wh
+        check(town.stops >= 17 && Math.abs(town.up / (town.stops + 1) - 96.5) < 6, "style: each start is counted once: " + town.up / (town.stops + 1));
+        check(town.go == 0 && town.brake == 0 && hard.go >= 17 && hard.brake >= 17 && hard.go <= 19, "style: hard starts and braking: " + hard.go + ", " + hard.brake);
+        check(Math.abs(town.town + town.road - town.km) < 0.01 && town.town > 0.2 * town.km && fast.km - fast.town - fast.road > 0.95 * fast.km, "style: roads by speed");
+        // readings missing: nothing made up for them
+        Style g = new Style(); g.add(0, 100); g.add(1000, 100); g.add(60000, 20); g.add(61000, 20); g.add(62000, -1); g.add(63000, 90); g.add(64000, 90);
+        check(Math.abs(g.km - (100 + 20 + 90) / 3600.0) < 0.001 && g.brake == 0 && g.go == 0 && g.up == 0, "style: gaps");
+        g.add(63500, 90); check(g.moving >= 0 && Math.abs(g.moving - 3) < 0.01, "style: a clock going back");
+        // against the usual
+        List<Drives.Drive> l = new ArrayList<Drives.Drive>();
+        for (int i = 0; i < 4; i++) { double[] k = { 0 }; Style s = ride(90, 600, 1.2, 1200, 1, k, q); l.add(styled(s, k[0], 150, 15)); }
+        double[] k = { 0 };
+        Drives.Drive x = styled(ride(120, 600, 1.2, 1200, 1, k, q), k[0], 210, 15); l.add(x);
+        Style.Usual u = Style.usual(null, l, x);
+        int[] p = Style.parts(x, u);
+        check(p[Style.SPEED] > 20 && Math.abs(p[Style.STOPS]) < 6 && p[Style.CLIMATE] == 0 && p[0] + p[1] + p[2] + p[3] + p[4] == p[5], "style: faster: " + java.util.Arrays.toString(p));
+        float[] w = Style.steps(x, u);
+        check(Math.abs(w[0] + w[1] + w[2] + w[3] + w[4] - w[5]) < 0.001 && Math.abs(w[1] / w[0] * 100 - p[0]) < 0.6 && w[5] == x.kwh(), "style: the steps add up: " + java.util.Arrays.toString(w));
+        check(Style.verdict(p, true).matches("Your driving used about \\d+% more, mostly by going faster\\."), "style: " + Style.verdict(p, true));
+        check(Style.verdict(new int[] { -7, 1, 0, 0, 0, -6 }, false).equals("Speed and stops saved about 6%, mostly by going slower.")
+            && Style.verdict(new int[] { 2, 8, 0, 0, 0, 10 }, true).equals("Your driving used about 10% more, mostly by speeding up and braking more.")
+            && Style.verdict(new int[] { 9, -12, 0, 0, 0, 0 }, true).endsWith("little difference this time.")
+            && Style.verdict(new int[] { 5, -12, 0, 0, 0, 0 }, true).equals("Your driving saved about 7%, mostly by keeping a steadier speed."), "style: the words");
+        // a car giving mph, or a drive half seen: nothing shown, and not part of the usual
+        double[] m = { 0 };
+        Drives.Drive mph = styled(ride(90, 600, 1.2, 1200, 0.6214, m, q), m[0], 150, 15); mph.odo1 = (float) m[0];
+        check(!Style.known(mph) && Math.abs(Style.match(mph) - 0.62) < 0.02, "style: mph is seen: " + Style.match(mph));
+        l.add(mph); check(Style.usual(null, l, x).n == u.n, "style: and left out of the usual");
+        check(Style.usual(null, l.subList(4, 5), x) == null && !Style.known(new Drives.Drive()), "style: nothing to compare with");
+        // through the log, with a restart: the sums go on, and only sums are written
+        for (int cut = 0; cut < 2; cut++) {
+            Mem s = new Mem(); Drives d = new Drives(s); long t = at(0, 8, 0);
+            for (int i = 0; i <= 120; i++) {
+                if (cut == 1 && i == 60) d = new Drives(s);
+                Snapshot z = dr(t + i * 5000L, true, 1000 + i / 10f, i * 18, i * 2, i / 10, 160 - i / 20); z.regenWh = i * 5; d.update(z, "", 0.15f);
+                for (int j = 0; j < 5; j++) d.speed(i * 5000L + j * 1000, 72);
+            }
+            for (int i = 121; i < 140; i++) { Snapshot z = dr(t + i * 5000L, false, 1012, 2160, 241, 12, 154); z.regenWh = 600; d.update(z, "", 0.15f); }
+            Drives.Drive r = new Drives(s).history().get(0);
+            check(r.regen == 600 && Math.abs(Style.back(r) - 600 / 2760f) < 0.001 && d.regen() == 600, "regen: 0.6 of 2.76 kWh came back (" + cut + "): " + r.regen);
+            check(Style.known(r) && Math.abs(r.style.km - 12) < 0.6 && Math.abs(r.style.speed() - 72) < 0.5, "style: in the log (" + cut + "): " + r.style.km);
+            check(r.csv().split(",", -1).length == 17, "style: one column of sums: " + r.csv());
+        }
+        // a counter that doesn't start again, one that's always 0, and a car without it; a line from before
+        for (int how = 0; how < 3; how++) {
+            Mem s = new Mem(); Drives d = new Drives(s); long t = at(0, 8, 0);
+            for (int i = 0; i <= 60; i++) { Snapshot z = dr(t + i * 5000L, true, 1000 + i / 10f, i * 18, i * 2, i / 10, 160); z.regenWh = how == 0 ? 9000 + i * 5 : how == 1 ? 0 : Float.NaN; d.update(z, "", 0.15f); }
+            check(how == 0 ? d.regen() == 300 : Float.isNaN(d.regen()), "regen: counted from the start, or not shown (" + how + "): " + d.regen());
+        }
+        Mem s = new Mem(); s.write(Drives.LOG, "1,2,10.0,20.0,80.0,75.0,1500,200,100,0,5.0,0.1500,Home,Work\n1,2,10.0,20.0,80.0,75.0,1500,200,100,0,5.0,0.1500,Home,Gym,300.0,0.0,x:y:z\n");
+        l = new Drives(s).history();
+        check(l.size() == 2 && Float.isNaN(l.get(0).regen) && !Style.known(l.get(0)) && l.get(0).to.equals("Work"), "drives: a line from before 0.2.0");
+        check(l.get(1).regen == 300 && !Style.known(l.get(1)) && l.get(1).to.equals("Gym"), "drives: a broken style doesn't lose the drive");
+        Snapshot z = Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535).set("MCU_MG2GENPOWER_WH", 420), 0);
+        check(z.regenWh == 420 && Float.isNaN(Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535), 0).regenWh), "regen: 65535 is no reading");
+    }
+
     /** drives from their start until the car is off; the head unit may restart or lose power at any reading */
     static void drives() {
         long t = at(0, 8, 0);
@@ -1398,7 +1486,7 @@ public class CoreTest {
         check(r.line(Habits.LOG, trip).equals("1766600000000,plug,Place 5,55.0"), "export: a place deleted since is hidden: " + r.line(Habits.LOG, trip));
         Drives.Drive d = new Drives.Drive(); d.from = "Mom's house, back"; d.to = "Work"; d.odo1 = 10;
         String l = r.line(Drives.LOG, d.csv());
-        check(l.endsWith(",Place 3,Place 2") && l.split(",", -1).length == d.csv().split(",", -1).length, "export: drives: " + l);
+        check(l.contains(",Place 3,Place 2,") && l.split(",", -1).length == d.csv().split(",", -1).length, "export: drives: " + l);
         Sessions.Session s = new Sessions.Session(); s.kind = "ac"; s.place = "Daily"; s.where = "Home";
         l = r.line(Sessions.LOG, s.csv());
         check(l.contains(",Daily,Place 1,") && Sessions.Session.parse(l).where.equals("Place 1"), "export: sessions still read, the place hidden: " + l);
@@ -1550,6 +1638,7 @@ public class CoreTest {
         lostPlace();
         energyNow();
         drives();
+        style();
         limitUnits();
         odometer();
         odometerFix();

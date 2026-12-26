@@ -23,7 +23,10 @@ public final class Drives {
         public float odo0, odo1, soc0 = Float.NaN, soc1 = Float.NaN, outC = Float.NaN;
         public float rate = Float.NaN;   // what the energy in the battery cost, per kWh, when it was logged
         public String from = "", to = "";
-        public float[] wh = new float[4];   // Power's order
+        public float[] wh = new float[4];   // Power's order; the motors' is what is left after braking gave some back
+        public float regen = Float.NaN;     // Wh braking gave back; NaN: the car didn't say
+        private float regen0;               // the car's own count when the drive began, if it didn't start again
+        public Style style = new Style();
 
         public float km() { return odo1 - odo0; }
         public float kwh() { return Power.total(wh) / 1000f; }
@@ -32,7 +35,8 @@ public final class Drives {
         public String csv() {
             return start + "," + end + "," + f(odo0) + "," + f(odo1) + "," + f(soc0) + "," + f(soc1) + "," + Math.round(wh[0]) + "," + Math.round(wh[1]) + ","
                 + Math.round(wh[2]) + "," + Math.round(wh[3]) + "," + f(outC) + "," + (Float.isNaN(rate) ? "" : String.format(Locale.US, "%.4f", rate)) + ","
-                + from.replace(',', ' ').replace('\n', ' ') + "," + to.replace(',', ' ').replace('\n', ' ');
+                + from.replace(',', ' ').replace('\n', ' ') + "," + to.replace(',', ' ').replace('\n', ' ')
+                + "," + f(regen) + "," + f(regen0) + "," + style.csv();
         }
 
         private static String f(float v) { return Float.isNaN(v) ? "" : String.format(Locale.US, "%.1f", v); }
@@ -47,6 +51,9 @@ public final class Drives {
                 d.odo0 = n(p[2]); d.odo1 = n(p[3]); d.soc0 = n(p[4]); d.soc1 = n(p[5]);
                 for (int i = 0; i < 4; i++) d.wh[i] = n(p[6 + i]);
                 d.outC = n(p[10]); d.rate = n(p[11]); d.from = p[12]; d.to = p[13];
+                if (p.length >= 17) {   // from 0.2.0 on
+                    d.regen = n(p[14]); d.regen0 = p[15].isEmpty() ? 0 : n(p[15]); d.style = Style.parse(p[16]);
+                }
                 return d.km() >= 0 && !Float.isNaN(Power.total(d.wh)) ? d : null;
             } catch (RuntimeException e) { return null; }
         }
@@ -58,7 +65,8 @@ public final class Drives {
     /** the owner's switch: off, a drive is only followed in memory, for the Energy page */
     public boolean keep = true;
     private boolean drop;     // the drive under way isn't to be logged: begun, or its log deleted, while off
-    private float lastOdo = Float.NaN, closedT = -1, km = Float.NaN;
+    private float lastOdo = Float.NaN, closedT = -1, km = Float.NaN, regen = Float.NaN;
+    private volatile Style live;   // of the drive under way
     private float[] closedWh;
     private long saved;
 
@@ -74,7 +82,8 @@ public final class Drives {
         }
         if (!log.isEmpty()) lastOdo = log.get(log.size() - 1).odo1;
         t = store.read(OPEN);
-        if (t != null) open = Drive.parse(t);   // the first reading decides: goes on, or is logged as it was
+        if (t != null) open = Drive.parse(t);
+        if (open != null) live = open.style;   // the first reading decides: goes on, or is logged as it was
     }
 
     public List<Drive> history() { return log; }
@@ -88,6 +97,15 @@ public final class Drives {
 
     /** km of this drive, or of the one just ended; NaN when its start wasn't seen */
     public float km() { return open != null ? open.km() : km; }
+
+    /** Wh braking gave back on this drive, or the one just ended; NaN when not known */
+    public float regen() { return open != null ? open.regen : regen; }
+
+    /** a speed, about once a second, from its own thread; ms from a clock that doesn't jump */
+    public void speed(long ms, int kmh) {
+        Style s = live;
+        if (s != null && keep) s.add(ms, kmh);
+    }
 
     /** climate and electronics: these only go up during a drive, so less means the car was switched on again */
     private static float mark(float[] wh) { return wh[1] + wh[2]; }
@@ -113,7 +131,7 @@ public final class Drives {
         float t = mark(s.driveWh);
         whole(s.driveWh, open != null && t >= mark(open.wh) - 1 ? open.wh : open == null && closedT >= 0 && t >= closedT ? closedWh : null);
         if (open != null && (t < mark(open.wh) - 1 || s.odoKm < open.odo1 - 0.2f || s.time < open.start)) close(rate);
-        if (t < closedT) { closedT = -1; km = Float.NaN; }   // the car started its totals again
+        if (t < closedT) { closedT = -1; km = regen = Float.NaN; }   // the car started its totals again
         if (!s.carOn) {
             if (open == null) return;
             if (!place.isEmpty()) open.to = place;   // the position can come in after parking
@@ -132,9 +150,14 @@ public final class Drives {
             open = new Drive();
             drop = !keep;
             open.start = s.time; open.odo0 = fits ? lastOdo : s.odoKm; open.soc0 = s.soc; open.from = place;
+            // it starts again with each drive like the others; should it not on some car, it's counted from here
+            open.regen0 = s.regenWh > Math.max(200, all) ? s.regenWh : 0;
+            live = open.style;
             saved = 0;
         }
         open.end = s.time; open.odo1 = s.odoKm; open.wh = s.driveWh.clone(); open.to = place;
+        // none at all over a kilometre or more: the car doesn't fill it
+        if (!Float.isNaN(s.regenWh)) open.regen = s.regenWh <= open.regen0 && !(open.regen > 0) ? Float.NaN : Math.max(0, s.regenWh - open.regen0);
         if (Float.isNaN(open.soc0)) open.soc0 = s.soc;
         if (!Float.isNaN(s.soc)) open.soc1 = s.soc;
         if (!Float.isNaN(s.outsideC)) open.outC = s.outsideC;
@@ -143,7 +166,8 @@ public final class Drives {
 
     private void close(float rate) {
         Drive d = open;
-        open = null;
+        open = null; live = null;
+        regen = d.regen;
         closedWh = d.wh; closedT = mark(d.wh); lastOdo = d.odo1; km = d.km();
         d.rate = rate;
         if (!drop && d.km() >= MIN_KM && d.end > d.start) { log.add(d); store.append(LOG, d.csv()); }

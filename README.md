@@ -29,6 +29,8 @@
 - Live power to the drivetrain, climate, electronics and battery care
 - How much range climate is costing you
 - Drive log: each drive's energy, cost and efficiency against your usual, with green for better and amber or red for worse
+- Energy recovered by slowing down, for each drive and live
+- Driving style: whether your speed, starts and braking helped or hurt a drive's efficiency
 - Regular trips: what each usually takes, and whether you have enough to get there and back
 
 ![Energy page: live power to each part of the car, this drive so far, and the last 10 minutes](docs/mockups/energy.png)
@@ -57,6 +59,8 @@
 | ![History](docs/mockups/history.png) | ![Drive log](docs/mockups/drives.png) |
 | **One drive** | **A regular trip** |
 | ![One drive: 22% more than usual, mostly climate](docs/mockups/drive.png) | ![A regular trip and its last drives](docs/mockups/trips.png) |
+| **Your driving** | |
+| ![Your driving: 17% more than usual, mostly by going faster](docs/mockups/driving.png) | |
 
 **More**
 - ★ key shortcuts for preconditioning, the charge port or opening Kilowatch
@@ -72,7 +76,7 @@ The pictures are drawn off-car with made-up data.
 - Commands go only through the car's own services, and [each one was reviewed](notes/vehicle-commands.md). The car's software isn't modified.
 - It never reads your VIN, serial numbers or Plug & Charge contract IDs.
 - Your position stays on the car and is never logged or sent.
-- The drive log stays on the head unit unless you export it. It keeps each drive's times, distance, energy and place names, not the route. Switch it off or delete it in Settings > Help and privacy.
+- The drive log stays on the head unit unless you export it. It keeps each drive's times, distance, energy, place names and how it was driven (average speed, hard starts and braking), not the route or a top speed. Switch it off or delete it in Settings > Help and privacy.
 
 ## Supported cars
 

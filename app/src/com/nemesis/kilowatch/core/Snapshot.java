@@ -37,6 +37,8 @@ public final class Snapshot {
 
     /** this drive's energy in Wh, in Power's order; null when the car doesn't give it */
     public float[] driveWh;
+    /** Wh braking gave back, as the car counts it; NaN when it doesn't say */
+    public float regenWh = Float.NaN;
 
     /** battery care: heating and cooling the battery together; NaN when neither is known */
     public float batteryCareW() {
