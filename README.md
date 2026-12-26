@@ -47,6 +47,8 @@
 - One-tap presets, and *100% once* for a trip
 - Settings and prices for each place you charge, sent automatically when you arrive
 - Up to six time-of-use rates per place
+- V2L: choose the battery level it stops at (20–80%)
+- Utility Mode: run the climate and electronics from the main battery while parked, until you press the power button
 
 **History**
 - Every charge with its energy, cost and power graph
