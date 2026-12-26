@@ -24,8 +24,10 @@ APP="$ROOT/app"; OUT="$APP/build"; KS="$APP/release.jks"
 [ -f "$AJ" ] || { echo "no android.jar at $AJ"; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen" "$OUT/dex"
 
-echo "== tests (off-car) =="
-sh "$ROOT/tests/run.sh" | tail -n 1 | grep -q "all passed" || { sh "$ROOT/tests/run.sh"; exit 1; }
+if [ -z "$KWT_TESTED" ]; then
+  echo "== tests (off-car) =="
+  sh "$ROOT/tests/run.sh" | tail -n 1 | grep -q "all passed" || { sh "$ROOT/tests/run.sh"; exit 1; }
+fi
 
 echo "== R.java =="
 "$BT/aapt" package -f -m -J "$OUT/gen" -M "$APP/AndroidManifest.xml" -S "$APP/res" -I "$AJ"

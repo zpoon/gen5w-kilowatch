@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write   # only used to attach files to a release
 
+# a newer push to a pull request stops the build of the one before; main and releases always finish
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -62,7 +67,7 @@ jobs:
 
       - name: Install mksh (the head unit's shell)
         run: |
-          if ! timeout 150 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq mksh' > /dev/null 2>&1; then
+          if ! timeout 150 sh -c 'sudo apt-get install -y -qq mksh || { sudo apt-get update -qq && sudo apt-get install -y -qq mksh; }' > /dev/null 2>&1; then
             echo "::warning title=mksh::apt failed, using Debian's .deb"
             BASE=https://deb.debian.org/debian/pool/main/m/mksh/
             DEB=$(curl -fsSL "$BASE" | grep -oE 'mksh_[0-9][^"]*_amd64\.deb' | sort -uV | tail -n 1)
@@ -105,6 +110,7 @@ jobs:
       - name: Build APK
         env:
           KWT_KEYSTORE_B64: ${{ secrets.KWT_KEYSTORE_B64 }}
+          KWT_TESTED: 1   # by the steps above
         run: |
           [ -n "$KWT_KEYSTORE_B64" ] || echo "::warning title=Signing::no KWT_KEYSTORE_B64 secret: signed with a throwaway key, which won't install over a release build"
           ANDROID_SDK="$ANDROID_SDK_ROOT" tools/build_apk.sh

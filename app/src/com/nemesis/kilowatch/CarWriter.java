@@ -25,6 +25,9 @@ import java.util.Locale;
  * commands.log, and the result is read back from the car a few seconds later.
  */
 final class CarWriter {
+    /** ms the car gets to take a change before it's read back; only the off-car tests shorten it */
+    static long readBack = 4000;
+
     private CarWriter() {}
 
     static boolean allowed(Context c) {
@@ -70,7 +73,7 @@ final class CarWriter {
         }
 
         // read back
-        try { Thread.sleep(4000); } catch (InterruptedException ignored) { }
+        try { Thread.sleep(readBack); } catch (InterruptedException ignored) { }
         Snapshot now = Decoder.decode(car, System.currentTimeMillis());
         ChargePlan got = ChargePlan.fromCar(now);
         if ((ch.commands & Changes.LIMITS) != 0) {

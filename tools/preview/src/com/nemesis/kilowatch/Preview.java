@@ -551,6 +551,7 @@ public final class Preview {
             Snapshot[] all = { Decoder.decode(ac(), now), Decoder.decode(ac(), now), dc, drv, regen, pk, none, free };
             for (int k = 0; k < 4; k++) Monkey.run(v, all, 2500, 100 + k);
         }
+        saved();
         System.out.println("wrote " + out);
         System.exit(0);   // the random taps switch on the remote page's server and the like
     }
@@ -632,6 +633,14 @@ public final class Preview {
         }
     }
 
+    private static final BufferedImage CORNER = new BufferedImage(48, 27, BufferedImage.TYPE_INT_ARGB);
+
+    /** the page worked out, not painted */
+    static void draw(DashView v) {
+        Canvas.dry = true;
+        try { v.onDraw(new Canvas(CORNER)); } finally { Canvas.dry = false; }
+    }
+
     static BufferedImage frame(DashView v) {
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         v.onDraw(new Canvas(img));
@@ -669,7 +678,7 @@ public final class Preview {
         float[] p = v.dotAt.clone();
         for (int i = 0; i < 2000; i++) {
             if (i % 33 == 0) { kw = i < 1000 ? q.nextInt(90) - 30 : 40; Monitor.latest = energy(kw, 20, 0, 125, now + i); }
-            android.os.SystemClock.now += 30; frame(v);
+            android.os.SystemClock.now += 30; draw(v);   // only where the lights are counts
             for (int k = 0; k < 4; k++) { float d = Math.abs(v.dotAt[k] - p[k]); d = Math.min(d, 1 - d); worst = Math.max(worst, d); if (i > 1300) { if (k == 0) fast += d; if (k == 2) slow += d; } p[k] = v.dotAt[k]; }
         }
         say(String.format(java.util.Locale.US, "the lights move evenly, whatever the reading does: at most %.3f of the way a frame", worst), worst < 0.06f);
@@ -730,16 +739,40 @@ public final class Preview {
         return new android.graphics.Bitmap(b);
     }
 
+    /** the pictures are packed and written beside the drawing, lightly packed: that took as long as drawing them */
+    private static final java.util.concurrent.ExecutorService FILES = new java.util.concurrent.ThreadPoolExecutor(2, 2, 0, java.util.concurrent.TimeUnit.SECONDS,
+        new java.util.concurrent.ArrayBlockingQueue<Runnable>(8), new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+    private static volatile Exception unsaved;
+
+    private static void save(final BufferedImage img, final File f) {
+        FILES.execute(new Runnable() { public void run() {
+            try {
+                javax.imageio.ImageWriter w = javax.imageio.ImageIO.getImageWritersByFormatName("png").next();
+                javax.imageio.ImageWriteParam q = w.getDefaultWriteParam();
+                q.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT); q.setCompressionQuality(0.7f);
+                f.delete();
+                javax.imageio.stream.ImageOutputStream o = javax.imageio.ImageIO.createImageOutputStream(f);
+                try { w.setOutput(o); w.write(null, new javax.imageio.IIOImage(img, null, null), q); } finally { o.close(); w.dispose(); }
+            } catch (Exception e) { unsaved = e; }
+        } });
+    }
+
+    private static void saved() throws Exception {
+        FILES.shutdown();
+        if (!FILES.awaitTermination(120, java.util.concurrent.TimeUnit.SECONDS)) throw new Exception("the pictures aren't written");
+        if (unsaved != null) throw unsaved;
+    }
+
     static void shot(DashView v, File dir, String name) {
+        if (dir == null) { draw(v); return; }
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         android.graphics.Audit.start();
         android.graphics.Audit.onScreen = CcncLook.now != null && v.height == 720 && (v.page == 0 || v.page == 4 || v.page == 1 && !v.editing);
         v.onDraw(new Canvas(img));
         android.graphics.Audit.onScreen = false;
-        if (dir == null) return;
         if (!name.equals("0b-transition")) taps(v, name);
         if (!name.equals("0b-transition") && !v.pixelMode) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
-        try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
+        save(img, new File(dir, name + ".png"));
         if (LOOK == null || CcncLook.now != null || v.pixelMode || v.height != 720 || v.width != 1920 || name.startsWith("0")) return;
         for (String id : LOOK.split(",")) {   // every screen in ccNC's look too, then as it was: the taps that follow use this frame's targets
             CcncLook.Theme l = CcncLook.builtIn(id, 0);
@@ -748,7 +781,7 @@ public final class Preview {
             shot(v, dir, "look-" + id + "-" + name);
         }
         CcncLook.use(null); v.restyle();
-        v.onDraw(new Canvas(img));
+        draw(v);   // never on img again: it's still being written
     }
 
     /** KW_LOOK=nebula,day: every screen in these ccNC themes as well (look-*) */

@@ -18,7 +18,18 @@ public class SmartSim {
         return Decoder.decode(new HevSource(), t);
     }
 
-    static void settle() throws Exception { Thread.sleep(4800); }
+    private static final long TOOK = 200;   // instead of the 4 s a real car gets
+
+    /** until everything on its way to the car has gone out and been read back */
+    static void settle() throws Exception {
+        long until = System.nanoTime() + 20000000000L;
+        for (int quiet = 0; quiet < 3 && System.nanoTime() < until; quiet = sending() ? 0 : quiet + 1) Thread.sleep(10);
+    }
+
+    private static boolean sending() {
+        for (Thread x : Thread.getAllStackTraces().keySet()) if (x.isAlive() && (x.getName().equals("kilowatch-smart") || x.getName().equals("kilowatch-fullcharge"))) return true;
+        return false;
+    }
 
     static int[] econ() { return HevSource.g.get("getLastEconomicChargeTime"); }
     static int[] dep() { return HevSource.g.get("getLastDepartTimeNClimateSet"); }
@@ -259,6 +270,7 @@ public class SmartSim {
 
     public static void main(String[] a) throws Exception {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        CarWriter.readBack = TOOK;
         Context c = new Context();
         SharedPreferences sp = c.getSharedPreferences("settings", 0);
         // the car: limits 80/80, off-peak off (mode 0) with 23:00-7:00 set, departure 1 on (7:30 weekdays, climate), 2 off
@@ -383,7 +395,7 @@ public class SmartSim {
         t += D;
         HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
         SmartCharge.step(c, snap(t, 45, true));          // plans (a thread, about 4 s)
-        Thread.sleep(300);
+        Thread.sleep(TOOK / 4);
         SmartCharge.step(c, snap(t + 60000, 45, false)); // unplugged meanwhile
         settle();
         check(SmartCharge.pending(sp) != 0 && sp.getBoolean("smartBack", false), "unplugged mid-send: remembered");

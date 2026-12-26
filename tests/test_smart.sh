@@ -2,8 +2,8 @@
 # Smart charging against a stand-in car (tests/smart): a week of nights at Home with "just
 # in time", "just enough" and "warm the car" on; checks what goes to the car and that it all
 # comes back on unplugging (or a part when its switch goes off), and what stays when the owner
-# changed it overnight. Uses the preview's android stand-ins. About two minutes (each change
-# waits for its read-back as on the car).
+# changed it overnight. Uses the preview's android stand-ins. Seconds, as the
+# read-back waits 0.2 s here, not the car's 4 (CarWriter.readBack).
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 APP=$ROOT/app/src/com/nemesis/kilowatch
@@ -17,6 +17,6 @@ javac -encoding UTF-8 -nowarn -d "$B" $(find "$ROOT/tools/preview/stubs" "$APP/c
   "$APP/SmartCharge.java" "$APP/Backups.java" "$APP/CcncLook.java" "$APP/CcncBar.java" "$APP/Share.java" "$APP/ShareProvider.java" "$APP/CcncOffer.java" "$APP/CcncIcon.java" "$ROOT/app/src/dev/ccnc/sdk/CcncExtension.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
 cd "$W"
 rc=0
-java -Dfile.encoding=UTF-8 -cp "$B" com.nemesis.kilowatch.SmartSim > out.txt 2>&1 || rc=$?
+java -Djava.io.tmpdir="$W" -Dfile.encoding=UTF-8 -cp "$B" com.nemesis.kilowatch.SmartSim > out.txt 2>&1 || rc=$?
 grep -v "^Picked up" out.txt
 exit $rc
