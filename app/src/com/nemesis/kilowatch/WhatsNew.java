@@ -11,7 +11,7 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "0.1.4";
+    static final String ID = "0.2.0";
     static final String[] LINES = {
         "Your drive log, your choice: switch it off or delete it in Settings > Help and privacy.",
         "Saved logs hide the names of your places, and leave the drive log out unless you ask for it.",

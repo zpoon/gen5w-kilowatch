@@ -108,7 +108,7 @@ Use the NEMESIS package or the HMG-API mod, not both.
 Something wrong? [Open an issue](../../issues) with an export from Settings > Help and privacy > Save to USB (see the note below). DC charging, V2L and reports from other cars help most. To build or test it, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 > [!IMPORTANT]
-> **Issues are public, and an export shows your routine:** when the car drove and charged, and the odometer. It never holds your VIN or position. From 0.1.4, place names and addresses are replaced, and the drive log is left out unless you choose *Drives: yes*. On older versions, leave out `drives.csv` and `trips.csv`, and check `sessions.csv` and `commands.log` for place names or your server's address first.
+> **Issues are public, and an export shows your routine:** when the car drove and charged, and the odometer. It never holds your VIN or position. From 0.2.0, place names and addresses are replaced, and the drive log is left out unless you choose *Drives: yes*. On older versions, leave out `drives.csv` and `trips.csv`, and check `sessions.csv` and `commands.log` for place names or your server's address first.
 
 ## Credits and licences
 
