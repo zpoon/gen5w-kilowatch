@@ -40,75 +40,102 @@ public final class StarKey extends BroadcastReceiver {
         return ACTION.equals(action) ? PRECONDITION : ACTION_PORT.equals(action) ? PORT : ACTION_OPEN.equals(action) ? OPEN : OFF;
     }
 
-    @Override
-    public void onReceive(final Context c, Intent i) {
-        final Context app = c.getApplicationContext();
-        if (ACTION_OPEN.equals(i.getAction())) {
-            try { open(app, false); } catch (Throwable t) { toast(app, "Kilowatch: couldn't open (" + HevSource.root(t) + ")"); }
-            return;
-        }
-        if (ACTION_FULL.equals(i.getAction())) { toast(app, full(app, i.hasExtra("on"), i.getBooleanExtra("on", true))); return; }
-        if (ACTION_SKIP.equals(i.getAction())) { toast(app, skip(app)); return; }
-        if (ACTION_PORT.equals(i.getAction())) {
-            final PendingResult done = goAsync();
-            new Thread(new Runnable() {
-                public void run() {
-                    try {
-                        toast(app, "Charge port: " + ChargePort.toggle(app));
-                    } catch (Throwable t) {
-                        toast(app, "Kilowatch: couldn't reach the charge port (" + HevSource.root(t) + ")");
-                    } finally {
-                        done.finish();
-                    }
-                }
-            }, "kilowatch-starkey-port").start();
-            return;
-        }
-        if (!ACTION.equals(i.getAction())) return;
-        final Snapshot last = Monitor.latest;
-        if (last == null || System.currentTimeMillis() - last.time > 30000) {   // not reading the car (yet, or now)
-            app.startService(new Intent(app, Monitor.class));
-            toast(app, "Kilowatch is starting: press the star key again in a moment.");
-            return;
-        }
-        if (i.hasExtra("on")) {   // asked for one way: nothing to do if it's already so
-            com.nemesis.kilowatch.core.Precondition.Phase ph = PrecondControl.state.phase;
-            boolean going = ph == com.nemesis.kilowatch.core.Precondition.Phase.STARTING || ph == com.nemesis.kilowatch.core.Precondition.Phase.ON;
-            if (going == i.getBooleanExtra("on", true)) return;
-        }
-        final PendingResult done = goAsync();
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    long before = Monitor.noticeTime;
-                    PrecondControl.toggle(app, last);
-                    String said = Monitor.noticeTime != before ? Monitor.notice : null;
-                    toast(app, said != null ? said : "Precondition: " + PrecondControl.state.status(last, System.currentTimeMillis()));
-                } catch (Throwable t) {
-                    toast(app, "Kilowatch: couldn't start preconditioning (" + HevSource.root(t) + ")");
-                } finally {
-                    done.finish();
-                }
-            }
-        }, "kilowatch-starkey").start();
+    /** how it went, for an app that waits for it (an ordered broadcast): the same numbers ccNC's own apps answer each other with */
+    static final int DONE = 1, FAILED = 0;
+    /** how long an app's request waits for a first reading, e.g. a routine that runs as the car is switched on; Android gives a receiver 10 s */
+    private static final long WAIT = 7000;
+
+    static final class Answer {
+        final int code;
+        final String say;   // a full sentence, for the pop-up or for the app that asked
+        Answer(boolean ok, String say) { code = ok ? DONE : FAILED; this.say = say; }
     }
 
-    /** "100% once" asked for or cancelled from another app; what to say, starting with "Kilowatch: " */
-    static String full(Context c, boolean asked, boolean on) {
+    @Override
+    public void onReceive(Context c, Intent i) {
+        final Context app = c.getApplicationContext();
+        final String action = i.getAction();
+        final boolean asked = i.hasExtra("on"), on = i.getBooleanExtra("on", true), quiet = i.getBooleanExtra("quiet", false), waits = isOrderedBroadcast();
+        if (action == null) return;
+        final PendingResult done = goAsync();
+        new Thread(new Runnable() { public void run() {
+            Answer a = null;
+            try { a = answer(app, action, asked, on); }
+            catch (Throwable t) { a = new Answer(false, "Kilowatch: couldn't do that (" + HevSource.root(t) + ")"); }
+            finally {
+                try {
+                    if (a != null && !a.say.isEmpty() && !quiet) toast(app, a.say);
+                    if (a != null && waits) done.setResult(a.code, a.say, null);
+                } finally { done.finish(); }
+            }
+        } }, "kilowatch-starkey").start();
+    }
+
+    /** does what was asked, off the UI thread; null for an action that isn't ours. An empty sentence: nothing worth saying */
+    static Answer answer(Context c, String action, boolean asked, boolean on) throws Exception {
+        if (ACTION_OPEN.equals(action)) { open(c, false); return new Answer(true, ""); }
+        if (ACTION_FULL.equals(action)) return full(c, asked, on);
+        if (ACTION_SKIP.equals(action)) return skip(c);
+        if (ACTION_PORT.equals(action)) return port(c);
+        return ACTION.equals(action) ? precondition(c, asked, on) : null;
+    }
+
+    private static Answer port(Context c) throws Exception {
+        String said = ChargePort.toggle(c);
+        return new Answer(said.startsWith("Sent.") || said.startsWith("The charge port is "), "Charge port: " + said);
+    }
+
+    private static Snapshot fresh() {
+        Snapshot s = Monitor.latest;
+        return s == null || System.currentTimeMillis() - s.time > 30000 ? null : s;
+    }
+
+    static Answer precondition(Context c, boolean asked, boolean on) throws InterruptedException {
+        Snapshot s = fresh();
+        if (s == null) {   // not reading the car (yet, or now)
+            c.startService(new Intent(c, Monitor.class));
+            if (!asked) return new Answer(false, "Kilowatch is starting: press the star key again in a moment.");
+            for (long until = System.nanoTime() / 1000000 + WAIT; s == null && System.nanoTime() / 1000000 < until; s = fresh()) Thread.sleep(200);
+            if (s == null) return new Answer(false, "Kilowatch: no reading from the car yet");
+        }
+        com.nemesis.kilowatch.core.Precondition p = PrecondControl.state;
+        if (asked) {   // one way only: nothing to do if it's already so
+            boolean going = p.shownOn(s), ours = p.phase == com.nemesis.kilowatch.core.Precondition.Phase.STARTING || p.phase == com.nemesis.kilowatch.core.Precondition.Phase.ON;
+            if (on && going) return new Answer(true, "Kilowatch: the battery is already being warmed");
+            if (!on && !going) return new Answer(true, "Kilowatch: the battery isn't being warmed");
+            if (!on && !ours) return new Answer(false, "Kilowatch: something else is warming the battery, so it goes on");
+        }
+        long before = Monitor.noticeTime;
+        com.nemesis.kilowatch.core.Precondition.Phase was = p.phase;
+        PrecondControl.toggle(c, s);
+        String said = Monitor.noticeTime != before ? Monitor.notice : null;
+        return new Answer(p.phase != was, said != null ? said : "Precondition: " + p.status(s, System.currentTimeMillis()));
+    }
+
+    /** "100% once" asked for or cancelled from another app */
+    static Answer full(Context c, boolean asked, boolean on) {
         com.nemesis.kilowatch.core.FullCharge f = FullChargeControl.get(c);
         boolean going = f.once || f.active();
         if (!asked) on = !going;
-        if (on == going) return "Kilowatch: " + (on ? "a full charge is already set" : "no full charge to cancel");
-        if (on && !CarWriter.allowed(c)) return "Kilowatch: changing charge settings is off";
+        if (on == going) return new Answer(true, "Kilowatch: " + (on ? "a full charge is already set" : "no full charge to cancel"));
+        if (on && !CarWriter.allowed(c)) return new Answer(false, "Kilowatch: changing charge settings is off");
         if (on) FullChargeControl.once(c); else FullChargeControl.cancel(c);
-        return "Kilowatch: " + (on ? "100% once, then back to your limits" : "full charge cancelled");
+        return new Answer(true, "Kilowatch: " + (on ? "100% once, then back to your limits" : "full charge cancelled"));
     }
 
-    /** "Skip tonight" from another app */
-    static String skip(Context c) {
-        if (!SmartCharge.holding(c)) return "Kilowatch: Smart charging has nothing planned to skip";
+    /** "Skip tonight" from another app; nothing planned is as good as skipped */
+    static Answer skip(Context c) {
+        if (!SmartCharge.holding(c)) return new Answer(true, "Kilowatch: Smart charging has nothing planned to skip");
         SmartCharge.skip(c);
-        return "Kilowatch: Smart charging skipped tonight";
+        return new Answer(true, "Kilowatch: Smart charging skipped tonight");
+    }
+
+    /** a charge ended while still plugged in: for other apps' routines (docs/integration.md) */
+    static final String CHARGE_ENDED = "com.nemesis.kilowatch.event.CHARGE_ENDED";
+
+    static void chargeEnded(Context c, com.nemesis.kilowatch.core.ChargeEnd e, boolean stopped) {
+        c.sendBroadcast(new Intent(CHARGE_ENDED).putExtra("reason", stopped ? "stopped" : e.complete ? "complete" : "short")
+            .putExtra("battery", e.soc).putExtra("limit", e.limit).putExtra("fast", e.fast));
     }
 
     /** Kilowatch's screen, as its launcher tile opens it. onPlug: opened by itself, so it doesn't keep the screen on */

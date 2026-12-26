@@ -122,6 +122,50 @@ public class SmartSim {
         HevSource.f.put("TARGET_SOC_QUICK", 160);
     }
 
+    static StarKey.Answer ask(Context c, String action, boolean one, boolean on) throws Exception { return StarKey.answer(c, action, one, on); }
+
+    /** what another app's routine asks for (StarKey.answer), and what it's told */
+    static void asked(Context c, SharedPreferences sp) throws Exception {
+        String full = StarKey.ACTION_FULL, warm = StarKey.ACTION;
+        check(ask(c, "something.else", true, true) == null, "asked: not one of ours");
+        StarKey.Answer r = ask(c, StarKey.ACTION_SKIP, false, true);
+        check(r.code == StarKey.DONE && r.say.contains("nothing planned"), "asked to skip with nothing planned: done: " + r.say);
+        sp.edit().putBoolean("allowChanges", false).apply();
+        r = ask(c, full, true, true);
+        check(r.code == StarKey.FAILED && r.say.contains("is off"), "a full charge with changes off: refused: " + r.say);
+        sp.edit().putBoolean("allowChanges", true).apply();
+        r = ask(c, full, true, false);
+        check(r.code == StarKey.DONE && r.say.contains("no full charge"), "cancel with none set: done: " + r.say);
+        r = ask(c, full, true, true);
+        check(r.code == StarKey.DONE && FullChargeControl.get(c).once, "a full charge: set: " + r.say);
+        r = ask(c, full, true, true);
+        check(r.code == StarKey.DONE && FullChargeControl.get(c).once && r.say.contains("already"), "asked again: still set, not toggled off: " + r.say);
+        r = ask(c, full, true, false);
+        check(r.code == StarKey.DONE && !FullChargeControl.get(c).once, "cancelled: " + r.say);
+
+        Monitor.latest = null;
+        long t0 = System.nanoTime();
+        r = ask(c, warm, false, true);
+        check(r.code == StarKey.FAILED && System.nanoTime() - t0 < 2000000000L, "the star key with no reading: told at once: " + r.say);
+        new Thread() { public void run() { try { Thread.sleep(1500); } catch (InterruptedException e) { } Snapshot s = snap(System.currentTimeMillis(), 50, false); s.carOn = false; Monitor.latest = s; } }.start();
+        r = ask(c, warm, true, true);
+        check(r.code == StarKey.FAILED && r.say.contains("READY"), "a routine as the car starts waits for a reading, then says why not: " + r.say);
+        r = ask(c, warm, true, false);
+        check(r.code == StarKey.DONE, "cancel with nothing running: done: " + r.say);
+        Snapshot s = snap(System.currentTimeMillis(), 50, false);
+        s.carOn = true; s.conditioning = true; s.condActive = 1; Monitor.latest = s;
+        r = ask(c, warm, true, true);
+        check(r.code == StarKey.DONE && r.say.contains("already"), "the car already warms it: done: " + r.say);
+        r = ask(c, warm, true, false);
+        check(r.code == StarKey.FAILED, "someone else's warming isn't cancelled: " + r.say);
+        s.condActive = 0; s.battTempC = 5;
+        r = ask(c, warm, true, true);
+        check(r.code == StarKey.DONE && PrecondControl.state.phase == com.nemesis.kilowatch.core.Precondition.Phase.STARTING, "cold: started: " + r.say);
+        r = ask(c, warm, true, false);
+        check(r.code == StarKey.DONE && PrecondControl.state.phase == com.nemesis.kilowatch.core.Precondition.Phase.STOPPING, "and cancelled: " + r.say);
+        Monitor.latest = null;
+    }
+
     public static void main(String[] a) throws Exception {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         Context c = new Context();
@@ -370,6 +414,7 @@ public class SmartSim {
         check(!Monitor.took(Arrays.asList("Charge limits set: AC 80%, DC 80%", "Sent departures; the car shows Off / Off")) && !Monitor.took(new ArrayList<String>())
             && !Monitor.took(Arrays.asList("The EV service isn't answering: nothing sent.")), "arrival: anything else is spelled out");
         elsewhere(c, sp, t + 3 * D, econ0, dep0);
+        asked(c, sp);
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

@@ -214,7 +214,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   car sleeps or hasn't sent them (two cars' logs): `Handover.unread`, not a schedule until 15 s of that while READY; putting back waits for real ones.
   Preconditioning needs nothing: either app stopping it turns the car's indicator off, which ends the other's.
   `ShareProvider` (`content://com.nemesis.kilowatch.share/status`, `core/Shared`): what we're looking after, tonight, the charge; never a place's name,
-  a position, drives or costs; a change in a field's meaning needs a new `API`. `StarKey` also takes FULL_CHARGE and SKIP_TONIGHT, and an "on" extra.
+  a position, drives or costs; a change in a field's meaning needs a new `API`. `StarKey` also takes FULL_CHARGE and SKIP_TONIGHT, an "on" extra (one way
+  only, and it waits up to 7 s for a first reading) and "quiet" (no toast); `StarKey.answer` does each and says how it went, given back to an ordered broadcast (1 done, 0 not, with a sentence). `CHARGE_ENDED`
+  (`StarKey.chargeEnded`, from `Monitor.chargeEnded`, also with the pop-up off): `complete`, `short` or `stopped`; never a place. The charge port stays out of routines (a button only). Test: `SmartSim.asked`.
+  Next, in ccNC's code (its author's call): automation steps, a Home card with `title`/`line`, "Managed by Kilowatch" in its EV app.
   Theme: `core/Skin` maps every colour drawn (`DashView.p`, `sk()` for gradients: a new gradient must use it): surfaces take the theme's hue at the same
   brightness, the accent replaces `CYAN`, colours with a meaning stay. Light themes turn it round (`inLight`); there `map` is for text (7:1) and `fill` for what isn't
   (the accent as it is, other colours 3:1): set `inked` for a fill with text on it, `plain` for what no theme may touch (QR codes).

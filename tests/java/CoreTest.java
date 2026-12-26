@@ -758,13 +758,13 @@ public class CoreTest {
         check(e.step(off) == null, "charge end: nothing under a minute");
         off.time = 10000 + ChargeEnd.SETTLE;
         String m = e.step(off);
-        check(m != null && m.startsWith("Charging stopped at 52%") && m.contains("limit 80%"), "charge end: stopped short, still plugged: " + m);
+        check(m != null && m.startsWith("Charging stopped at 52%") && m.contains("limit 80%") && !e.complete && e.soc == 52 && e.limit == 80 && !e.fast, "charge end: stopped short, still plugged: " + m);
         check(e.step(off) == null, "charge end: said once");
         e.step(on);
         Snapshot full = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 160), 100000);
         e.step(full); full.time += ChargeEnd.SETTLE;
         m = e.step(full);
-        check("Charge complete: 80%.".equals(m), "charge end: at the limit -> complete: " + m);
+        check("Charge complete: 80%.".equals(m) && e.complete && e.soc == 80, "charge end: at the limit -> complete: " + m);
         e.step(on);
         Snapshot out = Decoder.decode(driving(), 200000);
         e.step(out); out.time += 2 * ChargeEnd.SETTLE;

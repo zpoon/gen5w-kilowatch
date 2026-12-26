@@ -51,22 +51,51 @@ More fields may be added. None will change meaning without a new `api` number. N
 
 ## Asking Kilowatch to do something
 
-Send a broadcast to `com.nemesis.kilowatch`. Kilowatch makes the same checks as its own buttons and shows what happened as the car's pop-up.
+Send a broadcast to `com.nemesis.kilowatch`. Kilowatch makes the same checks as its own buttons.
 
 | Action | |
 |---|---|
 | `com.nemesis.kilowatch.action.PRECONDITION` | Starts or cancels warming the battery |
 | `com.nemesis.kilowatch.action.FULL_CHARGE` | Charges to 100% once, then puts the limits back, or cancels that |
 | `com.nemesis.kilowatch.action.SKIP_TONIGHT` | Smart charging leaves tonight alone |
-| `com.nemesis.kilowatch.action.CHARGE_PORT` | Opens the charge port, or closes it (in Park) |
 | `com.nemesis.kilowatch.action.OPEN` | Opens Kilowatch |
+| `com.nemesis.kilowatch.action.CHARGE_PORT` | Opens the charge port, or closes it (in Park). For a button someone presses, not for a routine |
 
-The first two take an optional boolean extra `on`: `true` only starts, `false` only cancels. Routines should always send it.
+| Extra (boolean) | |
+|---|---|
+| `on` | `PRECONDITION` and `FULL_CHARGE`: `true` only starts, `false` only cancels. Without it they toggle, so routines should always send it |
+| `quiet` | `true`: no pop-up from Kilowatch, for an app that shows the answer itself |
+
+**The answer.** Send it as an ordered broadcast to hear how it went. The result code is 1 for done or 0 for not done, as between ccNC's own apps, and the result data is a sentence to show, like "Switch the car on (READY) first." Asking for something that's already so counts as done. If the code comes back as you set it (-1 here), Kilowatch isn't installed or didn't answer.
 
 ```java
-c.sendBroadcast(new Intent("com.nemesis.kilowatch.action.FULL_CHARGE")
-        .setPackage("com.nemesis.kilowatch").putExtra("on", true));
+Intent i = new Intent("com.nemesis.kilowatch.action.PRECONDITION").setPackage("com.nemesis.kilowatch")
+        .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+        .putExtra("on", true).putExtra("quiet", true);
+c.sendOrderedBroadcast(i, null, new BroadcastReceiver() {
+    @Override public void onReceive(Context x, Intent r) {
+        int code = getResultCode();        // 1 done, 0 not done, -1 no answer
+        String said = getResultData();
+    }
+}, handler, -1, null, null);
 ```
+
+An answer can take a few seconds: with `on`, `PRECONDITION` waits up to 7 s for a first reading, so a routine that runs as the car is switched on works. "Done" means Kilowatch took it on: the car can take two minutes to start warming, and `precondition` in the status then goes from `starting` to `on`.
+
+## Hearing that a charge ended
+
+Kilowatch sends `com.nemesis.kilowatch.event.CHARGE_ENDED` about a minute after charging stops with the cable still in:
+
+| Extra | |
+|---|---|
+| `reason` (String) | `complete`: it reached its limit. `short`: it stopped before that, by the charger, the car or the end of the off-peak hours. `stopped`: someone stopped it in Kilowatch |
+| `battery` (int) | The level, % |
+| `limit` (int) | The limit, %, -1 if not known |
+| `fast` (boolean) | A DC charge |
+
+Register for it in code or in the manifest. It isn't sent when the cable is pulled first, or for a charge that ended while the head unit was off: `last_charge_end` in the status tells about those.
+
+**As conditions in a routine**, read the status: `manages.off_peak` (Smart charging is holding tonight's charge), `tonight`, `full_charge` and `precondition`.
 
 ## Looking the same
 
