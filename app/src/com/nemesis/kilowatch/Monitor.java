@@ -163,6 +163,7 @@ public final class Monitor extends Service {
         geofence(s);
         if (clock) {   // after the place is known
             if (drives == null) drives = new com.nemesis.kilowatch.core.Drives(new FileStore(getFilesDir()));
+            drives.keep = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("driveLog", true);
             drives.update(s, place, com.nemesis.kilowatch.core.Drives.rate(sessions.history(),
                 Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh));
         }

@@ -488,6 +488,20 @@ public final class Preview {
         Monitor.latest = energy(20, 40, 0, 5, now); Monitor.latest.park = false;
         for (int i = 0; i < 8; i++) tap(v, 52, 54);
         say("not while driving", !v.pixelMode);
+        // Help and privacy: the drive log
+        {
+            v.pixelMode = false; v.page = 3; v.section = 5; v.remotePage = 0; v.popupTitle = null; Monitor.latest = Decoder.decode(ac(), now);
+            int had = Monitor.drives.history().size();
+            tap(v, 1640, 382); say("Delete drives asks first", had > 0 && Monitor.drives.history().size() == had);
+            shot(v, out, "20-help-delete-drives");
+            android.os.SystemClock.now += 7000;
+            tap(v, 1640, 382); say("and forgets the question after a while", Monitor.drives.history().size() == had);
+            tap(v, 1640, 382); say("tapped twice, they're gone", Monitor.drives.history().isEmpty());
+            v.popupTitle = null;
+            tap(v, 1820, 370); say("the drive log switches off", !ctx.getSharedPreferences("settings", 0).getBoolean("driveLog", true));
+            tap(v, 1527, 266); shot(v, out, "20b-help-drives-off-and-exported");
+            tap(v, 1820, 370);
+        }
         // anything, anywhere
         {
             Snapshot drv = energy(20, 40, 0, 60, now), regen = energy(-40, 40, 10, 90, now), pk = energy(0, 62, 0, 125, now), none = new Snapshot(), dc = Decoder.decode(ac().set("FAST_CHARGING", 1).set("OBC_ACPWRDIS", 0).set("STD_CHA", 0), now);

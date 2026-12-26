@@ -29,7 +29,7 @@ public final class Drives {
         public float kwh() { return Power.total(wh) / 1000f; }
         public float cost() { return Math.max(0, kwh()) * rate; }
 
-        String csv() {
+        public String csv() {
             return start + "," + end + "," + f(odo0) + "," + f(odo1) + "," + f(soc0) + "," + f(soc1) + "," + Math.round(wh[0]) + "," + Math.round(wh[1]) + ","
                 + Math.round(wh[2]) + "," + Math.round(wh[3]) + "," + f(outC) + "," + (Float.isNaN(rate) ? "" : String.format(Locale.US, "%.4f", rate)) + ","
                 + from.replace(',', ' ').replace('\n', ' ') + "," + to.replace(',', ' ').replace('\n', ' ');
@@ -55,6 +55,9 @@ public final class Drives {
     private final Sessions.Store store;
     private final List<Drive> log = new ArrayList<Drive>();
     private Drive open;
+    /** the owner's switch: off, a drive is only followed in memory, for the Energy page */
+    public boolean keep = true;
+    private boolean drop;     // the drive under way isn't to be logged: begun, or its log deleted, while off
     private float lastOdo = Float.NaN, closedT = -1, km = Float.NaN;
     private float[] closedWh;
     private long saved;
@@ -76,6 +79,13 @@ public final class Drives {
 
     public List<Drive> history() { return log; }
 
+    /** deletes every logged drive, and the one under way isn't logged either */
+    public void forget() {
+        log.clear();
+        drop = open != null;
+        store.delete(LOG); store.delete(OPEN);
+    }
+
     /** km of this drive, or of the one just ended; NaN when its start wasn't seen */
     public float km() { return open != null ? open.km() : km; }
 
@@ -95,6 +105,7 @@ public final class Drives {
 
     /** a reading; the clock must be set. rate: what the energy in the battery cost per kWh */
     public void update(Snapshot s, String place, float rate) {
+        if (!keep && open != null && !drop) { drop = true; store.delete(OPEN); }
         if (s.asleep || s.driveWh == null || Float.isNaN(s.odoKm)) {
             if (open != null && s.time - open.end > OFF_MS) close(rate);
             return;
@@ -119,6 +130,7 @@ public final class Drives {
             km = Float.NaN;
             if (!fits && all > 150) return;   // joined in the middle: not known, not logged
             open = new Drive();
+            drop = !keep;
             open.start = s.time; open.odo0 = fits ? lastOdo : s.odoKm; open.soc0 = s.soc; open.from = place;
             saved = 0;
         }
@@ -126,7 +138,7 @@ public final class Drives {
         if (Float.isNaN(open.soc0)) open.soc0 = s.soc;
         if (!Float.isNaN(s.soc)) open.soc1 = s.soc;
         if (!Float.isNaN(s.outsideC)) open.outC = s.outsideC;
-        if (s.time - saved >= SAVE_MS || s.time < saved) { store.write(OPEN, open.csv()); saved = s.time; }
+        if (!drop && (s.time - saved >= SAVE_MS || s.time < saved)) { store.write(OPEN, open.csv()); saved = s.time; }
     }
 
     private void close(float rate) {
@@ -134,8 +146,9 @@ public final class Drives {
         open = null;
         closedWh = d.wh; closedT = mark(d.wh); lastOdo = d.odo1; km = d.km();
         d.rate = rate;
-        if (d.km() >= MIN_KM && d.end > d.start) { log.add(d); store.append(LOG, d.csv()); }
+        if (!drop && d.km() >= MIN_KM && d.end > d.start) { log.add(d); store.append(LOG, d.csv()); }
         store.delete(OPEN);   // after the log has it
+        drop = false;
     }
 
     /** the last drives until minKm (leaving one out): {km, the four in Wh}; null under 30 km, too few to call usual */

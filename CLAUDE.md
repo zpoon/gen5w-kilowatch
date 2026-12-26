@@ -39,7 +39,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
   the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
   covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.3 released 2026-12-24. Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.3 released 2026-12-24; the next is 0.2.0: drive log privacy. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -83,7 +83,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   charged-while-off session splits by the share of its time in the window; `Session.touKwh`/
   `touRate` (the average when `touMixed`)/`freeKwh`; prices are typed as dollars or cents, `typedRate`, and rate boxes never open empty: the head unit's number keys had no decimal point then; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
   Charging, Plan + places editor, History + session, Settings: six sections on the left,
-  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates and battery, Remote access with its three pages in `remotePage`, Help), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
+  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates and battery, Remote access with its three pages in `remotePage`, Help and privacy), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
   Settings > Keys and pop-ups, `chargeEndPopup`, on by default). `core/PlugReminder` +
@@ -184,6 +184,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   if that fits; joined in the middle otherwise: not logged. Cost: the average of the last charges up to a full battery. "Usual" is the last 300 mi of drives
   (at least 30 km); `why` names the parts that differ most. Climate's range cost on the Energy page (`climateKm`): the energy left at this drive's Wh/km with
   and without climate, from 5 km and 0.5 kWh. Test: `CoreTest.drives` (cut off at any point). Only place names, never a position. Each motor's Wh is sixteen bits with a sign: past 32.8 kWh in one go it reads as minus, put right by `Drives.whole` (2026-12-24 review).
+- Drive log privacy (0.2.0; owner, 2026-12-24): Settings > Help and privacy has "Keep a drive log" (`driveLog`, on; off, a drive is only followed in memory: `Drives.keep`) and "Delete
+  drives" (two taps; `Drives.forget`, and `files/forget-drives` asks the package's root service, `svc/star-wheel.sh`, to delete it from `keep` and `keep.last` too). Exports get posted in public
+  issues: `core/Redact` replaces names of places and presets ("Place 1", the same in every file) and addresses, and `drives.csv` goes along only when asked for, each time. `signals.csv`
+  still shows when the car drove (odometer): say so where exports are described. A new file or log line with an owner's own text must go through `Redact` (`Export.NAMED`).
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
   plugged in above 90 % (`careHigh`: 80/85/90, the chip on the chart; worked out again from the logs) and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at

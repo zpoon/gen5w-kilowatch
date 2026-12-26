@@ -69,7 +69,7 @@ The pictures are drawn off-car with made-up data.
 - Commands go only through the car's own services, and [each one was reviewed](notes/vehicle-commands.md). The car's software isn't modified.
 - It never reads your VIN, serial numbers or Plug & Charge contract IDs.
 - Your position stays on the car and is never logged or sent.
-- The drive log stays on the head unit unless you export it. It keeps each drive's times, distance, energy and place names, not the route.
+- The drive log stays on the head unit unless you export it. It keeps each drive's times, distance, energy and place names, not the route. Switch it off or delete it in Settings > Help and privacy.
 
 ## Supported cars
 
@@ -105,10 +105,10 @@ Use the NEMESIS package or the HMG-API mod, not both.
 
 ## Help and contributing
 
-Something wrong? [Open an issue](../../issues) with an export from Settings > Help > Save to USB (see the note below). DC charging, V2L and reports from other cars help most. To build or test it, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Something wrong? [Open an issue](../../issues) with an export from Settings > Help and privacy > Save to USB (see the note below). DC charging, V2L and reports from other cars help most. To build or test it, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 > [!IMPORTANT]
-> **Issues are public, and an export shows your routine:** when the car drove and charged, the odometer, and the names of your places. It never holds your VIN or your position. Attach only the files the problem needs, leave out `drives.csv` and `trips.csv` unless asked, and check `sessions.csv` and `commands.log` for place names or your server's address first.
+> **Issues are public, and an export shows your routine:** when the car drove and charged, and the odometer. It never holds your VIN or position. From 0.2.0, place names and addresses are replaced, and the drive log is left out unless you choose *Drives: yes*. On older versions, leave out `drives.csv` and `trips.csv`, and check `sessions.csv` and `commands.log` for place names or your server's address first.
 
 ## Credits and licences
 

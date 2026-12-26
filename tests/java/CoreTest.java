@@ -1306,6 +1306,49 @@ public class CoreTest {
         check(bad == 0, "random days: " + charges + " charges, every one logged within 1%, or 2.5% on a car that gives no plug or charging signal (" + bad + " not)");
     }
 
+    /** what an export shows: no names of places, no addresses; and the drive log is the owner's to switch off or delete */
+    static void privacy() {
+        Redact r = new Redact();
+        for (String x : new String[] { "Home", "Work", "Mom's house, back", "Home office", "Anywhere else" }) r.place(x);
+        r.preset("Daily"); r.preset("Long stay");
+        String trip = "1766600000000,plug,Gym,55.0";
+        r.learn(Habits.LOG, trip);   // deleted since: only in the logs
+        check(r.line(Habits.LOG, trip).equals("1766600000000,plug,Place 5,55.0"), "export: a place deleted since is hidden: " + r.line(Habits.LOG, trip));
+        Drives.Drive d = new Drives.Drive(); d.from = "Mom's house, back"; d.to = "Work"; d.odo1 = 10;
+        String l = r.line(Drives.LOG, d.csv());
+        check(l.endsWith(",Place 3,Place 2") && l.split(",", -1).length == d.csv().split(",", -1).length, "export: drives: " + l);
+        Sessions.Session s = new Sessions.Session(); s.kind = "ac"; s.place = "Daily"; s.where = "Home";
+        l = r.line(Sessions.LOG, s.csv());
+        check(l.contains(",Daily,Place 1,") && Sessions.Session.parse(l).where.equals("Place 1"), "export: sessions still read, the place hidden: " + l);
+        l = r.line("commands.log", "2026-12-24 18:00:00 geofence: Home office, sending Home; Long stay sent; cloud: linked to https://my.example.org:8443/x and 192.168.1.20:8080; Homestead");
+        check(l.equals("2026-12-24 18:00:00 geofence: Place 4, sending Place 1; Preset 1 sent; cloud: linked to (address) and (address); Homestead"), "export: command log: " + l);
+        Redact odd = new Redact(); odd.place("A$1 (b|c)\\E"); odd.place(""); odd.place(null);
+        check(odd.line("commands.log", "at A$1 (b|c)\\E now").equals("at Place 1 now"), "export: a name full of signs");
+
+        long t = at(0, 8, 0);
+        for (int how = 0; how < 3; how++) {   // 0 off from the start; 1 switched off half way; 2 deleted half way
+            Mem m = new Mem(); Drives v = new Drives(m);
+            for (int i = 0; i <= 60; i++) v.update(dr(t + i * 5000L, true, 1000 + i / 10f, i * 18, i * 2, i / 10, 160), "Home", 0.15f);
+            for (int i = 61; i < 75; i++) v.update(dr(t + i * 5000L, false, 1006, 1080, 120, 6, 154), "Home", 0.15f);
+            check(v.history().size() == 1, "drive log: one kept");
+            if (how == 0) v.keep = false;
+            for (int i = 0; i <= 60; i++) {
+                if (i == 30 && how == 1) v.keep = false;
+                if (i == 30 && how == 2) v.forget();
+                v.update(dr(t + 3600000 + i * 5000L, true, 1006 + i / 10f, i * 18, i * 2, i / 10, 160), "Home", 0.15f);
+                if (i >= 30 || how == 0) check1(m.read(Drives.OPEN) == null, "drive log: nothing written while it's off (" + how + ")");
+            }
+            check(Math.abs(v.km() - 6) < 0.01, "drive log: the Energy page still has this drive's distance (" + how + ")");
+            for (int i = 61; i < 75; i++) v.update(dr(t + 3600000 + i * 5000L, false, 1012, 1080, 120, 6, 154), "Home", 0.15f);
+            check(v.history().size() == (how == 2 ? 0 : 1) && new Drives(m).history().size() == (how == 2 ? 0 : 1), "drive log: " + (how == 2 ? "deleted, with the drive under way" : "off, no new one") + " (" + how + ")");
+            v.keep = true;
+            for (int i = 0; i <= 60; i++) v.update(dr(t + 7200000 + i * 5000L, true, 1012 + i / 10f, i * 18, i * 2, i / 10, 160), "Home", 0.15f);
+            for (int i = 61; i < 75; i++) v.update(dr(t + 7200000 + i * 5000L, false, 1018, 1080, 120, 6, 154), "Home", 0.15f);
+            check(v.history().size() == (how == 2 ? 1 : 2), "drive log: on again, the next one is kept (" + how + ")");
+        }
+    }
+    private static void check1(boolean ok, String what) { if (!ok) check(false, what); }
+
     /** the race: a careful driver never has to hit a cone, a bigger battery lasts longer, and every run ends */
     static void racer() {
         float[] mean = new float[2];
@@ -1341,6 +1384,7 @@ public class CoreTest {
 
     public static void main(String[] a) {
         racer();
+        privacy();
         // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
         check(s.state == Snapshot.State.UNPLUGGED, "real log, driving: UNPLUGGED, not V2L");
