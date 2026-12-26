@@ -54,9 +54,10 @@ public final class CcncOffer extends CcncExtension {
         w.progress(Math.round(s.soc)).on(s.charging);
         if (!CarWriter.allowed(c)) return w;
         Precondition p = PrecondControl.state;
-        if (p.shownOn(s) || p.offered(s) && !s.charging) w.button(WARM, "Precondition", p.shownOn(s));
+        // short names: with three buttons, ccNC has room for about 10 letters in each
+        if (p.shownOn(s) || p.offered(s) && !s.charging) w.button(WARM, "Warm Up", p.shownOn(s));
         w.button(FULL, "100% Once", fullSet(c));
-        if (SmartCharge.holding(c)) w.button(SKIP, "Skip Tonight", false);
+        if (SmartCharge.holding(c)) w.button(SKIP, "Skip Plan", false);
         return w;
     }
 
