@@ -157,6 +157,13 @@ public final class Style {
         return new float[] { usual, sp, st, cl, d.kwh() - usual - sp - st - cl, d.kwh() };
     }
 
+    /** how much of the difference was the driving, in %; Integer.MIN_VALUE when not known, or when the roads weren't the same */
+    public static int driving(Trips.Route r, List<Drives.Drive> all, Drives.Drive d) {
+        if (!known(d) || !sameTrip(r, d)) return Integer.MIN_VALUE;
+        int[] p = parts(d, usual(r, all, d));
+        return p[SPEED] + p[STOPS];
+    }
+
     /** one line on whether the driving helped */
     public static String verdict(int[] p, boolean sameTrip) {
         int by = p[SPEED] + p[STOPS];

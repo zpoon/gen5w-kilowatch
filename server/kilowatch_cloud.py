@@ -13,6 +13,9 @@ How it fits together
   allowed it on the car) and reports back. A request waits until the car next checks in.
 - Nothing here can reach a sleeping car, and the server never sees the car's location:
   places and geofences stay on the car.
+- The car also sends its drive log (distances, energy, names of places) and, about once a day when
+  something changed, a backup: a zip with its logs, places (without their position) and settings.
+  A car linked to the same account can get it back.
 
 Settings (environment)
   KW_DB            sqlite file (default ./kilowatch.db; /data/kilowatch.db on Fly)
@@ -29,6 +32,7 @@ Settings (environment)
 import hashlib
 import hmac
 import html
+import io
 import json
 import os
 import secrets
@@ -36,11 +40,12 @@ import sqlite3
 import sys
 import threading
 import time
+import zipfile
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 DB = os.environ.get("KW_DB", "kilowatch.db")
 MODE = os.environ.get("KW_MODE", "self")
 HOSTED = MODE == "hosted"
@@ -52,13 +57,19 @@ COMMAND_TTL = 12 * 3600          # a queued stop/resume no car picked up is drop
 LINK_TTL = 15 * 60
 SESSION_TTL = 30 * 86400
 MAX_BODY = 64 * 1024
+MAX_BACKUP = 8 * 1024 * 1024
+KEEP_BACKUPS = 14                # a car's newest ones, and the last of each of the 12 months before
 STATUS_KEYS = {"state", "time", "battery", "limit_ac", "limit_dc", "plugged", "charging", "power_kw", "power_estimated",
                "minutes_left", "range", "range_unit", "session_kwh", "last_session_end", "last_session_kwh",
                "battery_temp_c", "conditioning",
                "control", "stopped", "can_stop", "stop_note", "place", "app_version",
                "precondition", "full_charge", "full_charge_back", "month_kwh", "month_cost", "month_free_kwh",
-               "temp_unit", "odometer", "outside_temp_c", "efficiency", "efficiency_unit"}
+               "temp_unit", "odometer", "outside_temp_c", "efficiency", "efficiency_unit",
+               "battery_health", "charge_port", "smart_charging", "smart_start", "smart_ready", "smart_limit",
+               "next_trip_to", "next_trip_battery", "month_drive_distance", "month_drive_kwh"}
 SESSION_KEYS = {"start", "end", "kind", "soc0", "soc1", "kwh", "cost", "peak_kw", "estimated", "place"}
+DRIVE_KEYS = {"start", "end", "km", "kwh", "drive_kwh", "climate_kwh", "electronics_kwh", "battery_kwh", "recovered_kwh",
+              "soc0", "soc1", "outside_c", "cost", "from", "to", "vs_usual", "driving", "hard_starts", "hard_braking"}
 
 _lock = threading.Lock()
 _db = None
@@ -88,6 +99,10 @@ def db():
                 result TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY, car INTEGER NOT NULL,
                 start INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(car, start));
+            CREATE TABLE IF NOT EXISTS drives (id INTEGER PRIMARY KEY, car INTEGER NOT NULL,
+                start INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(car, start));
+            CREATE TABLE IF NOT EXISTS backups (id INTEGER PRIMARY KEY, account INTEGER NOT NULL,
+                car INTEGER NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL, data BLOB NOT NULL);
         """)
     return _db
 
@@ -104,6 +119,29 @@ def q1(sql, *args):
 
 def now():
     return int(time.time())
+
+
+def forget_car(car, backups=False):
+    """a car and all that came from it; an id is used again, so nothing may stay behind for the next car.
+    Its backups stay for the account unless asked for: they are what a new link restores from."""
+    for t in ("commands", "sessions", "drives") + (("backups",) if backups else ()):
+        q("DELETE FROM %s WHERE car=?" % t, car)
+    q("UPDATE backups SET car=0 WHERE car=?", car)
+    q("DELETE FROM cars WHERE id=?", car)
+
+
+def trim_backups(car):
+    rows = q("SELECT id, created FROM backups WHERE car=? ORDER BY created DESC, id DESC", car)
+    keep = {r["id"] for r in rows[:KEEP_BACKUPS]}
+    months = []
+    for r in rows[KEEP_BACKUPS:]:
+        m = datetime.fromtimestamp(r["created"], timezone.utc).strftime("%Y-%m")
+        if m not in months and len(months) < 12:
+            months.append(m)
+            keep.add(r["id"])
+    for r in rows:
+        if r["id"] not in keep:
+            q("DELETE FROM backups WHERE id=?", r["id"])
 
 
 def sha(s):
@@ -198,11 +236,12 @@ body{margin:0;background:#080D12;color:#E8EDF2;font:16px -apple-system,system-ui
 .w{max-width:480px;margin:0 auto;padding:28px 20px}.b{color:#3DC4E6;font-weight:600;letter-spacing:.08em;font-size:13px}
 .c{background:linear-gradient(160deg,#1C2A37,#0F171F);border:1px solid #22303D;border-radius:18px;padding:20px;margin-top:16px}
 .l{color:#A9B4C0;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-.r{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #1E2A36}.r:first-child{border:0}.r span:first-child{color:#A9B4C0}
+.r{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #1E2A36}.r:first-child{border:0}.r>span:first-child{color:#A9B4C0}.r>span+span{text-align:right}
 input{width:100%;box-sizing:border-box;font-size:17px;background:#0A1016;color:#E8EDF2;border:1px solid #2A3A48;border-radius:12px;padding:12px;margin:6px 0}
 button,.btn{display:block;text-align:center;text-decoration:none;margin-top:12px;width:100%;box-sizing:border-box;font-size:17px;padding:13px;border:0;border-radius:26px;background:#3DC4E6;color:#06161C;font-weight:600}
 .sec{background:#2E3A47;color:#E8EDF2}.amb{background:#E8A33A}.m{color:#8D99A6;font-size:13px}a{color:#3DC4E6}
-.code{font-size:40px;letter-spacing:.2em;color:#3DC4E6;font-weight:300}</style>"""
+.d{padding:12px 0;border-top:1px solid #1E2A36}.t{display:flex;justify-content:space-between;gap:12px}.bar{display:flex;gap:2px;height:7px;margin:8px 0}.bar i{border-radius:3px;min-width:3px}
+.k{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 5px 0 8px}.code{font-size:40px;letter-spacing:.2em;color:#3DC4E6;font-weight:300}</style>"""
 
 STATE = {"ac": "Charging", "dc": "Fast charging", "waiting": "Plugged in, waiting", "done": "Charge complete",
          "stopped": "Charging stopped", "v2l": "V2L on", "idle": "Parked", "unplugged": "Not plugged in",
@@ -263,6 +302,16 @@ def car_card(car, csrf):
         free = s.get("month_free_kwh")
         rows.append(("This month", fmt(s["month_kwh"], 1, " kWh") + " · $" + fmt(s.get("month_cost"), 2, "")
                      + (" · " + fmt(free, 1, " kWh free") if isinstance(free, (int, float)) and free >= 0.05 else "")))
+    if isinstance(s.get("battery_health"), (int, float)):
+        rows.append(("Battery health", fmt(s["battery_health"], 0, "%")))
+    if s.get("charge_port") == "open":
+        rows.append(("Charge port", "Open"))
+    if s.get("smart_charging") == "planned":
+        plan = "<span data-t='%d'></span>" % s["smart_ready"] if isinstance(s.get("smart_ready"), int) else "planned"
+        rows.append(("Smart charging", ("Ready by " + plan if "data-t" in plan else "Planned tonight")
+                     + (" · to " + fmt(s["smart_limit"], 0, "%") if isinstance(s.get("smart_limit"), (int, float)) else "")))
+    if isinstance(s.get("next_trip_battery"), (int, float)) and s.get("next_trip_to"):
+        rows.append((e(s["next_trip_to"]) + " and back", "about " + fmt(s["next_trip_battery"], 0, "%")))
     pend = q("SELECT kind, state, result, created FROM commands WHERE car=? ORDER BY id DESC LIMIT 1", car["id"])
     out = ["<div class=c><div class=l>%s</div>" % e(car["name"]),
            "<div style='font-size:44px;font-weight:300'>%s</div>" % fmt(s.get("battery"), 0, "%"),
@@ -295,6 +344,68 @@ def car_card(car, csrf):
             out.append("<div class=r><span>%s %s</span><span>%s → %s%% · %s kWh</span></div>" % (
                 when, e(d.get("place", "")), fmt(d.get("soc0")), fmt(d.get("soc1")), fmt(d.get("kwh"), 1)))
     out.append("</div>")
+    out.append(drives_card(car, s))
+    return "".join(out)
+
+
+PARTS = (("drive_kwh", "#2AA3C7", "Drivetrain"), ("climate_kwh", "#C9851F", "Climate"),
+         ("electronics_kwh", "#8B7BEA", "Electronics"), ("battery_kwh", "#D9597A", "Battery care"))
+
+
+def number(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def drives_card(car, s):
+    """the last drives, as History > Drives in the car: distance, energy, and green or amber against the usual"""
+    rows = [json.loads(r["data"]) for r in q("SELECT data FROM drives WHERE car=? ORDER BY start DESC LIMIT 10", car["id"])]
+    if not rows:
+        return ""
+    miles = s.get("range_unit", "mi") == "mi"
+    out = ["<div class=c><div class=l>Drives</div>"]
+    dist, used = number(s.get("month_drive_distance")), number(s.get("month_drive_kwh"))
+    if dist:
+        out.append("<p class=m>This month: %s %s, %s kWh</p>" % (fmt(dist), "mi" if miles else "km", fmt(used, 1)))
+    for d in rows:
+        km, kwh = number(d.get("km")) or 0, number(d.get("kwh")) or 0
+        eff = "—" if km <= 0 or kwh <= 0 else ("%.1f mi/kWh" % (km / 1.609344 / kwh) if miles else "%.1f kWh/100 km" % (kwh / km * 100))
+        vs, tone, say = number(d.get("vs_usual")), "", []
+        if vs is not None and abs(vs) >= 8:
+            tone = "color:%s" % ("#F5B550" if vs > 0 else "#5FD69C")
+            say.append("%d%% %s than usual" % (abs(vs), "more" if vs > 0 else "less"))
+        by = number(d.get("driving"))
+        if by is not None and abs(by) >= 4:
+            say.append("driving %s %d%%" % ("added" if by > 0 else "saved", abs(by)))
+        if number(d.get("recovered_kwh")):
+            say.append("%.1f kWh recovered" % d["recovered_kwh"])
+        if number(d.get("cost")):
+            say.append("$%.2f" % d["cost"])
+        a, b = str(d.get("from") or ""), str(d.get("to") or "")
+        way = "Round trip from " + a if a and a == b else a + " → " + b if a and b else "To " + b if b else "From " + a if a else "Drive"
+        part = [(max(0, number(d.get(k)) or 0), c) for k, c, _ in PARTS]
+        full = sum(p for p, _ in part)
+        bar = "".join("<i style='width:%.1f%%;background:%s'></i>" % (p / full * 100, c) for p, c in part if p > 0) if full > 0 else ""
+        out.append("<div class=d><div class=t><span>%s</span><span style='%s'>%s</span></div><div class=bar>%s</div>"
+                   "<div class=m><span data-t='%d' data-d=1></span> · %s %s · %.1f kWh%s</div></div>" % (
+                       e(way), tone, eff, bar, number(d.get("end")) or 0, fmt(km / 1.609344 if miles else km, 1),
+                       "mi" if miles else "km", kwh, " · " + e(" · ".join(say)) if say else ""))
+    out.append("<p class=m>" + " ".join("<i class=k style='background:%s'></i>%s" % (c, n) for _, c, n in PARTS) + "</p></div>")
+    return "".join(out)
+
+
+def backups_card(acct, csrf):
+    rows = q("SELECT id, name, created, length(data) n FROM backups WHERE account=? ORDER BY created DESC, id DESC", acct["id"])
+    if not rows:
+        return ""
+    out = ["<div class=c><div class=l>Backups</div><p class=m>The car sends one about once a day when something changed. To put one back: "
+           "Kilowatch &rsaquo; Settings &rsaquo; Backup, on the car.</p>"]
+    for r in rows[:5]:
+        out.append("<div class=r><span data-t='%d' data-d=1></span><span><a href='/backup/%d'>Download</a> · %d KB</span></div>" % (
+            r["created"] * 1000, r["id"], max(1, r["n"] // 1024)))
+    if len(rows) > 5:
+        out.append("<p class=m>And %d older.</p>" % (len(rows) - 5))
+    out.append("<form method=post action=/backups/delete onsubmit=\"return confirm('Delete every backup on this server?')\">"
+               "<input type=hidden name=csrf value='%s'><button class=sec>Delete all backups</button></form></div>" % csrf)
     return "".join(out)
 
 
@@ -322,6 +433,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def file(self, data, name):
+        self.send(200, data, "application/zip", [("Content-Disposition", 'attachment; filename="%s"' % name)])
+
     def json(self, code, obj):
         self.send(code, json.dumps(obj), "application/json")
 
@@ -331,9 +445,9 @@ class Handler(BaseHTTPRequestHandler):
             h.append(("Set-Cookie", cookie))
         self.send(303, "", headers=h)
 
-    def body(self):
+    def body(self, most=MAX_BODY):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_BODY:
+        if n < 0 or n > most:
             raise ValueError("too large")
         return self.rfile.read(n) if n else b""
 
@@ -405,11 +519,28 @@ class Handler(BaseHTTPRequestHandler):
             cars = q("SELECT id, name, last_seen, status FROM cars WHERE account=?", a["id"])
             return self.json(200, [{"id": c["id"], "name": c["name"], "last_seen": c["last_seen"],
                                     "status": json.loads(c["status"])} for c in cars])
+        parts = path.strip("/").split("/")
+        if path == "/api/car/backups" or (len(parts) == 4 and path.startswith("/api/car/backup/") and parts[3].isdigit()):
+            car = self.car()   # any car of the account: the one that made it may have been unlinked, or be new
+            if not car:
+                return self.json(401, {"error": "car not linked"})
+            if path == "/api/car/backups":
+                return self.json(200, {"backups": [{"id": b["id"], "created": b["created"], "name": b["name"]} for b in q(
+                    "SELECT id, created, name FROM backups WHERE account=? ORDER BY created DESC, id DESC LIMIT 20", car["account"])]})
+            b = q1("SELECT * FROM backups WHERE id=? AND account=?", int(parts[3]), car["account"])
+            return self.file(bytes(b["data"]), "kilowatch-backup.zip") if b else self.json(404, {"error": "no such backup"})
+        if len(parts) == 2 and parts[0] == "backup" and parts[1].isdigit():
+            a = self.account()
+            b = q1("SELECT * FROM backups WHERE id=? AND account=?", int(parts[1]), a["id"]) if a else None
+            if b:
+                return self.file(bytes(b["data"]), "kilowatch-backup-%s.zip" % datetime.fromtimestamp(b["created"], timezone.utc).strftime("%Y%m%d"))
         self.send(404, page("Not found", "<div class=c>Not found.</div>"))
 
     def do_POST(self):
         path = urlparse(self.path).path
         try:
+            if path == "/api/car/backup":
+                return self.take_backup()
             if path.startswith("/api/"):
                 return self.api(path)
             if path == "/webhooks/lemonsqueezy":
@@ -430,6 +561,9 @@ class Handler(BaseHTTPRequestHandler):
                 q("DELETE FROM links WHERE account=? OR expires<?", a["id"], now())
                 q("INSERT INTO links (code, account, expires) VALUES (?,?,?)", code, a["id"], now() + LINK_TTL)
                 return self.redirect("/?code=" + code)
+            if path == "/backups/delete":
+                q("DELETE FROM backups WHERE account=?", a["id"])
+                return self.redirect("/")
             parts = path.strip("/").split("/")
             if len(parts) == 3 and parts[0] == "car" and parts[1].isdigit():
                 car = q1("SELECT * FROM cars WHERE id=? AND account=?", int(parts[1]), a["id"])
@@ -439,9 +573,7 @@ class Handler(BaseHTTPRequestHandler):
                     q("UPDATE commands SET state='replaced', done=? WHERE car=? AND state IN ('pending','sent')", now(), car["id"])
                     q("INSERT INTO commands (car, kind, created) VALUES (?,?,?)", car["id"], parts[2], now())
                 elif parts[2] == "delete":
-                    for t in ("commands", "sessions"):
-                        q("DELETE FROM %s WHERE car=?" % t, car["id"])
-                    q("DELETE FROM cars WHERE id=?", car["id"])
+                    forget_car(car["id"], True)
                 return self.redirect("/")
             self.send(404, "not found", "text/plain")
         except ValueError:
@@ -463,6 +595,7 @@ class Handler(BaseHTTPRequestHandler):
                            "<p class=m>Sign-up isn't open yet.</p>"))
         for car in q("SELECT * FROM cars WHERE account=? ORDER BY id", a["id"]):
             out.append(car_card(car, csrf))
+        out.append(backups_card(a, csrf))
         code = qs.get("code", [""])[0]
         if code.isdigit() and q1("SELECT code FROM links WHERE code=? AND account=? AND expires>?", code, a["id"], now()):
             out.append("<div class=c><div class=l>Link a car</div><p>On the car: Kilowatch &rsaquo; Settings &rsaquo; "
@@ -475,7 +608,7 @@ class Handler(BaseHTTPRequestHandler):
             out.append("<p class=m>Paid until %s.</p>" % datetime.fromtimestamp(a["paid_until"], timezone.utc).strftime("%b %d, %Y"))
         out.append("<form method=post action=/logout><input type=hidden name=csrf value='%s'>"
                    "<button class=sec>Sign out (%s)</button></form>" % (csrf, e(a["email"])))
-        out.append("<script>setTimeout(function(){location.replace('/')},60000)</script>")
+        out.append("<script>document.querySelectorAll('[data-t]').forEach(function(x){var t=+x.dataset.t;if(t)x.textContent=new Date(t).toLocaleString([],x.dataset.d?{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}:{hour:'numeric',minute:'2-digit'})});setTimeout(function(){location.replace('/')},60000)</script>")
         self.send(200, page("Kilowatch", "".join(out)))
 
     def auth_page(self, kind, msg=""):
@@ -561,9 +694,38 @@ class Handler(BaseHTTPRequestHandler):
               car["id"], car["id"])
             return self.json(200, {})
         if path == "/api/car/unlink":
-            q("DELETE FROM cars WHERE id=?", car["id"])
+            forget_car(car["id"])
+            return self.json(200, {})
+        if path == "/api/car/drives":
+            drives = body.get("drives")
+            if not isinstance(drives, list) or len(drives) > 200:
+                return self.json(400, {"error": "drives"})
+            for d in drives:
+                if isinstance(d, dict) and isinstance(d.get("start"), int):
+                    q("INSERT OR REPLACE INTO drives (car, start, data) VALUES (?,?,?)", car["id"], d["start"],
+                      json.dumps({k: v[:60] if isinstance(v, str) else v for k, v in d.items()
+                                  if k in DRIVE_KEYS and (v is None or isinstance(v, (str, int, float)))}))
+            q("DELETE FROM drives WHERE car=? AND id NOT IN (SELECT id FROM drives WHERE car=? ORDER BY start DESC LIMIT 3000)",
+              car["id"], car["id"])
+            return self.json(200, {})
+        if path == "/api/car/forget-drives":   # deleted on the car: gone here too, and from every backup it sent
+            q("DELETE FROM drives WHERE car=?", car["id"])
+            q("DELETE FROM backups WHERE car=?", car["id"])
             return self.json(200, {})
         self.json(404, {"error": "unknown"})
+
+    def take_backup(self):
+        car = self.car()   # before reading anything that large
+        if not car:
+            return self.json(401, {"error": "car not linked"})
+        if HOSTED and car["paid_until"] <= now():
+            return self.json(402, {"error": "Kilowatch Cloud isn't paid for this account."})
+        data = self.body(MAX_BACKUP)
+        if len(data) != int(self.headers.get("Content-Length") or 0) or not zipfile.is_zipfile(io.BytesIO(data)):
+            return self.json(400, {"error": "not a whole backup"})
+        q("INSERT INTO backups (account, car, name, created, data) VALUES (?,?,?,?,?)", car["account"], car["id"], car["name"], now(), data)
+        trim_backups(car["id"])
+        return self.json(200, {"size": len(data)})
 
     def webhook(self):
         raw = self.body()

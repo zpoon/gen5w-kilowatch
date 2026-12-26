@@ -82,8 +82,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   solar hours; `Sessions.price` prices each rise in the level by the time it went in, a
   charged-while-off session splits by the share of its time in the window; `Session.touKwh`/
   `touRate` (the average when `touMixed`)/`freeKwh`; prices are typed as dollars or cents, `typedRate`, and rate boxes never open empty: the head unit's number keys had no decimal point then; edited on the places page's cost sheet). `DashView`: the whole UI drawn at 1920x720 (pages:
-  Charging, Plan + places editor, History + session, Settings: six sections on the left,
-  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates and battery, Remote access with its three pages in `remotePage`, Help and privacy), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
+  Charging, Plan + places editor, History + session, Settings: seven sections on the left,
+  `SECTIONS`/`section` (Changing settings, Smart charging, Keys and pop-ups, Rates and battery, Remote access with its three pages in `remotePage`, Backup, Help and privacy), the chosen one on the right; new settings go in a section there; the raw-signal page is gone, `signals.csv` still logs them for the
   export). `core/ChargeEnd` + `Monitor.chargeEnded`: the car's toast when a charge ends while
   still plugged in (complete, or stopped short; a minute off first; not after our own stop;
   Settings > Keys and pop-ups, `chargeEndPopup`, on by default). `core/PlugReminder` +
@@ -193,6 +193,14 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   in signals.csv; keep it so. Air (v2) and speeding up (rises of 5 km/h or more, a third lost) are worked out in Wh/km for a car of this size and compared with the owner's own usual on the same trip,
   else all driving; with the measured climate, what's left (wind, hills, cold, load) is "Everything else", with electronics and battery care, so the parts add up to the drive's total. Drawn as steps from the usual to this drive (`steps`, kWh; it was five bars round a middle, which left the adding up to the reader). "Your driving" only against
   the same trip, else "Speed and stops", as other roads aren't driving style. Shown only when the distance by speed is 75-115 % of the odometer (`Style.known`; 62 % would mean mph). Test: `CoreTest.style`.
+- Backups (0.2.0; owner, 2026-12-25; Settings > Backup): `core/Backup` (one zip: sessions.csv, trips.csv, drives.csv, the charge graphs, settings), `Backups` (USB, server, restore).
+  Settings go in by an allow list (`KEEP`): a new setting that should come back must be added there; never a password, PIN, token, or anything a feature is in the middle of (`smartPrev`, ...). USB: folder
+  "Kilowatch backup - private", not the logs' one, as it has the places' positions; the server's copy never has them (`withoutSpots`; on restoring, a place keeps the spot the car has under that
+  name). Restoring merges by start time (`merge`: the car's own line wins, overlapping charges are left out), on the main thread; settings only if chosen; it isn't an arrival (`here`). None before the odometer
+  is right (`odoKm`). Server: about daily when `sum` changed (`cloudBackup`, on by default once linked), 14 newest and one a month; drives in batches (`cloudDrivesUpTo`); "Delete drives" deletes them and
+  the backups there (`cloudForget`). Home Assistant can't hold one (publish only). Tests: `CoreTest.backup`, `tests/test_backup.sh` (the app's own code against a real server).
+- The same readings for the phone page, the server and Home Assistant (owner, 2026-12-25): `StatusJson.Extra`, filled by `Remote.extra` (drives and trips cached, `drives`). A new feature with something to show
+  goes there, in `Mqtt.SENSORS`, the server's `STATUS_KEYS` and page, `Pages`, and docs/home-assistant.md.
 - Support (owner, 2026-12-25): Settings > Help and privacy, a card with codes for ko-fi.com/zpoon and github.com/sponsors/zpoon. Only there, on the owner's tap: no reminders.
 - Regular trips (`core/Trips`, 0.2.0; owner, 2026-12-24; History > Trips, a trip's page `trip`, and one line on the Charging page): a route is 3 or more drives between the same two
   named places, about as long (20 % or 1.5 km of the middle distance; others are detours, not counted); usual = the last 10. A drive on one is compared with that trip's others (`Trips.usual`),
@@ -330,7 +338,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
   plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8b3, smart-waiting <- 1d,
   charge-port <- 14b-charge-port-open, tonight <- 1e,
-  care <- 6c, energy <- 16, drives <- 17, drive <- 22d, driving <- 22h, trips <- 22f, session <- 7, settings-home-assistant <- 8e2, settings-server <- 8e3; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
+  care <- 6c, energy <- 16, drives <- 17, drive <- 22d, driving <- 22h, backup <- 23b, trips <- 22f, session <- 7, settings-home-assistant <- 8e2, settings-server <- 8e3; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
 - Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).

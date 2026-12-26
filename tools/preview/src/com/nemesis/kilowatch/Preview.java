@@ -205,6 +205,14 @@ public final class Preview {
         tap(v, 1380, 578); tap(v, 1200, 420);   // Done; departures
         tap(v, 1432, 172); shot(v, out, "5g-departures-sheet");
         tap(v, 1380, 620); shot(v, out, "5-places-editing");
+        {   // the spot: saved, an older position, and none
+            double la = v.edit.lat, lo = v.edit.lon; long ft = Monitor.fixTime; String g = Monitor.gps;
+            v.edit.lat = 41; v.edit.lon = -72; shot(v, out, "5k-spot-saved"); v.edit.lat = la; v.edit.lon = lo;
+            Monitor.fixTime = System.currentTimeMillis() - 9 * 60000; shot(v, out, "5l-spot-old-position");
+            Monitor.fixTime = 0; Monitor.gps = "waiting for a fix"; shot(v, out, "5m-spot-no-gps");
+            Monitor.gps = "SecurityException: not allowed to use the location provider"; shot(v, out, "5n-spot-gps-error");
+            Monitor.fixTime = ft; Monitor.gps = g;
+        }
         // several places of the owner's own, with costs: Work is free, a friend's place
         int pw = Plans.add(ctx), pf = Plans.add(ctx), pg = Plans.add(ctx);
         com.nemesis.kilowatch.core.ChargePlan w = Plans.place(ctx, 1); w.rate = 0; Plans.savePlace(ctx, 1, w);
@@ -303,7 +311,7 @@ public final class Preview {
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
-        String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "help" };
+        String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "backup", "help" };
         for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
         com.nemesis.kilowatch.core.PackSize.health = 93; v.section = 3; Monitor.latest = Decoder.decode(ac(), now); shot(v, out, "8d1-battery-health");
         ctx.getSharedPreferences("settings", 0).edit().putFloat("packOwn", 65f).apply(); shot(v, out, "8d2-battery-own-size");
@@ -492,8 +500,17 @@ public final class Preview {
         trips(v, out, ctx, now);
         // Help and privacy: the drive log
         {
-            v.pixelMode = false; v.page = 3; v.section = 5; v.remotePage = 0; v.popupTitle = null; Monitor.latest = Decoder.decode(ac(), now);
+            v.pixelMode = false; v.page = 3; v.section = 6; v.remotePage = 0; v.popupTitle = null; Monitor.latest = Decoder.decode(ac(), now);
             int had = Monitor.drives.history().size();
+            { android.content.SharedPreferences sp = ctx.getSharedPreferences("settings", 0); String tk = sp.getString("cloudToken", ""); sp.edit().putString("cloudToken", "").apply(); v.section = 5; shot(v, out, "23-backup"); sp.edit().putString("cloudToken", tk).apply(); } v.height = 640; shot(v, out, "tb-backup"); v.height = 720;
+            { android.content.SharedPreferences sp = ctx.getSharedPreferences("settings", 0); String tk = sp.getString("cloudToken", ""); boolean ok = sp.getBoolean("odoKm", false);
+                sp.edit().putString("cloudToken", "x").putString("cloudUrl", "http://192.168.1.20:8080").putLong("cloudBackupAt", now - 5 * 3600000L).putBoolean("odoKm", true).apply();
+                Backups.said = "Added 12 charges and 41 drives. Places and settings are back."; shot(v, out, "23b-backup-server");
+                Cloud.backupState = "Your server is an older version: update it for drives and backups."; shot(v, out, "23c-backup-old-server"); Cloud.backupState = "";
+                Backups.foundOn = "USB drive"; Backups.found = Backups.make(ctx); shot(v, out, "23d-restore"); v.height = 640; shot(v, out, "tb-restore"); v.height = 720;
+                tap(v, 559, 534); say("Cancel leaves everything", Backups.found == null);
+                sp.edit().putString("cloudToken", tk).putBoolean("odoKm", ok).remove("cloudBackupAt").apply(); Backups.said = null; }
+            v.section = 6;
             tap(v, 1550, 156); say("Support opens", v.supportOpen); shot(v, out, "20c-support"); v.height = 640; shot(v, out, "tb-support"); v.height = 720;
             tap(v, 1375, 612); say("and closes", !v.supportOpen);
             tap(v, 1640, 382); say("Delete drives asks first", had > 0 && Monitor.drives.history().size() == had);

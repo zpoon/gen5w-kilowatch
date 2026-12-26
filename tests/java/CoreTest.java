@@ -358,7 +358,7 @@ public class CoreTest {
         byte[] big = MqttTest.publish("t", new String(new char[200]).replace('\0', 'x'), false);
         check(big[0] == 0x30 && (big[1] & 0xff) == (203 % 128 | 0x80) && big[2] == 1, "mqtt: length over 127 in two bytes");
         String d = Mqtt.discovery("kilowatch", Mqtt.SENSORS[0], "mi");
-        check(d.contains("\"unique_id\":\"kilowatch_battery\"") && d.contains("value_json.battery"), "mqtt: Home Assistant discovery");
+        check(d.contains("\"unique_id\":\"kilowatch_battery\"") && d.contains("value_json.get('battery')"), "mqtt: Home Assistant discovery");
         for (String[] x : Mqtt.SENSORS) if (x[0].equals("month_kwh")) check(Mqtt.discovery("kilowatch", x, "mi").contains("\"state_class\":\"total_increasing\""), "mqtt: this month's energy for the Energy dashboard");
     }
 
@@ -914,6 +914,86 @@ public class CoreTest {
         check(l.get(1).regen == 300 && !Style.known(l.get(1)) && l.get(1).to.equals("Gym"), "drives: a broken style doesn't lose the drive");
         Snapshot z = Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535).set("MCU_MG2GENPOWER_WH", 420), 0);
         check(z.regenWh == 420 && Float.isNaN(Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535), 0).regenWh), "regen: 65535 is no reading");
+    }
+
+    /** backups: what gets in, what comes back, and what happens to a log that isn't empty */
+    static void backup() {
+        java.util.Random q = new java.util.Random(9);
+        try {
+            StringBuilder a = new StringBuilder(), dl = new StringBuilder(), tr = new StringBuilder();
+            for (int i = 1; i <= 300; i++) {
+                Sessions.Session s = new Sessions.Session(); s.start = i * 100000L; s.end = s.start + 50000; s.kind = "ac"; s.soc0 = 40; s.soc1 = 80; s.kwh = 30; s.cost = 4; s.where = "Home";
+                a.append(s.csv()).append('\n');
+                Drives.Drive d = new Drives.Drive(); d.start = i * 100000L + 60000; d.end = d.start + 30000; d.odo0 = i * 10; d.odo1 = i * 10 + 9; d.from = "Home"; d.wh = new float[] { 1500, 200, 100, 0 }; d.regen = 300;
+                dl.append(d.csv()).append('\n');
+                tr.append(new Habits.Event(i * 100000L, i % 2 == 0, "Home", 50).line()).append('\n');
+            }
+            Backup b = new Backup(); b.made = 1796000000000L; b.version = "0.2.0";
+            b.files.put(Sessions.LOG, a.toString()); b.files.put(Drives.LOG, dl.toString()); b.files.put(Habits.LOG, tr.toString()); b.files.put("samples-100000.csv", "1,40.0,7.0\n");
+            ChargePlan home = new ChargePlan(); home.name = "Home | caf\u00e9"; home.name = home.name.replace("|", ""); home.lat = 41.5; home.lon = -72.25; home.radius = 150; home.rate = 0.142f; home.acLimit = 80;
+            b.set("plans", "place0", home.encode()); b.set("plans", "placeCount", 1); b.set("settings", "homeRate", 0.142f); b.set("settings", "smartOn", true); b.set("settings", "mqttUser", "a\\n|b\nc");
+            String[] never = { "pin", "cloudToken", "cloudUrl", "mqttPass", "smartPrev", "smartPlace", "starPrev", "precondOwned", "fenceAt", "allowChanges", "fullCharge", "odoKm", "remoteStop" };
+            for (String k : never) b.set("settings", k, "secret");
+            b.set("other", "homeRate", 1f); b.set("plans", "../x", "y");
+            check(b.settings.get("settings").size() == 3 && b.settings.get("plans").size() == 2 && b.settings.size() == 2, "backup: only settings on the list, never a password, PIN or link: " + b.settings.get("settings").keySet());
+            byte[] z = b.zip();
+            check(!new String(z, "ISO-8859-1").contains("secret"), "backup: nor in the file");
+            Backup r = Backup.read(z);
+            check(r.sum() == b.sum() && r.made == b.made && r.version.equals("0.2.0") && r.count(Sessions.LOG) == 300 && r.count(Drives.LOG) == 300 && r.places() == 1 && r.settings.equals(b.settings), "backup: all of it comes back");
+            // an empty car, then the same again, then one that has some of it and some of its own
+            Mem m = new Mem(); Drives d = new Drives(m);
+            int[] n = r.restore(m, d);
+            check(n[0] == 300 && n[1] == 300 && m.read(Sessions.LOG).equals(a.toString()) && m.read(Drives.LOG).equals(dl.toString()) && m.read(Habits.LOG).equals(tr.toString())
+                && d.history().size() == 300 && m.read("samples-100000.csv") != null, "backup: onto an empty car: " + n[0] + ", " + n[1]);
+            n = r.restore(m, d); check(n[0] == 0 && n[1] == 0 && d.history().size() == 300, "backup: again: nothing twice");
+            for (int go = 0; go < 200; go++) {
+                StringBuilder mine = new StringBuilder(); java.util.Set<String> own = new java.util.LinkedHashSet<String>();
+                for (String l : a.toString().split("\n")) if (q.nextInt(3) == 0) own.add(q.nextInt(4) == 0 ? l.replace(",4.00,", ",9.99,") : l);
+                own.add("90000000," + (90000000 + go) + ",dc,10.0,80.0,50.00,20.00,,0,,");
+                for (String l : own) mine.append(l).append('\n');
+                String all = Backup.merge(Sessions.LOG, mine.toString(), a.toString());
+                java.util.Set<String> starts = new java.util.HashSet<String>(); long was = 0; boolean sorted = true; int lines = 0;
+                for (String l : all.split("\n")) { long t = Long.parseLong(l.split(",")[0]); sorted &= t >= was; was = t; starts.add(l.split(",")[0]); lines++; }
+                check1(sorted && lines == 301 && starts.size() == 301 && Arrays.asList(all.split("\n")).containsAll(own), "backup: merged, the car's own lines kept as they are, " + lines);
+            }
+            check(true, "backup: 200 half-filled logs");
+            String over = "150000,400000,ac,1.0,2.0,3.00,4.00,,0,,\n";   // one charge across two of the backup's
+            check(Backup.merge(Sessions.LOG, over, a.toString()).split("\n").length == 1 + 300 - 2, "backup: charges at the same time as the car's own are left out");
+            check(Backup.merge(Drives.LOG, null, "junk\n\n5,x\n" + dl).equals(dl.toString()) && Backup.merge(Drives.LOG, "a", null).equals("a"), "backup: broken lines don't come in");
+            // spots: off for the server, and taken from the car's own places on the way back
+            Backup sv = Backup.read(z).withoutSpots();
+            check(!new String(sv.settings.toString()).contains("41.5") && ChargePlan.decode((String) sv.settings.get("plans").get("place0")).rate == 0.142f, "backup: no positions for a server");
+            sv.spotsFrom(new ChargePlan[] { home });
+            check(ChargePlan.decode((String) sv.settings.get("plans").get("place0")).lat == 41.5, "backup: a place keeps the spot it has on the car");
+            // damaged, cut short, someone else's, or with names that lead elsewhere
+            int threw = 0;
+            for (int i = 0; i < 300; i++) {
+                byte[] bad = z.clone(); int at = q.nextInt(bad.length); bad[at] ^= 1 << q.nextInt(8);
+                if (i % 3 == 0) bad = Arrays.copyOf(z, q.nextInt(z.length));
+                try { Backup x = Backup.read(bad); for (String f : x.files.keySet()) check1(!f.contains("/") && !f.contains(".."), "backup: a name from outside"); } catch (java.io.IOException e) { threw++; }
+            }
+            check(threw > 200, "backup: damaged ones are refused, and nothing else is thrown: " + threw + " of 300");
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); java.util.zip.ZipOutputStream y = new java.util.zip.ZipOutputStream(o);
+            for (String nm : new String[] { "info.txt", "../shared_prefs/settings.xml", "open.csv", "samples-1.csv/../x", "samples-2.csv" }) { y.putNextEntry(new java.util.zip.ZipEntry(nm)); y.write((nm.equals("info.txt") ? "kilowatch-backup 1\nmade 5\n" : "x").getBytes()); y.closeEntry(); }
+            y.close();
+            check(Backup.read(o.toByteArray()).files.keySet().toString().equals("[samples-2.csv]"), "backup: only our own file names");
+        } catch (java.io.IOException e) { check(false, "backup: " + e); }
+
+        // the status for the phone page, the server and Home Assistant
+        Snapshot s = Decoder.decode(driving(), 1);
+        StatusJson.Extra x = new StatusJson.Extra();
+        Drives.Drive d = new Drives.Drive(); d.start = 1000; d.end = 1801000; d.odo1 = 16.09344f; d.wh = new float[] { 3000, 700, 300, 0 }; d.regen = 640; d.rate = 0.15f; d.from = "Home"; d.to = "A \"b\"";
+        x.drive = d; x.driveUsual = -12; x.driveStyle = -7; x.monthCost = 12.34f; x.health = 97; x.smart = "planned"; x.smartReady = 5000; x.nextTo = "Work"; x.nextNeed = 13; x.monthKm = 160.9344f; x.monthDriveKwh = 30;
+        String j = StatusJson.of(s, null, null, x);
+        for (String w : new String[] { "\"last_drive_distance\":10.0", "\"last_drive_kwh\":4.0", "\"last_drive_efficiency\":2.5", "\"last_drive_vs_usual\":-12.0", "\"last_drive_driving\":-7.0", "\"last_drive_recovered_kwh\":0.64", "\"last_drive_cost\":0.60",
+            "\"last_drive_minutes\":30", "\"last_drive_to\":\"A \\\"b\\\"\"", "\"month_cost\":12.34", "\"battery_health\":97", "\"smart_ready\":5000", "\"next_trip_battery\":13", "\"month_drive_distance\":100.0" })
+            check(j.contains(w), "status: " + w + (j.contains(w) ? "" : " in " + j));
+        check(!StatusJson.of(s, null, null, new StatusJson.Extra()).contains("last_drive"), "status: no drives, nothing about them");
+        for (String[] e : Mqtt.SENSORS) check1(j.contains("\"" + e[0] + "\":") || Arrays.asList("place", "precondition", "smart_start", "charge_port").contains(e[0]), "mqtt: a sensor nothing fills: " + e[0]);
+        String ts = null, ds = null;
+        for (String[] e : Mqtt.SENSORS) { if (e[0].equals("last_drive_end")) ts = Mqtt.discovery("k", e, "mi"); if (e[0].equals("last_drive_distance")) ds = Mqtt.discovery("k", e, "mi"); }
+        check(ts.contains("as_datetime(value_json.get('last_drive_end') / 1000) if value_json.get('last_drive_end') else None") && ds.contains("\"unit_of_measurement\":\"mi\""), "mqtt: times and distances");
+        check(StatusJson.drive(d, 22, Integer.MIN_VALUE).contains("\"vs_usual\":22.0") && StatusJson.drive(d, 22, Integer.MIN_VALUE).contains("\"recovered_kwh\":0.64"), "server: a drive: " + StatusJson.drive(d, 22, Integer.MIN_VALUE));
     }
 
     /** drives from their start until the car is off; the head unit may restart or lose power at any reading */
@@ -1639,6 +1719,7 @@ public class CoreTest {
         energyNow();
         drives();
         style();
+        backup();
         limitUnits();
         odometer();
         odometerFix();

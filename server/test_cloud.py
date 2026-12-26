@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import http.cookiejar
 import importlib
+import io
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -133,6 +135,69 @@ class SelfHosted(unittest.TestCase):
         api(base, "/api/car/session", {"start": 1, "end": 1796000000000, "kind": "ac", "soc0": 52, "soc1": 80,
                                       "kwh": 21.7, "place": "Home"}, tok)
         self.assertIn("21.7 kWh", b.get("/"))
+        # drives: kept, shown against the usual, deleted when the car says so
+        d = {"start": 10, "end": 1796000000000, "km": 21.5, "kwh": 5.5, "drive_kwh": 3.5, "climate_kwh": 1.8, "electronics_kwh": 0.2, "battery_kwh": 0,
+             "recovered_kwh": 0.87, "from": "Home", "to": "<b>Work", "vs_usual": 22.0, "driving": 6.0, "cost": 0.78, "vin": "NO"}
+        self.assertEqual(api(base, "/api/car/drives", {"drives": [d, {"start": "x"}, 5]}, tok)[0], 200)
+        api(base, "/api/car/drives", {"drives": [d]}, tok)
+        self.assertEqual(k.q1("SELECT count(*) n FROM drives")["n"], 1, "the same drive once")
+        self.assertNotIn('"vin"', k.q1("SELECT data FROM drives")["data"])
+        page = b.get("/")
+        for x in ("Home → &lt;b&gt;Work", "2.4 mi/kWh", "22% more than usual", "driving added 6%", "0.9 kWh recovered"):
+            self.assertIn(x, page)
+        self.assertEqual(api(base, "/api/car/drives", {"drives": "x"}, tok)[0], 400)
+
+        # backups: only a linked car's, only whole zips; back to any car of the account, and to nobody else
+        def raw(path, data=None, token=tok):
+            rq = urllib.request.Request(base + path, data=data, headers={"Authorization": "Bearer " + token})
+            try:
+                with urllib.request.urlopen(rq) as x:
+                    return x.status, x.read()
+            except urllib.error.HTTPError as x:
+                return x.code, x.read()
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("info.txt", "kilowatch-backup 1\n" + "x" * 100000)
+        z = z.getvalue()
+        self.assertGreater(len(z), 64 * 1024)
+        self.assertEqual(raw("/api/car/backup", z)[0], 200)
+        self.assertEqual(raw("/api/car/backup", b"not a zip")[0], 400)
+        self.assertEqual(raw("/api/car/backup", z[:-40])[0], 400)
+        self.assertEqual(raw("/api/car/backup", z, "nope")[0], 401)
+        self.assertEqual(raw("/api/car/backups", token="nope")[0], 401)
+        lst = json.loads(raw("/api/car/backups")[1])["backups"]
+        self.assertEqual(len(lst), 1)
+        self.assertEqual(raw("/api/car/backup/%d" % lst[0]["id"])[1], z)
+        self.assertEqual(raw("/api/car/backup/999")[0], 404)
+        self.assertIn("Delete all backups", b.get("/"))
+        with b.op.open(base + "/backup/%d" % lst[0]["id"]) as x:
+            self.assertEqual(x.read(), z)
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/backup/%d" % lst[0]["id"])   # not signed in
+        # another account's car sees none of it
+        k.q("INSERT INTO accounts (id, email, pw, created) VALUES (77,'o@x','x',0)")
+        k.q("INSERT INTO cars (id, account, name, token, created) VALUES (77,77,'other',?,0)", k.sha("other"))
+        self.assertEqual(json.loads(raw("/api/car/backups", token="other")[1])["backups"], [])
+        self.assertEqual(raw("/api/car/backup/%d" % lst[0]["id"], token="other")[0], 404)
+        k.q("DELETE FROM cars WHERE id=77"); k.q("DELETE FROM accounts WHERE id=77")
+        # old ones go: the newest 14 stay, and one for each month before
+        for i in range(400):
+            k.q("INSERT INTO backups (account, car, name, created, data) VALUES (?,?,?,?,?)", 1, car, "x", k.now() - 86400 * (i + 1), b"x")
+        k.trim_backups(car)
+        self.assertTrue(24 <= k.q1("SELECT count(*) n FROM backups")["n"] <= 26)
+        # deleting the drives on the car takes them out of here, backups included
+        self.assertEqual(api(base, "/api/car/forget-drives", {}, tok)[0], 200)
+        self.assertEqual((k.q1("SELECT count(*) n FROM drives")["n"], k.q1("SELECT count(*) n FROM backups")["n"]), (0, 0))
+        # unlinked: nothing stays for a car that gets the same id, but the account keeps the backups
+        api(base, "/api/car/drives", {"drives": [d]}, tok); raw("/api/car/backup", z)
+        self.assertEqual(api(base, "/api/car/unlink", {}, tok)[0], 200)
+        for t in ("cars", "sessions", "drives", "commands"):
+            self.assertEqual(k.q1("SELECT count(*) n FROM " + t)["n"], 0, t)
+        b.post("/link", {"csrf": b.csrf()})
+        tok = api(base, "/api/link", {"code": k.q1("SELECT code FROM links")["code"], "name": "New"})[1]["token"]
+        self.assertEqual(len(json.loads(raw("/api/car/backups", token=tok)[1])["backups"]), 1)
+        b.post("/backups/delete", {"csrf": b.csrf()})
+        self.assertNotIn("Delete all backups", b.get("/"))
         # someone else's token
         self.assertEqual(api(base, "/api/car/status", {}, "nope")[0], 401)
         self.assertEqual(b.get("/healthz") if False else urllib.request.urlopen(base + "/healthz").read(), b"ok")

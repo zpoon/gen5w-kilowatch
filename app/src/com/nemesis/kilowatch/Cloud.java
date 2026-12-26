@@ -3,7 +3,11 @@ package com.nemesis.kilowatch;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.nemesis.kilowatch.core.Drives;
 import com.nemesis.kilowatch.core.Sessions;
+import com.nemesis.kilowatch.core.StatusJson;
+import com.nemesis.kilowatch.core.Style;
+import com.nemesis.kilowatch.core.Trips;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -37,6 +41,8 @@ import javax.net.ssl.X509TrustManager;
  * is linked. While the head unit is awake and online it sends the status every minute (every
  * 20 s while charging) and each finished session, and runs the stop/resume requests the
  * server hands back, only if the owner allowed that on the car (CarWriter.remoteStopAllowed).
+ * It also sends each drive and, about once a day when something changed, a backup (core/Backup, no spots),
+ * unless the owner switched that off (Settings > Backup).
  * Sends no position (only the name of the place the car is at), no VIN, no raw signals.
  *
  * Android 4.4 needs two things for today's HTTPS: TLS 1.2 switched on by hand (supported,
@@ -93,7 +99,8 @@ final class Cloud implements Runnable {
             String r = post(url + "/api/link", "{\"code\":\"" + code.replaceAll("[^0-9]", "") + "\",\"name\":\"Kilowatch car\"}", null);
             String token = field(r, "token");
             if (token == null) return "Not linked: " + (field(r, "error") == null ? "no answer" : field(r, "error"));
-            prefs(c).edit().putString("cloudUrl", url).putString("cloudToken", token).putLong("cloudSessionsUpTo", 0).apply();
+            prefs(c).edit().putString("cloudUrl", url).putString("cloudToken", token).putLong("cloudSessionsUpTo", 0).putLong("cloudDrivesUpTo", 0)
+                .remove("cloudBackupAt").remove("cloudBackupSum").remove("cloudForget").apply();
             CarWriter.log(c, "cloud: linked to " + url);
             apply(c);
             return "Linked to " + url;
@@ -126,6 +133,7 @@ final class Cloud implements Runnable {
                     state = "connected";
                     for (String[] cmd : commands(r)) run(url, token, cmd[0], cmd[1]);
                     sessions(url, token);
+                    extras(url, token);
                     if (Monitor.latest.charging) wait = 20000;
                 }
             } catch (HttpError e) {
@@ -158,6 +166,81 @@ final class Cloud implements Runnable {
             post(url + "/api/car/session", j, token);
             prefs(app).edit().putLong("cloudSessionsUpTo", s.end).apply();
         }
+    }
+
+    // ------------------------------------------------------------ drives and backups
+
+    static boolean backsUp(Context c) { return prefs(c).getBoolean("cloudBackup", true); }
+
+    static volatile boolean backupNow;           // asked for on the Backup page
+    static volatile String backupState = "";     // how the last one went, for that page
+    private boolean old;                         // the server doesn't know drives and backups yet
+
+    /** a trouble here is said on the Backup page, and never stops the status or a charge's stop */
+    private void extras(String url, String token) {
+        SharedPreferences p = prefs(app);
+        if (backupNow) old = false;
+        if (old) return;
+        try {
+            if (p.getBoolean("cloudForget", false)) {
+                post(url + "/api/car/forget-drives", "{}", token);
+                p.edit().remove("cloudForget").remove("cloudBackupSum").apply();
+            }
+            if (!backsUp(app) && !backupNow) return;
+            if (backsUp(app)) drives(url, token);
+            long now = System.currentTimeMillis(), at = p.getLong("cloudBackupAt", 0);
+            if (!backupNow && now - at < 20 * 3600000L && now >= at) return;
+            boolean asked = backupNow;
+            backupNow = false;
+            com.nemesis.kilowatch.core.Backup b = Backups.make(app);
+            if (b == null) { if (asked) backupState = "Nothing to back up yet."; return; }
+            b.withoutSpots();
+            long sum = b.sum();
+            if (!asked && sum == p.getLong("cloudBackupSum", -1)) return;
+            request("POST", url + "/api/car/backup", b.zip(), "application/zip", token);
+            p.edit().putLong("cloudBackupAt", now).putLong("cloudBackupSum", sum).apply();
+            backupState = "";
+        } catch (HttpError e) {
+            backupNow = false;
+            if (e.code == 404) { old = true; backupState = "Your server is an older version: update it for drives and backups."; }
+            else backupState = "The server answered with error " + e.code + ".";
+        } catch (Exception e) {
+            backupNow = false;
+            backupState = "Couldn't send it: " + HevSource.root(e);
+        }
+    }
+
+    /** the drives it doesn't have, 40 at a time */
+    private void drives(String url, String token) throws IOException {
+        if (Monitor.drives == null) return;
+        SharedPreferences p = prefs(app);
+        long upTo = p.getLong("cloudDrivesUpTo", 0);
+        List<Drives.Drive> all = new ArrayList<Drives.Drive>(Monitor.drives.history());
+        if (all.isEmpty() || all.get(all.size() - 1).end <= upTo) return;
+        List<Trips.Route> routes = Trips.routes(all, System.currentTimeMillis());
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (int i = 0; i < all.size(); i++) {
+            Drives.Drive d = all.get(i);
+            if (d.end > upTo) {
+                Trips.Route r = Trips.of(routes, d);
+                b.append(n++ > 0 ? "," : "").append(StatusJson.drive(d, Trips.against(r, all, d), Style.driving(r, all, d)));
+            }
+            if (n == 0 || n < 40 && i < all.size() - 1) continue;
+            post(url + "/api/car/drives", "{\"drives\":[" + b + "]}", token);
+            p.edit().putLong("cloudDrivesUpTo", d.end).apply();
+            b.setLength(0); n = 0;
+        }
+    }
+
+    /** the newest backup on the server, from any car of the account; null: none. On a worker thread */
+    static byte[] newestBackup(Context c) throws IOException {
+        String url = server(c), token = prefs(c).getString("cloudToken", "");
+        byte[] list;
+        try { list = request("GET", url + "/api/car/backups", null, null, token); }
+        catch (HttpError e) { if (e.code == 404) throw new IOException("your server is an older version: update it first"); throw e; }
+        String id = num(new String(list, "UTF-8"), "id");
+        return id == null ? null : request("GET", url + "/api/car/backup/" + id, null, null, token);
     }
 
     // ------------------------------------------------------------ JSON, just what's needed
@@ -200,33 +283,43 @@ final class Cloud implements Runnable {
     }
 
     static String post(String url, String json, String token) throws IOException {
+        return new String(request("POST", url, json.getBytes("UTF-8"), "application/json", token), "UTF-8");
+    }
+
+    private static byte[] request(String method, String url, byte[] b, String type, String token) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         if (h instanceof HttpsURLConnection) ((HttpsURLConnection) h).setSSLSocketFactory(tls());
         h.setConnectTimeout(10000);
-        h.setReadTimeout(15000);
-        h.setRequestMethod("POST");
-        h.setDoOutput(true);
-        h.setRequestProperty("Content-Type", "application/json");
+        h.setReadTimeout(b != null && b.length > 65536 ? 60000 : 15000);
+        h.setRequestMethod(method);
         h.setRequestProperty("User-Agent", "Kilowatch");
         if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
-        byte[] b = json.getBytes("UTF-8");
-        h.setFixedLengthStreamingMode(b.length);
-        OutputStream o = h.getOutputStream();
-        try { o.write(b); } finally { o.close(); }
+        if (b != null) {
+            h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", type);
+            h.setFixedLengthStreamingMode(b.length);
+            OutputStream o = h.getOutputStream();
+            try { o.write(b); } finally { o.close(); }
+        }
         int code = h.getResponseCode();
         InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
-        String body = in == null ? "" : read(in);
+        byte[] body = in == null ? new byte[0] : read(in);
         h.disconnect();
-        if (code >= 400 && !(code == 403 && url.endsWith("/api/link"))) throw new HttpError(code, body);
+        if (code >= 400 && !(code == 403 && url.endsWith("/api/link"))) throw new HttpError(code, new String(body, "UTF-8"));
         return body;
     }
 
-    private static String read(InputStream in) throws IOException {
+    private static byte[] read(InputStream in) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         int n;
-        try { while ((n = in.read(buf)) > 0) o.write(buf, 0, n); } finally { in.close(); }
-        return o.toString("UTF-8");
+        try {
+            while ((n = in.read(buf)) > 0) {
+                o.write(buf, 0, n);
+                if (o.size() > 16 << 20) throw new IOException("the answer is too large");
+            }
+        } finally { in.close(); }
+        return o.toByteArray();
     }
 
     private static SSLSocketFactory tls;

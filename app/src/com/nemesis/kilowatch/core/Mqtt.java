@@ -111,17 +111,38 @@ public final class Mqtt {
         { "odometer", "Odometer", "", "distance", "total_increasing" },
         { "outside_temp_c", "Outside temperature", "°C", "temperature", "measurement" },
         { "efficiency", "Driving efficiency", "", "" },
+        { "battery_health", "Battery health", "%", "", "measurement" },
+        { "charge_port", "Charge port door", "", "" },
+        { "smart_charging", "Smart charging", "", "" },
+        { "smart_start", "Smart charging starts", "", "timestamp" },
+        { "smart_ready", "Smart charging ready by", "", "timestamp" },
+        { "next_trip_to", "Usual next trip", "", "" },
+        { "next_trip_battery", "Battery for the usual next trip", "%", "" },
+        { "last_drive_end", "Last drive", "", "timestamp" },
+        { "last_drive_to", "Last drive to", "", "" },
+        { "last_drive_distance", "Last drive distance", "", "distance" },
+        { "last_drive_minutes", "Last drive time", "min", "duration" },
+        { "last_drive_kwh", "Last drive energy", "kWh", "energy" },
+        { "last_drive_efficiency", "Last drive efficiency", "", "" },
+        { "last_drive_cost", "Last drive cost", "", "" },
+        { "last_drive_vs_usual", "Last drive against usual", "%", "" },
+        { "last_drive_driving", "Last drive, from how it was driven", "%", "" },
+        { "last_drive_recovered_kwh", "Last drive energy recovered", "kWh", "energy" },
+        { "month_drive_distance", "Driven this month", "", "distance", "total_increasing" },
+        { "month_drive_kwh", "Driving energy this month", "kWh", "energy" },
     };
 
     /** the discovery message for one sensor (retained, so Home Assistant keeps it) */
     public static String discovery(String base, String[] s, String rangeUnit) {
-        String unit = "range".equals(s[0]) || "odometer".equals(s[0]) ? rangeUnit
-            : "efficiency".equals(s[0]) ? ("mi".equals(rangeUnit) ? "mi/kWh" : "kWh/100 km") : s[2];
+        String unit = "distance".equals(s[3]) ? rangeUnit
+            : s[0].endsWith("efficiency") ? ("mi".equals(rangeUnit) ? "mi/kWh" : "kWh/100 km") : s[2];
         StringBuilder b = new StringBuilder("{");
         b.append("\"name\":\"").append(s[1]).append("\",");
         b.append("\"unique_id\":\"kilowatch_").append(s[0]).append("\",");
         b.append("\"state_topic\":\"").append(base).append("/status\",");
-        b.append("\"value_template\":\"{{ value_json.").append(s[0]).append(" }}\",");
+        // not every message has every value: "unknown" then, not an error in Home Assistant's log
+        String v = "value_json.get('" + s[0] + "')";
+        b.append("\"value_template\":\"{{ ").append("timestamp".equals(s[3]) ? "as_datetime(" + v + " / 1000) if " + v + " else None" : v).append(" }}\",");
         if (!unit.isEmpty()) b.append("\"unit_of_measurement\":\"").append(unit).append("\",");
         if (!s[3].isEmpty()) b.append("\"device_class\":\"").append(s[3]).append("\",");
         if (s.length > 4) b.append("\"state_class\":\"").append(s[4]).append("\",");

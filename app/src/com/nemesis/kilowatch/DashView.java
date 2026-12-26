@@ -580,6 +580,7 @@ final class DashView extends View {
         if (presetIdx >= 0 && presetEdit != null && page == 1 && !editing && s != null) presetSheet();
         if (tonightOpen) tonightSheet(s);
         if (supportOpen) supportSheet();
+        if (Backups.found != null) restoreSheet(Backups.found);
         Sessions.Session a = Monitor.awaySession;
         if (a != null) away(a, s);
         else if (page == 0 && popupTitle == null && newsWanted()) news();
@@ -2754,10 +2755,10 @@ final class DashView extends View {
         long age = Monitor.fixAge();
         final boolean fix = age < 600000;
         String why = "ok".equals(Monitor.gps) || Monitor.gps.startsWith("waiting") ? "no GPS position yet" : Monitor.gps;
-        String line = has ? "Saved: sent automatically when you arrive"
-            : fix ? "Not set: park here and save it" + (age > 60000 ? " (position from " + age / 60000 + " min ago)" : "")
+        String line = has ? "Saved: sent when you arrive"
+            : fix ? age > 60000 ? "Not set · position " + age / 60000 + " min old" : "Not set: park here and save it"
             : "Not set (" + why + ")";
-        text(line, 160, 548, 24, has ? CYAN : fix ? GREY : AMBER, regular, Paint.Align.LEFT);
+        text(fitW(line, 372, 24), 160, 548, 24, has ? CYAN : fix ? GREY : AMBER, regular, Paint.Align.LEFT);
         text("Radius", 160, 594, 24, DIM, regular, Paint.Align.LEFT);
         stepper(390, 586, e.radius + " m", 90, new Runnable() { public void run() { e.radius = clamp(e.radius - 50, 50, 1000); } },
             new Runnable() { public void run() { e.radius = clamp(e.radius + 50, 50, 1000); } });
@@ -3498,7 +3499,7 @@ private void session(Sessions.Session x) {
     // ---------------------------------------------------------------- settings
 
     /** the settings sections, in the list on the left */
-    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates and battery", "Remote access", "Help and privacy" };
+    private static final String[] SECTIONS = { "Changing settings", "Smart charging", "Keys and pop-ups", "Rates and battery", "Remote access", "Backup", "Help and privacy" };
     int section;   // package-visible for the preview
     int remotePage;   // Remote access: 0 its three choices, 1 phone page, 2 Home Assistant, 3 your server
 
@@ -3517,19 +3518,20 @@ private void session(Sessions.Session x) {
             "Star keys and reminders",
             String.format(java.util.Locale.US, "AC $%.2f · DC $%.2f per kWh", sp.getFloat("homeRate", 0.17f), sp.getFloat("publicRate", 0.48f)),
             ways == 0 ? "Off" : ways + " of 3 on",
+            Cloud.linked(ctx) && Cloud.backsUp(ctx) ? "USB, and your server daily" : "USB or your server",
             "Version " + Cloud.version(ctx) + " · logs to USB",
         };
         for (int i = 0; i < SECTIONS.length; i++) {
             final int k = i;
-            float y = 116 + i * 92;
+            float y = 106 + i * 82;
             boolean on = i == section;
             if (on) {
-                r.set(144, y, 584, y + 82);
+                r.set(144, y, 584, y + 74);
                 p.setColor(0xFF15303B); c.drawRoundRect(r, 14, 14, p);
             }
-            text(SECTIONS[i], 164, y + 36, 30, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
-            text(fitW(sub[i], 400, 24), 164, y + 64, 24, DIM, regular, Paint.Align.LEFT);
-            hit(144, y, 584, y + 82, new Runnable() { public void run() { section = k; remotePage = 0; } });
+            text(SECTIONS[i], 164, y + 33, 30, on ? CYAN : TEXT, regular, Paint.Align.LEFT);
+            text(fitW(sub[i], 400, 24), 164, y + 61, 24, DIM, regular, Paint.Align.LEFT);
+            hit(144, y, 584, y + 74, new Runnable() { public void run() { section = k; remotePage = 0; } });
         }
 
         // the section itself
@@ -3548,6 +3550,7 @@ private void session(Sessions.Session x) {
                 else if (remotePage == 2) secHomeAssistant(sp, ctx);
                 else secServer(ctx);
                 break;
+            case 5: secBackup(sp, ctx); break;
             default: secHelp(ctx, s); break;
         }
     }
@@ -4021,9 +4024,64 @@ private void session(Sessions.Session x) {
             text("Not linked", 664, 166, 30, TEXT, regular, Paint.Align.LEFT);
             button("Link", 1686 + E, 134, 1856 + E, 194, true, true, new Runnable() { public void run() { linkCloud(); } });
         }
-        wrap("Status, sessions, and stop/resume while you're away, through a Kilowatch server you run yourself (guide: "
+        wrap("Status, sessions, drives, daily backups, and stop/resume while you're away, through a Kilowatch server you run yourself (guide: "
             + "server/README.md on GitHub). Stop and resume from there need “Let the page stop a charge” (Page for your phone) and changing settings on.",
             664, 260, 1100 + E, 26, DIM);
+    }
+
+    /** Settings > Backup: to USB and the owner's server, and back (Backups) */
+    private void secBackup(final SharedPreferences sp, final Context ctx) {
+        final boolean free = !Backups.busy, linked = Cloud.linked(ctx);
+        wrap("Your charges, drives, places and settings in one file. Restoring never deletes a charge or drive.", 664, 130, 1190 + E, 26, DIM);
+        text("USB drive", 664, 206, 30, TEXT, regular, Paint.Align.LEFT);
+        text("Holds where your places are: keep it private.", 664, 240, 26, DIM, regular, Paint.Align.LEFT);
+        button("Back up", 1470 + E, 186, 1650 + E, 246, false, free, new Runnable() { public void run() { Backups.toUsb(ctx); } });
+        button("Restore", 1666 + E, 186, 1856 + E, 246, false, free, new Runnable() { public void run() { Backups.fromUsb(ctx); } });
+        p.setColor(0xFF1E2731); c.drawRect(664, 272, 1856 + E, 273, p);
+
+        text("Your server", 664, 322, 30, TEXT, regular, Paint.Align.LEFT);
+        if (!linked) {
+            text("Link one in Remote access and it backs up by itself.", 664, 356, 26, DIM, regular, Paint.Align.LEFT);
+            button("Remote access", 1610 + E, 300, 1856 + E, 360, false, true, new Runnable() { public void run() { section = 4; remotePage = 3; } });
+            p.setColor(0xFF1E2731); c.drawRect(664, 388, 1856 + E, 389, p);
+        } else {
+            long at = sp.getLong("cloudBackupAt", 0);
+            boolean sending = Cloud.backupNow;
+            String how = sending ? "Sending with the next check-in\u2026" : !Cloud.backupState.isEmpty() ? Cloud.backupState : at == 0 ? "None sent yet." : "Last sent " + Format.day(at) + ", " + Format.clock(at) + ".";
+            text(fitW(how, 770 + E, 26), 664, 356, 26, sending ? CYAN : !Cloud.backupState.isEmpty() ? AMBER : DIM, regular, Paint.Align.LEFT);
+            button("Back up", 1470 + E, 302, 1650 + E, 362, false, free && !sending, new Runnable() { public void run() { Cloud.backupState = ""; Cloud.backupNow = true; } });
+            button("Restore", 1666 + E, 302, 1856 + E, 362, false, free, new Runnable() { public void run() { Backups.fromServer(ctx); } });
+            p.setColor(0xFF1E2731); c.drawRect(664, 388, 1856 + E, 389, p);
+            final boolean auto = Cloud.backsUp(ctx);
+            switchRow("Send drives and backups by itself", auto ? "Each drive, and a backup about once a day when something changed. No positions."
+                : "Off: only charging status and sessions.", auto ? CYAN : DIM, auto, 440, new Runnable() { public void run() {
+                    sp.edit().putBoolean("cloudBackup", !sp.getBoolean("cloudBackup", true)).apply();
+                } });
+        }
+        String said = Backups.said;
+        if (said != null) wrap(said, 664, linked ? 556 : 446, 1190 + E, 26, CYAN);
+        wrap("Passwords, the PIN and your server's link aren't in it, so set those up again after restoring.", 664, 650, 1190 + E, 24, GREY);
+    }
+
+    /** a backup was found: what's in it, and what to put back */
+    private void restoreSheet(final com.nemesis.kilowatch.core.Backup b) {
+        final Context ctx = getContext();
+        p.setColor(0xC8040A0E); c.drawRect(-E / 2, 0, lw - E / 2, H, p);
+        hit(-E / 2, 0, lw - E / 2, H, null);
+        r.set(420, 130, 1500, 590); p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
+        card(420, 130, 1500, 590);
+        text("Restore this backup?", 468, 198, 36, TEXT, light, Paint.Align.LEFT);
+        text("From " + Backups.foundOn + ", made " + Format.day(b.made) + ", " + Format.clock(b.made), 468, 242, 26, DIM, regular, Paint.Align.LEFT);
+        String[][] w = { { String.valueOf(b.count(Sessions.LOG)), "charges" }, { String.valueOf(b.count(Drives.LOG)), "drives" }, { String.valueOf(b.places()), "places" } };
+        for (int i = 0; i < 3; i++) {
+            float x = 468 + i * 240;
+            text(w[i][0], x, 324, 48, TEXT, light, Paint.Align.LEFT);
+            text(w[i][1], x, 358, 26, DIM, regular, Paint.Align.LEFT);
+        }
+        wrap("History: adds the charges and drives this car doesn't have. With settings: your places, presets, prices and choices become the backup's.", 468, 412, 990, 26, DIM);
+        button("Cancel", 468, 502, 650, 566, false, true, new Runnable() { public void run() { Backups.found = null; Backups.said = null; } });
+        button("History only", 880, 502, 1110, 566, false, true, new Runnable() { public void run() { Backups.restore(ctx, false); } });
+        button("History and settings", 1126, 502, 1460, 566, true, true, new Runnable() { public void run() { Backups.restore(ctx, true); } });
     }
 
     private boolean exportDrives;
@@ -4034,7 +4092,9 @@ private void session(Sessions.Session x) {
         Monitor.drives.forget();
         drive = null; trip = null; drivesFrom = 0; usualN = -1; routesN = -1; nextKey = null;
         if (!StarKey.hmgApi()) new Monitor.FileStore(ctx.getFilesDir()).write("forget-drives", System.currentTimeMillis() + "\n");
-        show("Drives deleted", one(n + (n == 1 ? " drive" : " drives") + " deleted. Charging history stays."), 5000);
+        // the owner's server deletes them too, with the backups they're in
+        if (Cloud.linked(ctx)) prefs().edit().putBoolean("cloudForget", true).putLong("cloudDrivesUpTo", 0).putLong("cloudBackupAt", 0).apply();
+        show("Drives deleted", one(n + (n == 1 ? " drive" : " drives") + " deleted" + (Cloud.linked(ctx) ? ", on your server too" : "") + ". Backups on USB stay."), 5000);
     }
 
     private void secHelp(final Context ctx, Snapshot s) {
@@ -4057,7 +4117,7 @@ private void session(Sessions.Session x) {
         final SharedPreferences sp = prefs();
         final boolean keep = sp.getBoolean("driveLog", true);
         text("Keep a drive log", 664, 368, 30, TEXT, regular, Paint.Align.LEFT);
-        text(fitW(keep ? "Time, distance, energy, places, how you drove. Kept in the car." : "Off: new drives aren't kept.", 850 + E, 26), 664, 400, 26, keep ? DIM : GREY, regular, Paint.Align.LEFT);
+        text(fitW(keep ? "Time, distance, energy, places and how you drove." : "Off: new drives aren't kept.", 850 + E, 26), 664, 400, 26, keep ? DIM : GREY, regular, Paint.Align.LEFT);
         hit(664, 338, 1856 + E, 426, new Runnable() { public void run() { forgetAt = 0; sp.edit().putBoolean("driveLog", !sp.getBoolean("driveLog", true)).apply(); } });
         toggle(1800 + E, 344, keep, null);
         final int kept = Monitor.drives == null ? 0 : Monitor.drives.history().size();

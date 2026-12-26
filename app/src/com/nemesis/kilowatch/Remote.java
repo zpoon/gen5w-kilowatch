@@ -5,7 +5,10 @@ import android.content.SharedPreferences;
 
 import com.nemesis.kilowatch.core.FullCharge;
 import com.nemesis.kilowatch.core.Precondition;
+import com.nemesis.kilowatch.core.Drives;
 import com.nemesis.kilowatch.core.Sessions;
+import com.nemesis.kilowatch.core.Style;
+import com.nemesis.kilowatch.core.Trips;
 import com.nemesis.kilowatch.core.Snapshot;
 import com.nemesis.kilowatch.core.StatusJson;
 import com.nemesis.kilowatch.core.Stop;
@@ -210,7 +213,51 @@ final class Remote implements Runnable {
             float[] d = com.nemesis.kilowatch.core.Sessions.recent(Monitor.sessions.history(), cap, 480);
             if (d != null) { x.driveKm = d[0]; x.driveKwh = d[1]; }
         }
+        x.health = com.nemesis.kilowatch.core.PackSize.health;
+        if (app != null) smart(app, x);
+        try { drives(s, x); } catch (RuntimeException e) { drivesKey = null; }   // an extra: never at the status's cost
         return x;
+    }
+
+    private static void smart(Context app, StatusJson.Extra x) {
+        if (!SmartCharge.any(app)) { x.smart = "off"; return; }
+        com.nemesis.kilowatch.core.Tonight t = SmartCharge.tonight(app);
+        x.smart = t == null ? "on" : "planned";
+        if (t == null) return;
+        x.smartStart = t.start; x.smartReady = t.departure; x.smartLimit = t.target;
+    }
+
+    private static String drivesKey;
+    private static StatusJson.Extra drivesIs;
+
+    /** the last drive, this month's, and the usual next outing: worked out again only when there's something new */
+    private static synchronized void drives(Snapshot s, StatusJson.Extra x) {
+        com.nemesis.kilowatch.core.Drives log = Monitor.drives;
+        if (log == null) return;
+        List<Drives.Drive> l = new java.util.ArrayList<Drives.Drive>(log.history());
+        long now = System.currentTimeMillis();
+        String place = Monitor.place, key = l.size() + "/" + (l.isEmpty() ? 0 : l.get(l.size() - 1).end) + "/" + place + "/" + now / 600000;
+        if (!key.equals(drivesKey)) {
+            StatusJson.Extra e = new StatusJson.Extra();
+            List<Trips.Route> routes = Trips.routes(l, now);
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(now); c.set(java.util.Calendar.DAY_OF_MONTH, 1); c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0); c.set(java.util.Calendar.SECOND, 0);
+            float km = 0, kwh = 0;
+            for (Drives.Drive d : l) if (d.end >= c.getTimeInMillis()) { km += d.km(); kwh += d.kwh(); }
+            if (!l.isEmpty()) {
+                e.drive = l.get(l.size() - 1);
+                Trips.Route r = Trips.of(routes, e.drive);
+                e.driveUsual = Trips.against(r, l, e.drive);
+                e.driveStyle = Style.driving(r, l, e.drive);
+                e.monthKm = km; e.monthDriveKwh = kwh;
+            }
+            Trips.Next n = place.isEmpty() ? null : Trips.next(l, place, now, java.util.TimeZone.getDefault());
+            if (n != null) { e.nextTo = n.to; e.nextNeed = n.need; }
+            drivesIs = e; drivesKey = key;
+        }
+        x.drive = drivesIs.drive; x.driveUsual = drivesIs.driveUsual; x.driveStyle = drivesIs.driveStyle;
+        x.monthKm = drivesIs.monthKm; x.monthDriveKwh = drivesIs.monthDriveKwh;
+        if (s != null && (s.park || !s.carOn)) { x.nextTo = drivesIs.nextTo; x.nextNeed = drivesIs.nextNeed; }
     }
 
     /** the status plus what a remote page may offer: stop or resume (only with its switch on) */
