@@ -336,7 +336,13 @@ public class SmartSim {
         check(w.getString("line2").contains("while the car is on"), "ccNC: energy with the car off: " + w.m);
         s.driveW = 18000; s.climateW = 1500; s.electronicsW = 300; s.heaterW = 0; s.coolW = 0;
         w = x.call("ccnc.widget", "energy", null);
-        check("19.8 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
+        check("20 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
+        String[] kw = { "8100", "9.9 kW", "", "8240", "10 kW", "", "118200", "120 kW", "", "-10240", "8.4 kW", "Recovering", "-61800", "60 kW", "Recovering" };
+        for (int i = 0; i < kw.length; i += 3) {   // what a narrow tile on Home has room for
+            s.driveW = Integer.parseInt(kw[i]);
+            w = x.call("ccnc.widget", "energy", null);
+            check(kw[i + 1].equals(w.getString("value")) && kw[i + 2].equals(w.getString("line1")), "ccNC: energy, short enough for a tile: " + w.m);
+        }
         com.nemesis.kilowatch.core.ChargeEnd e = new com.nemesis.kilowatch.core.ChargeEnd(); e.complete = true;
         android.content.ContentResolver.fired.clear();
         CcncOffer.ended(c, e, true); CcncOffer.ended(c, e, false); Thread.sleep(300);

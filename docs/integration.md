@@ -8,7 +8,7 @@ From ccNC 2.1.2.1, Kilowatch shows up in ccNC by itself, through [ccNC's extensi
 
 | | |
 |---|---|
-| **Widgets** (Home, Quick Control) | **EV Charging:** the level, what the charge is doing or when it starts, with up to three buttons: Open Port or Close Port (in Park, unplugged), Warm Up (the battery), 100% Once and Skip Plan (tonight's, plugged in). **Energy Use:** what the car uses now, and this drive's efficiency |
+| **Widgets** (Home, Quick Control) | **EV Charging:** the level, what the charge is doing or when it starts, with up to three buttons: Open Port or Close Port (in Park, unplugged), Warm Up (the battery), 100% Once and Skip Plan (tonight's, plugged in). **Energy Use:** what the car uses now ("Recovering" while slowing down gives energy back), and this drive's efficiency |
 | **Steps** | Precondition Battery (On/Off), Full Charge Once (On/Off), Skip Smart Charging Tonight, Charge Port (Open/Close) |
 | **Conditions** | Smart Charging Is Waiting, Charge Limit Is Reached, Battery Is Cold (below 50°F / 10°C), Battery Is Being Warmed, Full Charge Is Set, Charge Port Is Open |
 | **Triggers** | Charge Finished, Charge Stopped Early |

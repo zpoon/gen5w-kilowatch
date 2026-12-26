@@ -71,7 +71,9 @@ public final class CcncOffer extends CcncExtension {
         float w = s.usingW(), km = Monitor.drives == null ? Float.NaN : Monitor.drives.km(), wh = s.driveWh == null ? Float.NaN : Power.total(s.driveWh);
         String eff = km >= 1.6f && wh > 100 ? Format.efficiency(s, km, wh / 1000f) + " this drive" : "";   // as on the Energy page
         String climate = "Climate " + Format.num(now[1] / 1000f, 1) + " kW";
-        return new Widget().value((w < 0 ? "+" : "") + Format.num(Math.abs(w) / 1000f, 1) + " kW").lines(eff.isEmpty() ? "" : climate, eff.isEmpty() ? climate : eff);
+        // short: a tile on Home's app pages has room for about "120 kW", and ccNC cuts off the rest
+        float kw = Math.abs(w) / 1000f;
+        return new Widget().value(Format.num(kw, kw < 9.95f ? 1 : 0) + " kW").lines(w < 0 ? "Recovering" : eff.isEmpty() ? "" : climate, eff.isEmpty() ? climate : eff);
     }
 
     private static boolean fullSet(Context c) { FullCharge f = FullChargeControl.get(c); return f.once || f.active(); }
