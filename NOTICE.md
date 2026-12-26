@@ -29,4 +29,4 @@ icons are read on the head unit from the ccNC Home installed there; none of thos
 
 ## Images
 
-`app/assets/car_top.png`: see `app/assets/NOTICE.md`.
+`app/assets/car_top.png`, `car_top_ev6.png` and `car_top_ioniq6.png`: see `app/assets/NOTICE.md`.

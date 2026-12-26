@@ -56,6 +56,9 @@ final class CcncLook {
         { "day", 0xFFE07A3C, 0xFFF0F0F0, 0xFFF0F0F0, 0xFFF0F0F0, 0xFFF0F0F0, 0, 0, 0, null },
     };
 
+    /** the accent the owner picked over the theme's own: left out for now (Nick, 2026-12-26), the theme's is used */
+    private static final boolean CUSTOM_ACCENT = false;
+
     /** the look now, or null: Kilowatch's own (no ccNC, or switched off) */
     static Theme now;
     private static volatile Theme read;      // the last one read, whether wanted or not
@@ -106,7 +109,7 @@ final class CcncLook {
             if (q != null && q.moveToFirst()) {
                 there = true;
                 chosen[0] = q.getString(0);
-                accent = q.getInt(1);
+                if (CUSTOM_ACCENT) accent = q.getInt(1);
                 int f = q.getColumnIndex("font");
                 chosen[1] = f < 0 ? null : q.getString(f);
             }

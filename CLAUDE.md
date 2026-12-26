@@ -36,9 +36,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   with "allow changes" on. Waking the head unit by SMS is allowed in principle by the owner;
   not built (needs the car's number and a test that an SMS wakes it).
 - Never read the Plug & Charge contract ids (`CCM_*PCID*`, `Signals.forbidden`), VIN or
-  serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
-  the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
-  covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
+  serials. No manufacturer files in the repo. Image exceptions: `app/assets/car_top.png`
+  (Ioniq 5, 2026-12-07) and `car_top_ev6.png` (EV6, 2026-12-26; shown when `ro.build.product` starts with `CVEV`, `DashView.carFile`; `car_top_ioniq6.png` for `CEEV`, with the charge port further forward), top-down renders
+  the owner holds a license for; they aren't covered by the AGPL (`app/assets/NOTICE.md`). Another car's picture: 760 x 391, body spanning x 5-723 and y 28-318. No other manufacturer images.
 - Version: 0.1.3 released 2026-12-24; the next is 0.1.4: drive log privacy, regular trips and the new detail pages. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
@@ -220,13 +220,15 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   Next, in ccNC's code (its author's call): automation steps, a Home card with `title`/`line`, "Managed by Kilowatch" in its EV app.
   Theme: `core/Skin` maps every colour drawn (`DashView.p`, `sk()` for gradients: a new gradient must use it): surfaces take the theme's hue at the same
   brightness, the accent replaces `CYAN`, colours with a meaning stay. Light themes turn it round (`inLight`); there `map` is for text (7:1) and `fill` for what isn't
-  (the accent as it is, other colours 3:1): set `inked` for a fill with text on it, `plain` for what no theme may touch (QR codes).
+  (the accent as it is, other colours 3:1): set `inked` for a fill with text on it, `plain` for what no theme may touch (QR codes, the car's cells).
+  On the Charging page the car, battery bar and glow keep Kilowatch's own state colours in every theme (`unthemed`; Nick, 2026-12-26); the theme's accent is for the tabs and controls.
+  An accent picked over the theme's own isn't used for now (`CcncLook.CUSTOM_ACCENT`). Little text on that page: say only what the title and numbers don't.
   The look (`CcncLook`; Jacob's request and Nick's, 2026-12-25; on by default, only with ccNC Home installed): full screen between ccNC's bars (`CcncBar`, drawn in screen pixels, under a sheet's shade;
   `CcncMedia` is now playing, memory only), its wallpaper, font and icons read on the unit from the installed ccNC Home, never copied here. `DashView.framed`: no rail, the page scaled to fit between
   the bars, cards see-through (`glassy`), on-screen "Back" buttons left out (`wayBack`, which the bar's back and the car's Back use: a new page or sheet needs a "Back"/"Done"/"Cancel" `button`
-  or its own `wayBack`). ccNC's font is wider: `squeeze`. The Charging and Plan pages have layouts of their own there (`roomy`: `chargingCcnc`, `planCcnc`; Nick, 2026-12-26): in the screen's own
-  pixels (`native720`), 28 px text, lists on the wallpaper, tiles only for what's tapped, the wallpaper less dimmed. A change to either page goes in both versions. Sheets are drawn at full size there.
-  The other pages are still the plain ones at 85 %, so their 24 px text comes out at 20: to be redone (Energy, Settings; larger text in History, places and the detail pages) before this look is released. Preview `24-*`, and `KW_LOOK=nebula,day tools/preview/run.sh` draws every screen in those themes with the same checks: run it after any UI change.
+  or its own `wayBack`). ccNC's font is wider: `squeeze`. The Charging, Energy and Plan pages have layouts of their own there (`roomy`: `chargingCcnc`, `energyCcnc`, `planCcnc`; Nick, 2026-12-26): in the screen's own
+  pixels (`native720`), 28 px text, lists on the wallpaper, tiles only for what's tapped, the wallpaper less dimmed. A change to any of them goes in both versions. Sheets are drawn at full size there.
+  The other pages are still the plain ones at 85 %, so their 24 px text comes out at 20: to be redone (Settings; larger text in History, places and the detail pages) before this look is released. Preview `24-*`, and `KW_LOOK=nebula,day tools/preview/run.sh` draws every screen in those themes with the same checks: run it after any UI change.
   Tests: `CoreTest.handover`/`skin`/`shared`, `SmartSim.elsewhere`. Not yet on a car.
 - Detail pages (a drive, a trip, a charge; owner, 2026-12-25: the Energy page's look): glass cards, one big number (`hero`), a verdict in a pill under it (`badge`), a gauge or strip, slim rows
   (`line`), the picture on the right. Good or bad is always against the owner's own usual, never a fixed figure: `tone` (8 % or more: green better, amber worse; `BAD` from 25 %; about usual

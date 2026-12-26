@@ -120,7 +120,8 @@ final class PrecondControl {
         state.confirmMs = product.startsWith("CVEV") ? Precondition.CONFIRM_EV6_MS : Precondition.CONFIRM_MS;
     }
 
-    private static String product() {
+    /** the head unit's ro.build.product ("CVEV.USA..." on an EV6), "" if it can't be read */
+    static String product() {
         try {
             Object v = Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.build.product");
             return v instanceof String ? (String) v : "";

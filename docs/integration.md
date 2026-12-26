@@ -102,7 +102,7 @@ Register for it in code or in the manifest. It isn't sent when the cable is pull
 With ccNC Home installed, Kilowatch takes its look, unless the owner switches it off in Settings > Changing settings:
 
 - **Full screen**, with ccNC's status strip, back and home, and now-playing card. Kilowatch's tabs sit between them, as in ccNC's EV app.
-- **Theme**: accent, background and wallpaper, light themes and Auto (day and night) included. Theme packs work too.
+- **Theme**: its accent, background and wallpaper, light themes and Auto (day and night) included. Theme packs work too. An accent picked separately from the theme isn't used yet. The car on the main screen keeps Kilowatch's own colours in every theme, as they say what it's doing: grey unplugged, pale blue waiting, cyan charging, amber fast charging, V2L or warming the battery.
 - **Font**: the one chosen in ccNC, narrowed slightly where it's wider than Kilowatch's.
 
 It reads `theme`, `packs`, `file` and `userfont` from `content://dev.ccnc.home.theme`, and these from the installed `dev.ccnc.home` package, falling back to Kilowatch's own when one is missing:
