@@ -21,10 +21,11 @@ Taylor): the body control service's `requestChargeLockDoor(false)` and the syste
 
 ## ccNC for Gen5W
 
-`CcncLook` has the background and accent colours of ccNC's built-in themes, and reads the owner's choice
-from ccNC Home's theme provider, as JacobPantuso's ccNC for Gen5W documents it for other apps,
-https://github.com/JacobPantuso/ccnc-gen5w (MIT, Copyright (c) 2026 Jacob Pantuso). Kilowatch's code is
-its own.
+From JacobPantuso's ccNC for Gen5W, https://github.com/JacobPantuso/ccnc-gen5w (MIT, Copyright (c) 2026
+Jacob Pantuso; `licenses/ccnc-gen5w-MIT.txt`), at its author's invitation: the bars in `CcncBar` (its Chrome's
+layout, sizes and colours), the now-playing feeds in `CcncMedia`, and in `CcncLook` its built-in themes' colours,
+its day and night rule and how it tells the makes apart. The owner's theme, wallpaper, font and
+icons are read on the head unit from the ccNC Home installed there; none of those files are in this repository.
 
 ## Images
 

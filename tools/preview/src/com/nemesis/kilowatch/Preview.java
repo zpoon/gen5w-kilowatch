@@ -564,7 +564,7 @@ public final class Preview {
                 float[] b = q.get(j);
                 float ow = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oh = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
                 boolean inside = a[0] >= b[0] - 8 && a[2] <= b[2] + 8 && a[1] >= b[1] - 8 && a[3] <= b[3] + 8;
-                boolean popup = a[0] == 560 && a[1] == 24 || b[0] == 560 && b[1] == 24;   // it lies over the page
+                boolean popup = a[1] == 24 && w == 800 || b[1] == 24 && b[2] - b[0] == 800;   // it lies over the page
                 if (ow > 4 && oh > 4 && !inside && !popup) { System.out.println("AUDIT " + name + ": targets over each other: " + at + " and " + (int) b[0] + "," + (int) b[1] + " " + (int) (b[2] - b[0]) + "x" + (int) (b[3] - b[1])); audit++; }
             }
         }
@@ -664,17 +664,48 @@ public final class Preview {
         Monitor.latest = was;
     }
 
-    /** a screen in ccNC's themes (CcncLook), then back in Kilowatch's own colours */
+    /** a screen in ccNC's look (CcncLook): its bars, themes, a made-up wallpaper and a wide font standing in for its own; then back */
     static void themed(DashView v, File dir, String name) {
-        Object[][] th = { { "sunset", 0xFF9C6B, 0x4A1F2C }, { "hyundai", 0x00AAD2, 0x142846 }, { "mono", 0xFFFFFF, 0x121212 }, { "forest", 0xB7D96A, 0x183222 } };
-        android.content.SharedPreferences p = new Context().getSharedPreferences("settings", 0);
-        for (Object[] x : th) {
-            p.edit().putBoolean("ccncSeen", true).putInt("ccncAccent", (Integer) x[1]).putInt("ccncGround", (Integer) x[2]).apply();
-            v.look();
-            shot(v, dir, "24-" + x[0] + "-" + name);
+        CcncBar.title = "A song with quite a long title"; CcncBar.artist = "Someone"; CcncBar.at = 90000; CcncBar.length = 200000;
+        for (String id : new String[] { "nebula", "starfield", "sunset", "day", "mono", "font" }) {
+            CcncLook.Theme t = CcncLook.builtIn(id.equals("font") ? "nebula" : id, 0);
+            if (t.wall != null) t.picture = sky(id.equals("starfield"));
+            if (id.equals("font")) t.regular = t.semibold = t.numeric = android.graphics.Typeface.of("DejaVu Sans");
+            CcncLook.use(t);
+            v.restyle();
+            shot(v, dir, "24-" + id + "-" + name);
         }
-        p.edit().remove("ccncSeen").remove("ccncAccent").remove("ccncGround").apply();
-        v.look();
+        if (name.equals("charging")) {   // the bottom row works: its tabs, and back out again
+            press(v, 959, 670); say("ccNC look: a tab in the bottom row", v.page == 1);
+            final DashView w = v;
+            v.nav = new CcncBar.Nav() { public void back() { w.back(); } public void home() { } public void media() { } public boolean hasMedia() { return true; } };
+            press(v, 82, 675); say("ccNC look: back goes to the Charging page", v.page == 0);
+            v.nav = null; v.page = 1;
+            say("ccNC look: back closes a page first, then Kilowatch", v.back() && v.page == 0 && !v.back());
+            v.page = 3; v.supportOpen = true; shot(v, null, null);
+            say("ccNC look: back closes a sheet, not the page", v.back() && !v.supportOpen && v.page == 3);
+            v.page = 0;
+        }
+        CcncLook.use(null);
+        v.restyle();
+    }
+
+    /** a tap on the screen itself, in its own pixels */
+    static void press(DashView v, float x, float y) { tap(v, x, y); }
+
+    /** something like a night sky: dark, with a few brighter clouds and stars */
+    static android.graphics.Bitmap sky(boolean violet) {
+        BufferedImage b = new BufferedImage(1920, 720, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = b.createGraphics();
+        g.setColor(new java.awt.Color(0x05070C)); g.fillRect(0, 0, 1920, 720);
+        java.util.Random q = new java.util.Random(5);
+        int[][] at = violet ? new int[][] { { 200, 60, 700 }, { 900, 0, 500 }, { 1700, 700, 500 } } : new int[][] { { 620, 60, 420 }, { 820, 300, 480 }, { 1150, 520, 380 } };
+        for (int[] c : at) {
+            g.setPaint(new java.awt.RadialGradientPaint(c[0], c[1], c[2], new float[] { 0, 1 }, new java.awt.Color[] { new java.awt.Color(violet ? 0xB06A6A9C : 0xB05A7894, true), new java.awt.Color(0, true) }));
+            g.fillRect(0, 0, 1920, 720);
+        }
+        for (int i = 0; i < 160; i++) { int a = 60 + q.nextInt(190); g.setColor(new java.awt.Color(255, 255, 255, a)); int z = 1 + q.nextInt(3); g.fillOval(q.nextInt(1920), q.nextInt(720), z, z); }
+        return new android.graphics.Bitmap(b);
     }
 
     static void shot(DashView v, File dir, String name) {
@@ -685,5 +716,17 @@ public final class Preview {
         if (!name.equals("0b-transition")) taps(v, name);
         if (!name.equals("0b-transition") && !v.pixelMode) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
         try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
+        if (LOOK == null || CcncLook.now != null || v.pixelMode || v.height != 720 || v.width != 1920 || name.startsWith("0")) return;
+        for (String id : LOOK.split(",")) {   // every screen in ccNC's look too, then as it was: the taps that follow use this frame's targets
+            CcncLook.Theme l = CcncLook.builtIn(id, 0);
+            if (l.wall != null) l.picture = sky(false);
+            CcncLook.use(l); v.restyle();
+            shot(v, dir, "look-" + id + "-" + name);
+        }
+        CcncLook.use(null); v.restyle();
+        v.onDraw(new Canvas(img));
     }
+
+    /** KW_LOOK=nebula,day: every screen in these ccNC themes as well (look-*) */
+    private static final String LOOK = System.getProperty("kw.look");
 }

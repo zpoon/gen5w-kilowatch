@@ -1677,7 +1677,20 @@ public class CoreTest {
         int[] p = Skin.pack("{\"name\":\"X\",\"light\": false,\"colors\":{\"background\":[\"#010203\",\"#040506\",\"#FF070809\",\"#0a0b0c\"],\"accent\":\"#80A1B2C3\"}}", base);
         check(p[0] == 0xA1B2C3 && p[1] == 0x070809, "a theme pack's accent and background");
         p = Skin.pack("{\"light\":true,\"colors\":{\"background\":[\"#ffffff\"],\"accent\":\"#112233\"}}", base);
-        check(p[0] == 0x112233 && p[1] == 2, "a light pack: only its accent");
+        check(p[0] == 0x112233 && p[1] == 0xFFFFFF && Skin.lightPack("{\"light\": true}") && !Skin.lightPack("{\"light\":false}"), "a light pack");
+        check("wall.jpg".equals(Skin.file("{\"wallpaper\":\"wall.jpg\"}", "wallpaper")) && Skin.file("{\"wallpaper\":\"../x.jpg\"}", "wallpaper") == null
+            && Skin.file("{\"wallpaper\":\"/data/x.jpg\"}", "wallpaper") == null, "a pack's file, never outside the pack");
+        double day = 99;
+        for (int a : new int[] { 0xE07A3C, 0x00AAD2, 0xFFFFFF, 0x112233, 0xFFFF00, 0 }) {
+            Skin.set(a, 0xF0F0F0, true);
+            for (int g : ground) for (int x : text) day = Math.min(day, contrast(Skin.map(x), Skin.map(g)));
+            day = Math.min(day, contrast(Skin.map(0x06161C), Skin.map(0x5CD3F2)));   // a coloured button
+        }
+        check(day >= 7, "light themes: every text reads on every surface (" + day + ")");
+        Skin.set(0xE07A3C, 0xF0F0F0, true);
+        check(Skin.fill(0xFF5CD3F2) == 0xFFE07A3C && Skin.map(0xFF5CD3F2) != 0xFFE07A3C, "a bar in the accent as it is, text in it darker");
+        check(Skin.set(0xFFFF00, 0xF0F0F0, true) && !Skin.set(0xFFFF00, 0xF0F0F0, true), "another accent is a change");
+        Skin.clear();
         check(Skin.pack("not json", base)[1] == 2 && Skin.pack("{\"colors\":{\"background\":[]}}", base)[1] == 2, "a broken one: neither");
     }
 

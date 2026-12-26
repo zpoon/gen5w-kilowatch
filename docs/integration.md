@@ -70,4 +70,20 @@ c.sendBroadcast(new Intent("com.nemesis.kilowatch.action.FULL_CHARGE")
 
 ## Looking the same
 
-With ccNC installed, Kilowatch reads its theme from `content://dev.ccnc.home.theme` and uses its accent and background. Colours that mean something, like green for better and amber for worse, stay as they are. With a light theme, Kilowatch stays dark and takes the accent. Owners can switch it off in Settings > Changing settings.
+With ccNC Home installed, Kilowatch takes its look, unless the owner switches it off in Settings > Changing settings:
+
+- **Full screen**, with ccNC's status strip, back and home, and now-playing card. Kilowatch's tabs sit between them, as in ccNC's EV app.
+- **Theme**: accent, background and wallpaper, light themes and Auto (day and night) included. Theme packs work too.
+- **Font**: the one chosen in ccNC, narrowed slightly where it's wider than Kilowatch's.
+
+It reads `theme`, `packs`, `file` and `userfont` from `content://dev.ccnc.home.theme`, and these from the installed `dev.ccnc.home` package, falling back to Kilowatch's own when one is missing:
+
+| Asset | For |
+|---|---|
+| `ccnc/chrome/back.png`, `home.png` | The bar's icons (drawn by Kilowatch on light themes) |
+| `ccnc/wallpaper/<name>.jpg` | The built-in themes' wallpapers |
+| `fonts/<hyundai or kia>/` `sans_regular.ttf`, `sans_semibold.ttf`, `numeric_regular.ttf` | The built-in fonts |
+
+Moving or renaming these changes how Kilowatch looks. The now-playing card shows only while `dev.ccnc.media` is installed.
+
+Colours that mean something keep their hue: green for better, amber for worse. Kilowatch draws its own bars, so a change to ccNC's Chrome doesn't reach it by itself.

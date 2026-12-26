@@ -11,5 +11,6 @@ public class MatrixCursor implements Cursor {
     public String getString(int i) { return String.valueOf(rows.get(at)[i]); }
     public int getInt(int i) { return ((Number) rows.get(at)[i]).intValue(); }
     public void close() { }
+    public int getColumnIndex(String n) { return -1; }
     public void setNotificationUri(android.content.ContentResolver r, android.net.Uri u) { }
 }

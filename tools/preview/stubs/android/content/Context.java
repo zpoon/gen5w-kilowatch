@@ -14,6 +14,8 @@ public class Context {
         return p;
     }
     public ContentResolver getContentResolver() { return new ContentResolver(); }
+    public File getCacheDir() { return getFilesDir(); }
+    public Context createPackageContext(String p, int f) { return this; }
     public File getFilesDir() { files.mkdirs(); return files; }
     public Context getApplicationContext() { return this; }
     public void startService(Intent i) { }

@@ -31,6 +31,9 @@ public class Canvas {
     public int save() { stack.push(new Object[] { g.getTransform(), g.getClip() }); return stack.size(); }
     public void restoreToCount(int n) { while (stack.size() >= n) restore(); }
     public void restore() { Object[] o = stack.pop(); g.setTransform((AffineTransform) o[0]); g.setClip((Shape) o[1]); }
+    public static final int ALL_SAVE_FLAG = 31;
+    public int saveLayerAlpha(float l, float t, float r, float b, int a, int f) { return save(); }   // each screen is drawn settled here
+    public boolean clipPath(Path p) { g.clip(p.p); return true; }
     public boolean clipRect(float l, float t, float r, float b) { g.clip(new Rectangle2D.Float(l, t, r - l, b - t)); return true; }
     public void translate(float x, float y) { g.translate(x, y); }
     public void scale(float x, float y) { g.scale(x, y); }
@@ -50,6 +53,7 @@ public class Canvas {
     public void drawPath(Path path, Paint p) { paint(path.p, p); }
     public void drawBitmap(Bitmap b, Rect src, RectF dst, Paint p) {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setComposite(AlphaComposite.SrcOver);
         g.drawImage(b.img, Math.round(dst.left), Math.round(dst.top), Math.round(dst.width()), Math.round(dst.height()), null);
     }
     public void drawText(String s, float x, float y, Paint p) {

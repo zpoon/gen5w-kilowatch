@@ -25,7 +25,7 @@ public final class Audit {
             for (Iterator<Txt> i = texts.iterator(); i.hasNext();) if (i.next().b.intersects(q)) i.remove();
             for (List<Rectangle2D> x : Arrays.asList(boxes, lines)) for (Iterator<Rectangle2D> i = x.iterator(); i.hasNext();) if (i.next().intersects(q)) i.remove();
         }
-        if (opaque && q.getHeight() >= 30) for (Iterator<Rectangle2D> i = lines.iterator(); i.hasNext();) if (i.next().intersects(q)) i.remove();
+        if (opaque && q.getHeight() >= 25) for (Iterator<Rectangle2D> i = lines.iterator(); i.hasNext();) if (i.next().intersects(q)) i.remove();
         if (q.getHeight() >= 18 && q.getWidth() >= 18) boxes.add(q);
     }
 
