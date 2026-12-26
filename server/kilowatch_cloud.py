@@ -331,7 +331,7 @@ def car_card(car, csrf):
         label = "Resume charging" if kind == "resume" else "Stop charging"
         out.append("<form method=post action='/car/%d/%s'><input type=hidden name=csrf value='%s'>"
                    "<button class='%s'>%s</button></form>" % (car["id"], kind, csrf, "" if kind == "resume" else "amb", label))
-        out.append("<p class=m>Stopping lowers the charge limit so the car ends the charge. "
+        out.append("<p class=m>Resume starts it again. "
                    "It's sent when the car next checks in.</p>")
     else:
         out.append("<p class=m>Stopping from here is switched off in the car (Kilowatch &rsaquo; Settings &rsaquo; Remote access &rsaquo; Page for your phone &rsaquo; Let the page stop a charge).</p>")

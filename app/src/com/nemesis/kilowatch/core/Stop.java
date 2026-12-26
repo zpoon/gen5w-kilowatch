@@ -1,7 +1,8 @@
 package com.nemesis.kilowatch.core;
 
 /**
- * Stopping a charge from the remote page, with a setter that's already reviewed: the
+ * Stopping a charge by its limit: at a fast charger, and on AC when the car doesn't take the
+ * stop its own telematics app sends (ChargeSwitch, tried first since 0.2.0). The
  * charge limit for the charger in use is lowered to the 10 % step at or below the battery
  * level, so the car ends the session itself, as it does at any limit. Resuming puts the
  * limits back as they were.
@@ -15,9 +16,12 @@ public final class Stop {
 
     public static final int LOWEST = 50;
 
-    /** the plan that stops the charge now, or null (then why() says why) */
+    /** null if a stop can be sent, by either way, else the reason in words */
+    public static String why(Snapshot s) { return ChargeSwitch.canStop(s) ? null : limitWhy(s); }
+
+    /** the plan that stops the charge by its limit, or null (then limitWhy() says why) */
     public static ChargePlan plan(Snapshot s) {
-        if (why(s) != null) return null;
+        if (limitWhy(s) != null) return null;
         int to = (int) Math.floor(s.soc / 10f) * 10;
         ChargePlan p = new ChargePlan();
         p.name = "Stop charging";
@@ -25,8 +29,8 @@ public final class Stop {
         return p;
     }
 
-    /** null if a stop can be sent, else the reason in words */
-    public static String why(Snapshot s) {
+    /** null if the limit can stop it, else the reason in words */
+    public static String limitWhy(Snapshot s) {
         if (s == null) return "no reading from the car yet";
         if (!s.charging) return "the car isn't charging";
         if (Float.isNaN(s.soc)) return "the battery level isn't known";

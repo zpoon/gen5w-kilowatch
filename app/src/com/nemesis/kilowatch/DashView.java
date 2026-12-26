@@ -1109,7 +1109,9 @@ final class DashView extends View {
 
         // Precondition battery: a button that stays lit while on (core/Precondition; starting isn't wired yet)
         final Precondition pc = PrecondControl.state;
-        if (SmartCharge.holding(getContext()) && s.plugged && !s.charging) {
+        if (held(s)) {
+            button("Resume charging", 144, 540, 512, 640, true, CarWriter.allowed(getContext()), new Runnable() { public void run() { resumeNow(); } });
+        } else if (SmartCharge.holding(getContext()) && s.plugged && !s.charging) {
             // Smart charging is holding the charge back, or ended it at tonight's lower limit: skip it tonight (the car's own schedule and limit back now)
             button("Skip tonight", 144, 540, 512, 640, false, CarWriter.allowed(getContext()), new Runnable() { public void run() {
                 SmartCharge.skip(getContext()); } });
@@ -1127,18 +1129,18 @@ final class DashView extends View {
             while (ps.length() > 4 && p.measureText(ps) > 348) ps = ps.substring(0, ps.length() - 2).trim() + "\u2026";
             text(ps, cx, 676, 24, shown || pc.suggest(s) ? AMBER : GREY, regular, Paint.Align.CENTER);
         } else if (s.charging) {
-            // charging (AC or fast): Stop, by lowering the limit of the charger in use (core/Stop)
+            // charging (AC or fast): Stop (CarWriter.stop)
             final Snapshot snap = s;
             String why = com.nemesis.kilowatch.core.Stop.why(s);
             boolean ok = why == null && CarWriter.allowed(getContext());
             button("Stop charging", 144, 540, 512, 640, false, ok, new Runnable() { public void run() { stopNow(); } });
             String line = why != null ? (why.startsWith("the battery is below") ? "Can't stop below 50%" : "Can't stop: " + why)
                 : !CarWriter.allowed(getContext()) ? "Changes are off in Settings"
-                : "Limit returns when you unplug";
+                : s.fast ? "Limit returns when you unplug" : "";
             p.setTextSize(24); p.setTypeface(regular);
             while (line.length() > 4 && p.measureText(line) > 348) line = line.substring(0, line.length() - 2).trim() + "\u2026";
             text(line, cx, 676, 24, why != null || !CarWriter.allowed(getContext()) ? GREY : A, regular, Paint.Align.CENTER);
-        } else if (CarWriter.stopped(getContext())) {
+        } else if (CarWriter.limited(getContext())) {
             // stopped from here or the remote page, still plugged in: the limits can go back now
             button("Put limits back", 144, 540, 512, 640, true, CarWriter.allowed(getContext()), new Runnable() { public void run() { resumeNow(); } });
             text("Limits return when you unplug", cx, 676, 24, AMBER, regular, Paint.Align.CENTER);
@@ -1297,7 +1299,10 @@ final class DashView extends View {
         final float bt = 494, bb = 586;
         String line; int lc = DIM;
         final Precondition pc = PrecondControl.state;
-        if (SmartCharge.holding(ctx) && s.plugged && !s.charging) {
+        if (held(s)) {
+            button("Resume charging", l, bt, rr, bb, true, ok, new Runnable() { public void run() { resumeNow(); } });
+            line = "";
+        } else if (SmartCharge.holding(ctx) && s.plugged && !s.charging) {
             button("Skip tonight", l, bt, rr, bb, false, ok, new Runnable() { public void run() { SmartCharge.skip(ctx); } });
             line = "";
         } else if (pc.offered(s) && !(s.charging && !pc.shownOn(s))) {
@@ -1309,7 +1314,7 @@ final class DashView extends View {
             String why = com.nemesis.kilowatch.core.Stop.why(s);
             button("Stop charging", l, bt, rr, bb, false, why == null && ok, new Runnable() { public void run() { stopNow(); } });
             line = why != null ? (why.startsWith("the battery is below") ? "Can't stop below 50%" : "Can't stop: " + why) : !ok ? "Changes are off in Settings" : "";   // what happens to the limit is said when it's tapped
-        } else if (CarWriter.stopped(ctx)) {
+        } else if (CarWriter.limited(ctx)) {
             button("Put limits back", l, bt, rr, bb, true, ok, new Runnable() { public void run() { resumeNow(); } });
             line = "Limits return when you unplug"; lc = AMBER;
         } else line = "";
@@ -1426,7 +1431,7 @@ final class DashView extends View {
             int k = Plans.add(ctx);
             if (k >= 0) { editPlace(k); editing = true; }
         } });
-        else if (CarWriter.stopped(ctx)) button("Put limits back", R - 410, 344, R - 166, 404, true, ok, new Runnable() { public void run() { resumeNow(); } });
+        else if (CarWriter.stopped(ctx)) button(undo(ctx), R - 440, 344, R - 166, 404, true, ok, new Runnable() { public void run() { resumeNow(); } });
         else button("V2L and Utility Mode", R - 476, 344, R - 166, 404, false, true, new Runnable() { public void run() { powerOpen = true; v2lTo = 0; utilityArmed = 0; } });
         final ChargePlan[] all = Plans.all(ctx);
         int n = all.length, cols = n <= 3 ? 3 : n <= 8 ? 4 : 5;
@@ -1446,7 +1451,7 @@ final class DashView extends View {
                 if (planEdit) { editPlace(k); editing = true; } else open(car, pl);
             } });
         }
-        String hint = planEdit ? "Tap a preset or place to change it" : CarWriter.stopped(ctx) ? "Charge stopped: your limits are lowered until you unplug"
+        String hint = planEdit ? "Tap a preset or place to change it" : CarWriter.stopped(ctx) ? CarWriter.limited(ctx) ? "Charge stopped: your limits are lowered until you unplug" : "Charge stopped"
             : ok ? "Tap a preset or place to send it to the car" : "Sending is off: switch it on in Settings";
         text(hint, L, 614, 26, planEdit || ok && !CarWriter.stopped(ctx) ? DIM : AMBER, regular, Paint.Align.LEFT);
     }
@@ -1629,7 +1634,8 @@ final class DashView extends View {
     }
 
     /** title, line under it, status line */
-    private static String[] titles(Snapshot s) {
+    private String[] titles(Snapshot s) {
+        if (held(s)) return new String[] { "Charging stopped", "Plugged in, until you resume" };
         String done = Format.doneAt(s);
         if (heating(s) && !s.charging && s.state != Snapshot.State.V2L) {
             return new String[] { "Warming the battery", (s.battTempC == Integer.MIN_VALUE ? "" : "Battery " + Format.temp(s, s.battTempC) + " · ")
@@ -2493,8 +2499,8 @@ final class DashView extends View {
             } });
             text("Tap a preset or place to change it.", 1864 + E, 662, 24, CYAN, regular, Paint.Align.RIGHT);
         } else if (CarWriter.stopped(getContext())) {
-            text("Charge stopped: your limits are lowered until you unplug.", 956, 662, 24, AMBER, regular, Paint.Align.LEFT);
-            button("Put limits back", 1620 + E, 624, 1864 + E, 688, true, ok, new Runnable() { public void run() { resumeNow(); } });
+            text(CarWriter.limited(getContext()) ? "Charge stopped: your limits are lowered until you unplug." : "Charge stopped.", 956, 662, 24, AMBER, regular, Paint.Align.LEFT);
+            button(undo(getContext()), 1580 + E, 624, 1864 + E, 688, true, ok, new Runnable() { public void run() { resumeNow(); } });
         } else {
             text(ok ? "Tap a preset or place to send it to the car." : "Sending is off: switch it on in Settings.",
                 956, 662, 24, ok ? DIM : AMBER, regular, Paint.Align.LEFT);
@@ -2539,7 +2545,7 @@ final class DashView extends View {
 
     private void resumeNow() {
         final Context ctx = getContext();
-        run("Putting your limits back", new Task() { public List<String> run() {
+        run(CarWriter.limited(ctx) ? "Putting your limits back" : "Starting the charge", new Task() { public List<String> run() {
             return one(CarWriter.resume(ctx, "the car's screen"));
         } });
     }
@@ -2551,7 +2557,13 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
-    /** Stop charging: lowers the limit in use straight away (CarWriter.stop saves the limits to put back) */
+    /** stopped by the car's own request, and still plugged in: Resume comes before anything else there */
+    private boolean held(Snapshot s) { return s.plugged && !s.charging && CarWriter.cancelled(getContext()); }
+
+    /** what undoes a stop: a start, or the limits it lowered back */
+    private static String undo(Context ctx) { return CarWriter.limited(ctx) ? "Put limits back" : "Resume charging"; }
+
+    /** Stop charging, straight away (CarWriter.stop) */
     private void stopNow() {
         final Context ctx = getContext();
         run("Stopping the charge", new Task() { public List<String> run() {
@@ -4513,7 +4525,7 @@ private void session(Sessions.Session x) {
                 Remote.apply(ctx);
             } });
         boolean stopOn = sp.getBoolean("remoteStop", false);
-        switchRow("Let the page stop a charge", !stopOn ? "Off: the page only shows the status." : allow ? "On: it lowers the charge limit; Resume puts it back."
+        switchRow("Let the page stop a charge", !stopOn ? "Off: the page only shows the status." : allow ? "On: Resume starts it again."
             : "Needs “Let Kilowatch change charge settings” on too.", stopOn && !allow ? AMBER : stopOn ? CYAN : GREY, stopOn, least > 0 ? 246 : 240, new Runnable() { public void run() {
                 sp.edit().putBoolean("remoteStop", !sp.getBoolean("remoteStop", false)).apply();
                 CarWriter.log(ctx, "remote stop " + (sp.getBoolean("remoteStop", false) ? "allowed" : "off"));

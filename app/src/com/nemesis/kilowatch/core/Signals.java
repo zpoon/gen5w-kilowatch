@@ -80,6 +80,8 @@ public final class Signals {
         "requestChargeLockDoor",
         // the level V2L stops at, 20-80 % in tens, and Utility Mode, only 2 (on): CarPower, "V2L limit" and "Utility Mode"
         "setV2XDischrgLimSocVal", "setUtilModeSet",
+        // the telematics CAN service: stop an AC charge, start it again: only ChargeSwitch's three requests, only through ChargeNow
+        "requestImmediatelyCharging",
     };
 
     /** true for a name Kilowatch may never read (charging contract ids) */

@@ -159,11 +159,25 @@ public class CoreTest {
         Changes ch = Changes.between(ChargePlan.fromCar(s), p);
         check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 120 && ch.limitsRaw()[1] == 200, "stop: one setTargetSOC (120, 200)");
         check(Stop.plan(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)) == null
-            && Stop.why(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)).contains("below 50%"), "stop: refused below 50% (the lowest limit)");
+            && Stop.limitWhy(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)).contains("below 50%"), "stop: refused below 50% (the lowest limit)");
         check(Stop.plan(Decoder.decode(driving(), 0)) == null && Stop.why(Decoder.decode(driving(), 0)).contains("isn't charging"), "stop: refused when not charging");
         Snapshot dc = Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 150).set("TARGET_SOC_QUICK", 180), 0);
         p = Stop.plan(dc);
         check(p != null && p.dcLimit == 70 && p.acLimit == -1, "stop: on DC, the DC limit (75% -> 70%)");
+        // the car's own stop and start (ChargeSwitch): three requests, nothing else
+        int sent = 0;
+        for (int a = -1; a <= 3; a++) for (int b = -1; b <= 3; b++) for (int r = -5; r <= 260; r++) if (ChargeSwitch.ok(a, b, r)) sent++;
+        check(sent == 2 + 51 && ChargeSwitch.ok(1, 1, 0) && ChargeSwitch.ok(0, 1, 0) && ChargeSwitch.ok(1, 0, 80) && !ChargeSwitch.ok(1, 0, 0) && !ChargeSwitch.ok(1, 0, 49),
+            "charge switch: cancel, release, start at 50-100%, and nothing else");
+        Snapshot low = Decoder.decode(realAc().set("DISPLAY_SOC", 60), 0);
+        check(ChargeSwitch.canStop(low) && Stop.why(low) == null, "charge switch: stops at 30%, where the limit can't");
+        check(!ChargeSwitch.canStop(dc) && Stop.why(dc) == null, "charge switch: not on DC, the limit does that");
+        check(!ChargeSwitch.known(Decoder.decode(new Fake(), 0)), "charge switch: a car that says nothing isn't taken for stopped");
+        Snapshot st = Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 127).set("TARGET_SOC_SLOW", 160).set("MICOM_GEAR_P", 1), 0);
+        check(ChargeSwitch.startBlocked(st) == null, "charge switch: start plugged in, in Park, below the limit: " + ChargeSwitch.startBlocked(st));
+        check(ChargeSwitch.startBlocked(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 127).set("TARGET_SOC_SLOW", 160), 0)).contains("Park"), "charge switch: no start out of Park");
+        check(ChargeSwitch.startBlocked(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 162).set("TARGET_SOC_SLOW", 160).set("MICOM_GEAR_P", 1), 0)).contains("limit"), "charge switch: no start at the limit");
+        check(ChargeSwitch.startBlocked(Decoder.decode(driving(), 0)) != null, "charge switch: no start while driving");
         ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(80, 100));
         check(ch.none(), "resume: nothing to send when the limits are already back");
     }

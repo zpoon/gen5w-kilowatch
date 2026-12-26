@@ -87,7 +87,7 @@ It's off until you switch on both of these in the car:
 - **Settings > Remote access > Page for your phone > Let the page stop a charge**
 - **Settings > Changing settings > Let Kilowatch change charge settings**
 
-Stop lowers the charge limit so the car ends the charge itself. That works above 50%, the car's lowest limit. Resume puts your limits back.
+Stop ends the charge and leaves your limits alone; Resume starts it again. On DC, or if the car doesn't take that, Kilowatch lowers the charge limit instead, which works above 50%, the car's lowest limit. Resume then puts your limits back.
 
 ## Reach it away from home
 

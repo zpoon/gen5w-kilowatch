@@ -241,6 +241,43 @@ block has another layout. Only while DC charging; nothing on AC.
 On screen (mockup, 2026-12-15): a second line on the DC session's curve, "battery would accept",
 and a note such as "charger was limiting from 45% to 80%" where the two stay apart.
 
+## requestImmediatelyCharging(int whereFrom, int reqType, int reqData): stop an AC charge, start it again (2026-12-26)
+
+Reviewed and built on the owner's OK, for 0.2.0 (`core/ChargeSwitch`, `ChargeNow`, `CarWriter.stop`/`resume`). Not yet on a car by us; the lead
+came from the owner. Read from the Ioniq 5 US 260903 firmware: the telematics CAN service (`tm_hscan_service`, `TM_HSCANServiceEV` in `com.infobank`)
+and the car's telematics app (`HKMC_TAppService`: `RemoteControlImmediatelyChargeMgr` and its cancel counterpart).
+
+- What the service does with it (no check of the caller; it picks the EV or the hybrid version itself):
+
+  | Call | Signals it sets |
+  |---|---|
+  | `(1, 1, 0)` stop | charge control 0, charge cancel 1 |
+  | `(0, 1, 0)` release | charge control 0, charge cancel 0 |
+  | `(x, 0, ratio)` start | charge cancel 0, charge control 1, immediate mode 1, immediate data = ratio |
+
+- `ratio`: 40-100 % as 0-60; anything else goes out as 0, so **40 %**. The app sends the phone's figure in Korea only, 100 everywhere else.
+- The app's stop: `(1, 1, 0)`, up to 60 s for its charging status to change, 2 s more, then `(0, 1, 0)`; the release goes out after a failure too. That
+  status is made from `StdCha`, which for us is the plug, not the charging, so we go by `CHG_STS` and the AC power instead.
+- The service releases by itself when a charge has finished, 90 s after some charger faults, and when the car is switched off.
+- The app's start, only with the power on, not at a fast charger, an AC cable in, the charger ready, in Park and no battery fault. Its stop only
+  checks the power.
+- Kilowatch: only those three requests (`ChargeSwitch.ok`, checked again right before sending); a start only with a ratio of 50-100, the owner's own AC
+  limit as read, plugged in on AC, in Park and below that limit. "Allow changes" on; from the phone page or the server only with "Let the page stop a charge" too.
+- Stop on AC: cancel; two readings in a row that say it isn't charging (up to 32 s); 2 s; release; 8 s to see that it stays off. If the car doesn't
+  stop, or goes on after the release: the old way, by the limit (above 50 %). DC always by the limit.
+- The release is always sent: `cancelSent` is saved before the cancel goes out and `Monitor` takes a left-over one back (`releaseLeft`), also with changes off.
+- Charging that goes on by itself later (a minute of it) ends our stop, with a toast and a line in `commands.log`; until unplugged the next stop is by the limit.
+- Unplugged while stopped: forgotten, nothing sent, so the next plug-in charges as usual.
+- What it can do wrong: a cancel left standing could keep the car from charging (hence the release); a start could go past the owner's limit if the car
+  takes the ratio over it (hence the limit as the ratio, and the limits read back).
+- TO CHECK on a car: that it stops; that it stays stopped after the release, also inside an off-peak window; that Resume starts it, outside an off-peak
+  window too, and ends at the limit; that the limits read the same after; stop below 50 %; whether DC takes it.
+
+### setTargetSOCext (2026-12-26)
+
+The owner's lead, tested by someone on a car: `(ac * 2, dc * 2, gps, winter)`, 255 = leave alone. It's what `setTargetSOC` calls with 255, 255
+(above), so Kilowatch's limits already go through it. Not used directly: the gps limit and winter mode aren't settings we offer.
+
 ## Stopping a charge from the remote page
 
 Asked for by the owner (2026-12-07). Uses `setTargetSOC` (above), nothing new: the limit of
@@ -250,7 +287,9 @@ puts them back. Below 50 % (the car's lowest limit) it can't stop, and says so. 
 "allow changes" and its own switch on, from a logged-in page, with our own header and same
 origin (a page on another site can't send it), logged with the sender's address.
 
-`setChgStopSta(1)` is the car's own stop (above); not used until a log shows the car
+Since 0.2.0 an AC charge is stopped with `requestImmediatelyCharging` first (above); this is what DC gets, and AC when that doesn't take.
+
+`setChgStopSta(1)` is the EV app's own stop (above); not used until a log shows the car
 offering it.
 
 The same stop is on the car's own screen (2026-12-18): a "Stop charging" button on the Charging

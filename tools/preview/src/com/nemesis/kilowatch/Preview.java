@@ -321,6 +321,15 @@ public final class Preview {
             v.show("Stopping the charge", st, 5000);
             shot(v, out, "1c-stop-popup");
             v.popupTitle = null;
+            // stopped with the car's own request: Resume first, on the Plan page too
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("stoppedNow", true).apply();
+            Monitor.latest = Decoder.decode(ac().set("DISPLAY_SOC", 126).set("CHG_STS", 0).set("OBC_ACPWRDIS", 0), now);
+            shot(v, out, "1g-stopped");
+            v.page = 1; shot(v, out, "1h-stopped-plan"); v.page = 0;
+            java.util.List<String> dn = new java.util.ArrayList<String>();
+            dn.add("Charging stopped at 63%. Your limits stay as they are.");
+            v.show("Stopping the charge", dn, 5000); shot(v, out, "1i-stopped-popup"); v.popupTitle = null;
+            ctx.getSharedPreferences("settings", 0).edit().putBoolean("stoppedNow", false).apply();
             v.page = savedPage;
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();

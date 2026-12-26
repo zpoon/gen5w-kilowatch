@@ -151,7 +151,8 @@ final class Cloud implements Runnable {
     private void run(String url, String token, String id, String kind) throws IOException {
         String msg = "stop".equals(kind) ? CarWriter.stop(app, "the cloud page")
             : "resume".equals(kind) ? CarWriter.resume(app, "the cloud page") : "Unknown request.";
-        boolean ok = msg.startsWith("Limit lowered") || msg.startsWith("Limits back");
+        boolean ok = msg.startsWith("Limit lowered") || msg.startsWith("Limits back")
+            || msg.startsWith("Charging stopped") || msg.startsWith("Charging again") || msg.startsWith("The charge has ended");
         post(url + "/api/car/ack", "{\"id\":" + id + ",\"ok\":" + ok + ",\"message\":\"" + esc(msg) + "\"}", token);
     }
 

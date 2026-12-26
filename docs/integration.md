@@ -54,7 +54,7 @@ Call it off the UI thread: the first query may have to start Kilowatch.
 | `title`, `line` | Two short lines for a card, like "Charges at 2:10 AM" and "To 80% by 6:30 AM" |
 | `full_charge` | `none`, `once` or `monthly` |
 | `precondition` | `off`, `starting`, `on` or `stopping` |
-| `stopped` | A charge was stopped from Kilowatch by lowering the limit |
+| `stopped` | A charge was stopped from Kilowatch, until it's resumed or the car is unplugged (`manages.limit_ac` is true if that lowered a limit) |
 | `changes_allowed` | The owner lets Kilowatch change charge settings |
 | `live` | The car was read in the last minute. The fields below are only there when it's true |
 | `battery`, `limit_ac`, `limit_dc`, `plugged`, `charging`, `fast`, `power_kw`, `power_estimated`, `minutes_left` | The charge |
