@@ -8,7 +8,7 @@ From ccNC 2.1.2.1, Kilowatch shows up in ccNC by itself, through [ccNC's extensi
 
 | | |
 |---|---|
-| **Widgets** (Home, Quick Control) | **EV Charging:** the level, what the charge is doing or when it starts, with buttons for Precondition, 100% Once and Skip Tonight. **Energy Use:** what the car uses now, and this drive's efficiency |
+| **Widgets** (Home, Quick Control) | **EV Charging:** the level, what the charge is doing or when it starts, with buttons for Warm Up (the battery), 100% Once and Skip Plan (tonight's). **Energy Use:** what the car uses now, and this drive's efficiency |
 | **Steps** | Precondition Battery (On/Off), Full Charge Once (On/Off), Skip Smart Charging Tonight |
 | **Conditions** | Smart Charging Is Waiting, Charge Limit Is Reached, Battery Is Cold (below 50°F / 10°C), Battery Is Being Warmed, Full Charge Is Set |
 | **Triggers** | Charge Finished, Charge Stopped Early |
