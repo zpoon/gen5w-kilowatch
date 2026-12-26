@@ -6,10 +6,10 @@ Owner's call, 2026-12-23. Not built. Today MQTT only publishes; this would be it
 
 ## How
 
-- The same path as the remote page: `CarWriter.stop` / `resume` (`core/Stop`, the reviewed `setTargetSOC`). No new setter.
+- The same path as the remote page: `CarWriter.stop` / `resume` (since 0.2.0 on AC the car's own stop and start, `core/ChargeSwitch`; else `core/Stop`). No new setter.
 - Two Home Assistant buttons by discovery (`homeassistant/button/kilowatch_stop|resume/config`), command topic `<topic>/command`,
   payload `stop` or `resume` exactly; anything else is ignored.
-- The answer ("Limit lowered to 70 %...", or why not) as a sensor, and `stopped` in the status so a card can show Resume.
+- The answer ("Charging stopped at 70 %...", or why not) as a sensor, and `stopped` in the status so a card can show Resume.
 - `core/Mqtt` needs SUBSCRIBE, reading incoming PUBLISH, PINGREQ, and a last will for availability (`<topic>/available`: online/offline).
   One thread reads and writes today, with a 5 s read timeout; keep-alive is met only by publishing.
 
@@ -27,8 +27,7 @@ Owner's call, 2026-12-23. Not built. Today MQTT only publishes; this would be it
 
 - The head unit is often off during a charge: then the buttons are unavailable. For cheap hours, the car's own off-peak schedule or
   Smart charging is the right tool.
-- A charge can't be stopped below 50 %, the car's lowest limit.
-- A stop is a lowered limit. It goes back on Resume, or by itself after unplugging (as with the remote page), if the head unit is awake then.
+- On DC, or if the car doesn't take the stop: not below 50 %, the car's lowest limit, and the stop is a lowered limit. It goes back on Resume, or by itself after unplugging (as with the remote page), if the head unit is awake then.
 
 ## To test
 

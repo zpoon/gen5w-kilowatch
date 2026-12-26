@@ -133,6 +133,124 @@ public class SmartSim {
         HevSource.f.put("TARGET_SOC_QUICK", 160);
     }
 
+    /** stopping a charge and starting it again (CarWriter, ChargeSwitch) */
+    static void stopStart(Context c, SharedPreferences sp) throws Exception {
+        Map<String, Integer> f = HevSource.f;
+        Map<String, Integer> was = new HashMap<String, Integer>(f);
+        Thread.sleep(1500);   // the preconditioning commands from the last test are still going out
+        f.put("STD_CHA", 1); f.put("DISPLAY_SOC", 70); f.put("MICOM_GEAR_P", 1); f.put("TARGET_SOC_SLOW", 160); f.put("TARGET_SOC_QUICK", 180);
+        f.remove("FAST_CHARGING"); f.remove("EV_RDY");
+        ChargeNow.on(true); HevSource.sent.clear();
+        String r = CarWriter.stop(c, "test", true);
+        check(HevSource.sent.toString().equals("[charge 1,1,0, charge 0,1,0]") && r.startsWith("Charging stopped at 35%") && CarWriter.cancelled(c) && !CarWriter.limited(c)
+            && !sp.getBoolean("cancelSent", false), "stop at 35%: asked, taken back, limits untouched: " + r + " " + HevSource.sent);
+        HevSource.sent.clear();
+        r = CarWriter.resume(c, "test");
+        check(HevSource.sent.toString().equals("[charge 1,0,80]") && r.startsWith("Charging again, to 80%") && !CarWriter.stopped(c), "resume: a start, to the owner's limit: " + r);
+
+        ChargeNow.car = ChargeNow.DEAF; HevSource.sent.clear();
+        r = CarWriter.stop(c, "test", true);
+        check(HevSource.sent.toString().equals("[charge 1,1,0, charge 0,1,0]") && !ChargeNow.cancel && r.contains("didn't stop") && !CarWriter.stopped(c), "not taken at 35%: taken back, and said: " + r);
+        f.put("DISPLAY_SOC", 127); HevSource.sent.clear();
+        r = CarWriter.stop(c, "test", true);
+        check(HevSource.sent.toString().equals("[charge 1,1,0, charge 0,1,0, setTargetSOC 120/255]") && r.startsWith("Limit lowered to 60%") && CarWriter.limited(c) && !CarWriter.cancelled(c), "not taken at 63%: the limit does it: " + r);
+        ChargeNow.on(false); HevSource.sent.clear();
+        CarWriter.resume(c, "test");
+        check(HevSource.sent.toString().equals("[setTargetSOC 160/255]") && !CarWriter.stopped(c), "then resume puts the limits back only");
+
+        ChargeNow.car = ChargeNow.GOES_ON; ChargeNow.on(true); HevSource.sent.clear();
+        r = CarWriter.stop(c, "test", true);
+        check(r.startsWith("Limit lowered") && !CarWriter.cancelled(c) && f.get("TARGET_SOC_SLOW") == 120, "goes on once the request is gone: the limit does it: " + r);
+        CarWriter.resume(c, "test");
+
+        // the service can't be reached: the limit does it, and the release is kept in mind until it goes out
+        ChargeNow.car = ChargeNow.GONE; ChargeNow.on(true); HevSource.sent.clear();
+        r = CarWriter.stop(c, "test", true);
+        check(r.startsWith("Limit lowered") && sp.getBoolean("cancelSent", false), "service gone: " + r);
+        CarWriter.resume(c, "test");
+        ChargeNow.car = ChargeNow.OBEYS; HevSource.sent.clear();
+        CarWriter.releaseLeft(c); Thread.sleep(300);
+        check(HevSource.sent.toString().equals("[charge 0,1,0]") && !sp.getBoolean("cancelSent", false), "a request left over is taken back: " + HevSource.sent);
+        CarWriter.releaseLeft(c); Thread.sleep(100);
+        check(HevSource.sent.size() == 1, "once");
+
+        // unplugged while stopped: over, and nothing sent
+        ChargeNow.on(true); CarWriter.stop(c, "test", true); HevSource.sent.clear();
+        f.put("STD_CHA", 0);
+        CarWriter.resume(c, "unplugging after a stop", true);
+        check(HevSource.sent.isEmpty() && !CarWriter.stopped(c), "unplugged while stopped: nothing is sent, no charge at the next plug-in");
+
+        // charging goes on by itself later: the stop is over, and the next one is by the limit, until unplugged
+        f.put("STD_CHA", 1); ChargeNow.on(true); CarWriter.stop(c, "test", true); ChargeNow.on(true);
+        check(!CarWriter.goesOn(c, Decoder.decode(new HevSource(), 1000)) && CarWriter.goesOn(c, Decoder.decode(new HevSource(), 62000)) && !CarWriter.stopped(c), "charging by itself for a minute: noticed");
+        HevSource.sent.clear(); r = CarWriter.stop(c, "test", true);
+        check(HevSource.sent.toString().equals("[setTargetSOC 120/255]"), "the next stop by the limit: " + HevSource.sent);
+        CarWriter.resume(c, "test");
+        f.put("STD_CHA", 0); ChargeNow.on(false); CarWriter.goesOn(c, Decoder.decode(new HevSource(), 70000));
+        check(!CarWriter.restarted, "unplugged: the car's own stop again next time");
+
+        // a limit under 50 % set by another app: read right, left alone, and put back by a full charge
+        f.put("TARGET_SOC_SLOW", 60); HevSource.sent.clear();
+        Snapshot lo = Decoder.decode(new HevSource(), 1);
+        check(lo.targetAc == 30, "a 30% limit reads as 30%, not 60%: " + lo.targetAc);
+        ChargePlan dcOnly = new ChargePlan(); dcOnly.dcLimit = 80;
+        CarWriter.send(c, new HevSource(), Changes.between(ChargePlan.fromCar(lo), dcOnly));
+        check(HevSource.sent.toString().equals("[setTargetSOC 255/160]") && f.get("TARGET_SOC_SLOW") == 60, "changing the DC limit leaves it alone: " + HevSource.sent);
+        f.put("TARGET_SOC_SLOW", 200); HevSource.sent.clear();
+        ChargePlan back = new ChargePlan(); back.acLimit = 30;
+        CarWriter.send(c, new HevSource(), Changes.between(ChargePlan.fromCar(Decoder.decode(new HevSource(), 1)), back));
+        check(f.get("TARGET_SOC_SLOW") == 60, "and it can be put back: " + HevSource.sent);
+        back.acLimit = 10; HevSource.sent.clear();
+        CarWriter.send(c, new HevSource(), Changes.between(ChargePlan.fromCar(Decoder.decode(new HevSource(), 1)), back));
+        check(HevSource.sent.isEmpty(), "10%: never sent");
+        f.put("TARGET_SOC_SLOW", 160); f.put("TARGET_SOC_QUICK", 180);
+
+        // a fast charger, changes off, and the remote switch
+        f.put("FAST_CHARGING", 1); f.put("CHG_STS", 1); f.put("DISPLAY_SOC", 150); HevSource.sent.clear();
+        CarWriter.stop(c, "test", true);
+        check(HevSource.sent.toString().equals("[setTargetSOC 255/140]"), "DC: by its limit only: " + HevSource.sent);
+        CarWriter.resume(c, "test");
+        f.remove("FAST_CHARGING"); f.put("STD_CHA", 1); ChargeNow.on(true); HevSource.sent.clear();
+        sp.edit().putBoolean("remoteStop", false).apply(); CarWriter.stop(c, "test");
+        sp.edit().putBoolean("allowChanges", false).apply(); CarWriter.stop(c, "test", true);
+        sp.edit().putBoolean("allowChanges", true).apply();
+        check(HevSource.sent.isEmpty(), "switched off: nothing sent");
+        f.clear(); f.putAll(was);
+    }
+
+    /** the V2L limit and Utility Mode as they're sent (CarWriter) */
+    static void carPower(Context c, SharedPreferences sp) throws Exception {
+        Map<String, Integer> f = HevSource.f;
+        HevSource.sent.clear();
+        f.put("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40); f.put("VCU_UTILMODUSMSTA", 1); f.put("EV_RDY", 1); f.put("MICOM_GEAR_P", 0);
+        String r = CarWriter.v2lLimit(c, 30);
+        check(HevSource.sent.toString().equals("[setV2XDischrgLimSocVal 60]") && r.equals("V2L stops at 30%"), "V2L limit: sent once, read back: " + r);
+        CarWriter.v2lLimit(c, 30);
+        check(HevSource.sent.size() == 1, "the same again: not sent");
+        for (int bad : new int[] { 10, 25, 90, 0, -20 }) CarWriter.v2lLimit(c, bad);
+        check(HevSource.sent.size() == 1, "a limit the car doesn't offer: never sent " + HevSource.sent);
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 1 && r.contains("Park"), "utility out of Park: nothing sent: " + r);
+        f.put("MICOM_GEAR_P", 1);
+        sp.edit().putBoolean("allowChanges", false).apply();
+        CarWriter.utility(c); CarWriter.v2lLimit(c, 50);
+        check(HevSource.sent.size() == 1, "changes off: neither is sent");
+        sp.edit().putBoolean("allowChanges", true).apply();
+        HevSource.deaf = true;
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 2 && r.contains("didn't turn it on"), "refused by the car: said: " + r);
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 3 && r.contains("doesn't show"), "the old refusal isn't taken for a new one: " + r);
+        HevSource.deaf = false;
+        r = CarWriter.utility(c);
+        check(HevSource.sent.get(3).equals("setUtilModeSet 2") && r.contains("is on"), "utility on: " + r);
+        r = CarWriter.utility(c);
+        check(HevSource.sent.size() == 4 && r.contains("already"), "on already: not sent again: " + r);
+        try { CarWriter.command(c, new HevSource(), "setUtilModeSet", false, new Class<?>[] { int.class }, 1); check(false, "utility off was sent"); }
+        catch (SecurityException e) { check(HevSource.sent.size() == 4, "any other Utility Mode value: refused"); }
+        for (String k : new String[] { "CHRG_V2XDISCHRGLIMSOCVAL_SYNC", "VCU_UTILMODUSMSTA", "VCU_UTILMODWRNMSGSTA", "EV_RDY", "MICOM_GEAR_P" }) f.remove(k);
+    }
+
     static StarKey.Answer ask(Context c, String action, boolean one, boolean on) throws Exception { return StarKey.answer(c, action, one, on); }
 
     /** what another app's routine asks for (StarKey.answer), and what it's told */
@@ -218,7 +336,13 @@ public class SmartSim {
         check(w.getString("line2").contains("while the car is on"), "ccNC: energy with the car off: " + w.m);
         s.driveW = 18000; s.climateW = 1500; s.electronicsW = 300; s.heaterW = 0; s.coolW = 0;
         w = x.call("ccnc.widget", "energy", null);
-        check("19.8 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
+        check("20 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
+        String[] kw = { "8100", "9.9 kW", "", "8240", "10 kW", "", "118200", "120 kW", "", "-10240", "8.4 kW", "Recovering", "-61800", "60 kW", "Recovering" };
+        for (int i = 0; i < kw.length; i += 3) {   // what a narrow tile on Home has room for
+            s.driveW = Integer.parseInt(kw[i]);
+            w = x.call("ccnc.widget", "energy", null);
+            check(kw[i + 1].equals(w.getString("value")) && kw[i + 2].equals(w.getString("line1")), "ccNC: energy, short enough for a tile: " + w.m);
+        }
         com.nemesis.kilowatch.core.ChargeEnd e = new com.nemesis.kilowatch.core.ChargeEnd(); e.complete = true;
         android.content.ContentResolver.fired.clear();
         CcncOffer.ended(c, e, true); CcncOffer.ended(c, e, false); Thread.sleep(300);
@@ -484,6 +608,8 @@ public class SmartSim {
             && !Monitor.took(Arrays.asList("The EV service isn't answering: nothing sent.")), "arrival: anything else is spelled out");
         elsewhere(c, sp, t + 3 * D, econ0, dep0);
         asked(c, sp);
+        stopStart(c, sp);
+        carPower(c, sp);
         offered(c, sp);
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");

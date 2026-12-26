@@ -51,6 +51,7 @@ public final class Snapshot {
     /** everything the car uses now (minus: more comes back than is used); NaN when any part isn't known */
     public float usingW() { return driveW + climateW + batteryCareW() + electronicsW; }
     public boolean utility;                // utility mode is on
+    public int utilityState, utilityWarn;  // CarPower.OFF/ON (0: not reported); CarPower.REFUSED after a refused try
     public boolean conditioning;           // the setting (EV settings › Battery conditioning)
     public boolean derated;                // the car says it's holding the charging power back (BCM_VCMS_CHGPWRDERATING != 0, while charging)
     public int portDoor;                   // the charge port door: 1 open, 2 closed (BCM_CDM_STATE, as the car's telematics app reads it), 0 not known

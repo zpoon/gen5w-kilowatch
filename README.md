@@ -13,7 +13,7 @@
 **Charging**
 - Live power, time left, charge limit and range, for AC, DC and V2L
 - Shows your own car: Ioniq 5, Ioniq 6 or EV6
-- Stop a charge with one button (above 50%)
+- Stop a charge and start it again with one button (DC: stop only, above 50%)
 - Open and close the charge port in Park
 - Pop-up when a charge ends, and an optional reminder to plug in
 - Charges that happen while the car is off are logged too
@@ -47,6 +47,8 @@
 - One-tap presets, and *100% once* for a trip
 - Settings and prices for each place you charge, sent automatically when you arrive
 - Up to six time-of-use rates per place
+- V2L: choose the battery level it stops at (20–80%)
+- Utility Mode: run the climate and electronics from the main battery while parked, until you press the power button
 
 **History**
 - Every charge with its energy, cost and power graph

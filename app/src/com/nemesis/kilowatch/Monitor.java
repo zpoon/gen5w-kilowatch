@@ -184,6 +184,8 @@ public final class Monitor extends Service {
         BatteryInfo.maybeAsk(fast, s.charging);   // battery temperature for the next sample
         PrecondControl.step(this, s);
         FullChargeControl.step(this, s);   // before places, so a place sent now keeps a full charge's 100 %
+        CarWriter.releaseLeft(this);
+        if (CarWriter.goesOn(this, s)) StarKey.toast(this, "Kilowatch: Charging started again after the stop.");
         resumeAfterStop(s);
         chargeEnded(s);
         geofence(s);

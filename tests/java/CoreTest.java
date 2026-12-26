@@ -74,7 +74,7 @@ public class CoreTest {
         Changes ch = Changes.between(car, want);
         check(ch.commands == Changes.LIMITS && ch.list.size() == 1 && "100%".equals(ch.list.get(0).from) && "83%".equals(ch.list.get(0).to),
             "changes: only the AC limit, 100% -> 83%");
-        check(ch.limitsRaw()[0] == 166 && ch.limitsRaw()[1] == 200, "changes: limits sent as half steps, DC kept (166, 200)");
+        check(ch.limitsRaw()[0] == 166 && ch.limitsRaw()[1] == 255, "changes: limits sent as half steps, DC left alone (166, 255)");
 
         want = new ChargePlan();
         want.weekday = new int[] { 22 * 60 + 10, 6 * 60 };
@@ -157,13 +157,27 @@ public class CoreTest {
         ChargePlan p = Stop.plan(s);
         check(p != null && p.acLimit == 60 && p.dcLimit == -1, "stop: AC limit to 60% at 63.5%, DC left alone");
         Changes ch = Changes.between(ChargePlan.fromCar(s), p);
-        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 120 && ch.limitsRaw()[1] == 200, "stop: one setTargetSOC (120, 200)");
+        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 120 && ch.limitsRaw()[1] == 255, "stop: one setTargetSOC (120, 255: DC as it is)");
         check(Stop.plan(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)) == null
-            && Stop.why(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)).contains("below 50%"), "stop: refused below 50% (the lowest limit)");
+            && Stop.limitWhy(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)).contains("below 50%"), "stop: refused below 50% (the lowest limit)");
         check(Stop.plan(Decoder.decode(driving(), 0)) == null && Stop.why(Decoder.decode(driving(), 0)).contains("isn't charging"), "stop: refused when not charging");
         Snapshot dc = Decoder.decode(realAc().set("FAST_CHARGING", 1).set("DISPLAY_SOC", 150).set("TARGET_SOC_QUICK", 180), 0);
         p = Stop.plan(dc);
         check(p != null && p.dcLimit == 70 && p.acLimit == -1, "stop: on DC, the DC limit (75% -> 70%)");
+        // the car's own stop and start (ChargeSwitch): three requests, nothing else
+        int sent = 0;
+        for (int a = -1; a <= 3; a++) for (int b = -1; b <= 3; b++) for (int r = -5; r <= 260; r++) if (ChargeSwitch.ok(a, b, r)) sent++;
+        check(sent == 2 + 61 && ChargeSwitch.ok(1, 1, 0) && ChargeSwitch.ok(0, 1, 0) && ChargeSwitch.ok(1, 0, 80) && !ChargeSwitch.ok(1, 0, 0) && !ChargeSwitch.ok(1, 0, 39),
+            "charge switch: cancel, release, start at 40-100%, and nothing else");
+        Snapshot low = Decoder.decode(realAc().set("DISPLAY_SOC", 60), 0);
+        check(ChargeSwitch.canStop(low) && Stop.why(low) == null, "charge switch: stops at 30%, where the limit can't");
+        check(!ChargeSwitch.canStop(dc) && Stop.why(dc) == null, "charge switch: not on DC, the limit does that");
+        check(!ChargeSwitch.known(Decoder.decode(new Fake(), 0)), "charge switch: a car that says nothing isn't taken for stopped");
+        Snapshot st = Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 127).set("TARGET_SOC_SLOW", 160).set("MICOM_GEAR_P", 1), 0);
+        check(ChargeSwitch.startBlocked(st) == null, "charge switch: start plugged in, in Park, below the limit: " + ChargeSwitch.startBlocked(st));
+        check(ChargeSwitch.startBlocked(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 127).set("TARGET_SOC_SLOW", 160), 0)).contains("Park"), "charge switch: no start out of Park");
+        check(ChargeSwitch.startBlocked(Decoder.decode(notCharging(realAc()).set("DISPLAY_SOC", 162).set("TARGET_SOC_SLOW", 160).set("MICOM_GEAR_P", 1), 0)).contains("limit"), "charge switch: no start at the limit");
+        check(ChargeSwitch.startBlocked(Decoder.decode(driving(), 0)) != null, "charge switch: no start while driving");
         ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(80, 100));
         check(ch.none(), "resume: nothing to send when the limits are already back");
     }
@@ -212,7 +226,7 @@ public class CoreTest {
         p = f.step(at, now + 20 * FullCharge.DAY, false);
         check(p != null && p.acLimit == 100 && p.dcLimit == -1 && f.kind == FullCharge.MONTHLY, "monthly: due after 30 days, AC limit only");
         ch = Changes.between(ChargePlan.fromCar(at), p);
-        check(ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 180, "monthly: DC limit left at 90%");
+        check(ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 255, "monthly: DC limit left at 90%");
         ChargePlan home = new ChargePlan(); home.name = "Home"; home.acLimit = 70; home.dcLimit = 80;
         ChargePlan kept = f.keep(home);
         check(kept.acLimit == 100 && kept.dcLimit == 80 && f.prevAc == 70 && home.acLimit == 70, "monthly: a place on arrival keeps 100% and becomes the limit to go back to");
@@ -819,7 +833,7 @@ public class CoreTest {
     static void limitUnits() {
         check(Decoder.percent(200) == 100 && Decoder.percent(160) == 80 && Decoder.percent(100) == 50,
             "limits: the car's half steps, 100 is 50 %: " + Decoder.percent(100));
-        check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
+        check(Decoder.percent(161) == 80 && Decoder.percent(60) == 30 && Decoder.percent(99) == 49 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
     }
 
     static Snapshot dr(long t, boolean on, float km, int m, int cl, int el, int soc2) {
@@ -1711,6 +1725,27 @@ public class CoreTest {
         check(Skin.pack("not json", base)[1] == 2 && Skin.pack("{\"colors\":{\"background\":[]}}", base)[1] == 2, "a broken one: neither");
     }
 
+    /** the V2L limit and Utility Mode (core/CarPower): what may be sent, and when */
+    static void carPower() {
+        int good = 0;
+        for (int raw = -300; raw < 600; raw++) if (CarPower.limitRaw(raw)) { good++; if (raw < 40 || raw > 160 || raw % 20 != 0) check(false, "V2L limit " + raw); }
+        check(good == 7, "V2L limit: only 20 to 80 % in tens (" + good + ")");
+        Snapshot s = Decoder.decode(driving().set("VCU_UTILMODUSMSTA", 1).set("MICOM_GEAR_P", 1), 0);
+        check(s.v2lStopSoc == 20 && s.carOn && s.park && s.utilityState == CarPower.OFF, "V2L limit and Utility Mode read");
+        check(CarPower.limitBlocked(s, true) == null && CarPower.limitBlocked(s, false).contains("off"), "V2L limit: only while changes are allowed");
+        check(CarPower.limitBlocked(null, true) != null && CarPower.limitBlocked(Decoder.decode(driving().set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 0), 0), true) != null
+            && CarPower.limitBlocked(Decoder.decode(driving().set("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 255), 0), true) != null, "V2L limit: not on a car that doesn't report one, or asleep");
+        s.soc = 40;
+        check(CarPower.limitNote(s, 30).isEmpty() && CarPower.limitNote(s, 50).contains("won't start"), "V2L limit above the level: said beforehand");
+        check(CarPower.limitDone(30, 30).equals("V2L stops at 30%") && CarPower.limitDone(30, 20).contains("shows 20%"), "V2L limit: what the car shows, not what was sent");
+        check(CarPower.utilityBlocked(s, true) == null && CarPower.utilityBlocked(s, false).contains("off"), "utility: READY, in Park, allowed");
+        s.park = false; check(CarPower.utilityBlocked(s, true).contains("Park"), "utility: not out of Park"); s.park = true;
+        s.carOn = false; check(CarPower.utilityBlocked(s, true).contains("READY"), "utility: not without READY"); s.carOn = true;
+        s.utilityState = 0; check(CarPower.utilityBlocked(s, true) != null && CarPower.utilityBlocked(null, true) != null, "utility: not on a car that doesn't report it");
+        s.utilityState = 2; check(CarPower.utilityBlocked(s, true).contains("already"), "utility: not twice");
+        check(CarPower.utilityDone(2, 0).contains("power button") && CarPower.utilityDone(1, 2).contains("didn't") && CarPower.utilityDone(1, 0).contains("doesn't show"), "utility: how it went");
+    }
+
     /** what other apps are told (core/Shared) */
     static void shared() {
         TimeZone tz = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
@@ -1740,6 +1775,7 @@ public class CoreTest {
         handover();
         skin();
         shared();
+        carPower();
         racer();
         privacy();
         trips();

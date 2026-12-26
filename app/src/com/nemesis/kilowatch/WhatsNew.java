@@ -14,6 +14,8 @@ final class WhatsNew {
     static final String ID = "0.2.0";
     static final String[] LINES = {
         "Works with ccNC: its theme, full screen. ccNC 2.1.2.1 adds widgets.",
+        "Stop an AC charge at any level, limits untouched, and resume it.",
+        "V2L limit and Utility Mode, on the Plan page.",
         "Regular trips: what each one usually takes (History > Trips).",
         "Backups to a USB drive or your own server (Settings > Backup).",
         "Clearer drive and charge pages: green is better than your usual.",

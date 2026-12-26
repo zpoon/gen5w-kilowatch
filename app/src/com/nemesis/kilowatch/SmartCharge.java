@@ -470,6 +470,7 @@ final class SmartCharge {
         int forL = p.getInt("smartFor", -1);
         String at = p.getString("smartPlace", "");
         if (a == null || !p.contains("smartPrev") || forL <= 0 || at.isEmpty() || s.time < a.ready) return;
+        if (CarWriter.cancelled(c)) return;   // the owner stopped it: not the charger's doing
         int want = s.targetAc > 0 ? Math.min(forL, s.targetAc) : forL;   // a limit lowered since (a stop) counts
         if (s.soc >= want - MISS_MARGIN) return;
         p.edit().putString("smartPaused:" + at, s.time + "," + Math.round(s.soc) + "," + want).apply();

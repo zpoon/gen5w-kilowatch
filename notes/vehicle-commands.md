@@ -28,8 +28,12 @@ to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
 - The car's EV app sets one limit at a time with `setTargetSOCext(ac, 0xff, 0xff, 0xff)` /
   `(0xff, dc, 0xff, 0xff)` (value `round(pct / 0.5)`), and winter mode on its own with
   `(0xff, 0xff, 0xff, mode)`. Same packet; sending both as read is equivalent.
-- Kilowatch: sends both limits every time (the untouched one as read), only 50–100 %
-  (`CarWriter` refuses anything else), as `pct * 2`.
+- Kilowatch (since 0.2.0): only the limit that changes, `pct * 2`, and 0xff for the other, as the car's EV app does (before: both, the other as read). Its
+  screens offer 50–100 %, as the car's; `CarWriter` takes 20–100, only so that a lower one set by another app can be put back.
+- Under 50 % (the owner's lead, 2026-12-26): it can be set. The service checks nothing, and the car's EV app (`a/f.smali`) leaves its own figure as it was
+  for anything outside 50–100, so its screen goes on showing the old limit; it doesn't correct it. Until 0.2.0 Kilowatch read such a limit double
+  (60 = 30 % as 60 %). Offering them, or stopping DC with one, isn't done: a limit left behind (the head unit off, Kilowatch uninstalled) couldn't be
+  seen or explained on the car's screen. TO CHECK on a car: that the car keeps to it, on AC and DC.
 - Open: the car's own screen steps by 10 %. Whether the car keeps a 1 % step (e.g. 83 %)
   is shown by the read-back ("the car now shows ..."). If it rounds, we'll step by 10 %.
 
@@ -241,6 +245,43 @@ block has another layout. Only while DC charging; nothing on AC.
 On screen (mockup, 2026-12-15): a second line on the DC session's curve, "battery would accept",
 and a note such as "charger was limiting from 45% to 80%" where the two stay apart.
 
+## requestImmediatelyCharging(int whereFrom, int reqType, int reqData): stop an AC charge, start it again (2026-12-26)
+
+Reviewed and built on the owner's OK, for 0.2.0 (`core/ChargeSwitch`, `ChargeNow`, `CarWriter.stop`/`resume`). Not yet on a car by us; the lead
+came from the owner. Read from the Ioniq 5 US 260903 firmware: the telematics CAN service (`tm_hscan_service`, `TM_HSCANServiceEV` in `com.infobank`)
+and the car's telematics app (`HKMC_TAppService`: `RemoteControlImmediatelyChargeMgr` and its cancel counterpart).
+
+- What the service does with it (no check of the caller; it picks the EV or the hybrid version itself):
+
+  | Call | Signals it sets |
+  |---|---|
+  | `(1, 1, 0)` stop | charge control 0, charge cancel 1 |
+  | `(0, 1, 0)` release | charge control 0, charge cancel 0 |
+  | `(x, 0, ratio)` start | charge cancel 0, charge control 1, immediate mode 1, immediate data = ratio |
+
+- `ratio`: 40-100 % as 0-60; anything else goes out as 0, so **40 %**. The app sends the phone's figure in Korea only, 100 everywhere else.
+- The app's stop: `(1, 1, 0)`, up to 60 s for its charging status to change, 2 s more, then `(0, 1, 0)`; the release goes out after a failure too. That
+  status is made from `StdCha`, which for us is the plug, not the charging, so we go by `CHG_STS` and the AC power instead.
+- The service releases by itself when a charge has finished, 90 s after some charger faults, and when the car is switched off.
+- The app's start, only with the power on, not at a fast charger, an AC cable in, the charger ready, in Park and no battery fault. Its stop only
+  checks the power.
+- Kilowatch: only those three requests (`ChargeSwitch.ok`, checked again right before sending); a start only with a ratio of 40-100, the owner's own AC
+  limit as read, plugged in on AC, in Park and below that limit. "Allow changes" on; from the phone page or the server only with "Let the page stop a charge" too.
+- Stop on AC: cancel; two readings in a row that say it isn't charging (up to 32 s); 2 s; release; 8 s to see that it stays off. If the car doesn't
+  stop, or goes on after the release: the old way, by the limit (above 50 %). DC always by the limit.
+- The release is always sent: `cancelSent` is saved before the cancel goes out and `Monitor` takes a left-over one back (`releaseLeft`), also with changes off.
+- Charging that goes on by itself later (a minute of it) ends our stop, with a toast and a line in `commands.log`; until unplugged the next stop is by the limit.
+- Unplugged while stopped: forgotten, nothing sent, so the next plug-in charges as usual.
+- What it can do wrong: a cancel left standing could keep the car from charging (hence the release); a start could go past the owner's limit if the car
+  takes the ratio over it (hence the limit as the ratio, and the limits read back).
+- TO CHECK on a car: that it stops; that it stays stopped after the release, also inside an off-peak window; that Resume starts it, outside an off-peak
+  window too, and ends at the limit; that the limits read the same after; stop below 50 %; whether DC takes it.
+
+### setTargetSOCext (2026-12-26)
+
+The owner's lead, tested by someone on a car: `(ac * 2, dc * 2, gps, winter)`, 255 = leave alone. It's what `setTargetSOC` calls with 255, 255
+(above), so Kilowatch's limits already go through it. Not used directly: the gps limit and winter mode aren't settings we offer.
+
 ## Stopping a charge from the remote page
 
 Asked for by the owner (2026-12-07). Uses `setTargetSOC` (above), nothing new: the limit of
@@ -250,7 +291,9 @@ puts them back. Below 50 % (the car's lowest limit) it can't stop, and says so. 
 "allow changes" and its own switch on, from a logged-in page, with our own header and same
 origin (a page on another site can't send it), logged with the sender's address.
 
-`setChgStopSta(1)` is the car's own stop (above); not used until a log shows the car
+Since 0.2.0 an AC charge is stopped with `requestImmediatelyCharging` first (above); this is what DC gets, and AC when that doesn't take.
+
+`setChgStopSta(1)` is the EV app's own stop (above); not used until a log shows the car
 offering it.
 
 The same stop is on the car's own screen (2026-12-18): a "Stop charging" button on the Charging
@@ -311,7 +354,7 @@ sent on the car's network. A press then runs the Precondition toggle, with its u
 
 ## Not called
 
-Everything else, among them `setV2LMode`, `setV2XDischrgLimSocVal`, `setV2XInstantRun`,
+Everything else, among them `setV2LMode`, `setV2XInstantRun`,
 `setBattCondEvStationFlag`, `setBattCondEvStationType`, `setPnCModeSta`, `setQckChrgCustom`,
 `setMaxPowerModVal`, `setSchedUpdate`, `setChgStopSta`, `setVCMSCurrent`, `setEVReset`,
 `setDepartTime` (PHEV), `reqChargingTimeInfo`, and the USM settings the EV app sets
@@ -381,3 +424,38 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   whether a departure set this way changes when the car charges (the car's own departure-time
   charging) alongside the off-peak window Smart charging sets; both aim at the same time.
 
+## setV2XDischrgLimSocVal(int limSoc): the level V2L stops at (2026-12-26)
+
+Reviewed and built on the owner's OK (`CarPower`, `CarWriter.v2lLimit`; Plan > V2L and Utility Mode). Not yet on a car.
+
+- Service (`HEVService`, 260903): logs, packet `0xc5a`, one byte, the value unchanged; after 120 ms `0xc5a` again with 0xff
+  ("to Invalid"), the end of the request, as for the others of this kind. No check of the caller or the value.
+- The car's EV app: one setting id (0x34), `a/a/c.i`: `setV2XDischrgLimSocVal(round(pct / 0.5))`, so half steps; its slider
+  gives tens only (`position * 10`), and it takes 20 to 80 as valid. It also sends 40 (20 %) by itself, with the ignition on,
+  when the car reports a value outside that. The owner's manuals say the same: 20 to 80 %, V2L is cut off at the limit.
+- Read back: `CHRG_V2XDISCHRGLIMSOCVAL_SYNC` (0x4c). 40 in all 5,234 readings of owners' logs with the car awake, 0 asleep.
+- What it can do: end V2L that's running (a limit at or above the level), or let it drain the battery to 20 %, the car's own
+  lowest. It doesn't start V2L, touch charging or change anything about driving.
+- Rules: 20-80 in tens only, checked again right before sending (`CarWriter.command`); only with "allow changes" on; only on a
+  car that reports a limit now; only on "Send", never from a place, a routine or the remote page; the sheet says beforehand when
+  the limit is above the level.
+- Not handled: with V2G on (some regions), the car's app wants the charge limit at least 20 % above this one. No car seen has it.
+- TO CHECK on a car: that it's taken, also with READY off.
+
+## setUtilModeSet(int mode): Utility Mode (2026-12-26)
+
+Reviewed and built on the owner's OK (`CarPower`, `CarWriter.utility`, same sheet). Not yet on a car by us; ccNC's settings app
+(MIT) sends the same call.
+
+- Service: logs, packet `0xc5d`, one byte; after 120 ms `0xc5d` with 0 ("to Default"). No check of the caller or the value.
+- The car's EV app: its button (`ui/ev_settings/l`) sends 2, only while the car reports 1 (off). While it's on the button
+  is disabled: there's no "off" to send. Only the power button ends it (owner's manual too).
+- Read back: `VCU_UTILMODUSMSTA` (0x50): 1 off, 2 on, 0 not reported. `VCU_UTILMODWRNMSGSTA` (0x51): 2 = refused, conditions not
+  met; it can stay at 2 after a refused try, so one that was there before doesn't count (as ccNC found).
+- The car's own conditions (manual): READY, Park, a working parking brake. It then sets the parking brake, locks the gear in Park
+  and READY goes out. So it can't take effect while driving, and the car decides, not us.
+- What it can do: use the battery until someone ends it. The manual doesn't say at what level it stops by itself: TO CHECK.
+- Rules: only the value 2, checked again right before sending; READY, Park and a reported "off", read fresh; "allow changes" on;
+  two taps within 5 s; never from a routine, the star key, a place, the phone page, the server or Home Assistant.
+- Preconditioning isn't offered in it (`Precondition.blocked`), and READY going out ends one that's running, as before.
+- TO CHECK on a car: how `EV_RDY` reads in it, as the drive log and the Charging page's words go by it.

@@ -32,6 +32,7 @@ final class Share {
         x.limit = (pend & SmartCharge.LIMIT) != 0;
         x.departure = (pend & SmartCharge.DEP) != 0;
         x.stopped = CarWriter.stopped(c);
+        x.lowered = CarWriter.limited(c);
         x.precondition = PrecondControl.state.phase.name().toLowerCase(java.util.Locale.US);
         FullCharge f = FullChargeControl.get(c);
         if (f.active() || f.once) x.fullCharge = f.active() && f.kind != FullCharge.ONCE ? "monthly" : "once";

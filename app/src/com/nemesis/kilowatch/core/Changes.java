@@ -86,8 +86,11 @@ public final class Changes {
             + (d.defrost ? " · defrost" : "");
     }
 
-    /** the AC and DC limits in the car's own units (0.5 % steps: 200 = 100 %) for setTargetSOC */
+    /** setTargetSOC: "leave this one as it is", as the car's EV app sends for the limit that wasn't changed */
+    public static final int KEEP = 255;
+
+    /** the AC and DC limits in the car's own units (0.5 % steps: 200 = 100 %) for setTargetSOC; only one that changes is sent */
     public int[] limitsRaw() {
-        return new int[] { result.acLimit * 2, result.dcLimit * 2 };
+        return new int[] { result.acLimit == car.acLimit ? KEEP : result.acLimit * 2, result.dcLimit == car.dcLimit ? KEEP : result.dcLimit * 2 };
     }
 }
