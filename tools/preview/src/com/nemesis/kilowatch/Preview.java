@@ -572,7 +572,9 @@ public final class Preview {
             tap(v, 1200, 160); say("a trip opens", v.trip != null); shot(v, out, "22b-trip");
             v.height = 640; shot(v, out, "tb-trip"); v.height = 720;
             tap(v, 1800, 400); say("its last drive opens", v.drive != null); shot(v, out, "22c-trip-drive");
+            v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 2); shot(v, out, "22d-drive-cold"); v.drive = Monitor.drives.history().get(0); shot(v, out, "22e-drive-good");
             tap(v, 240, 656); say("Back: the trip again", v.drive == null && v.trip != null);
+            v.trip = "Home\nWork"; shot(v, out, "22f-trip-cold");
             tap(v, 240, 656); say("Back: the list", v.trip == null && v.showTrips);
             Monitor.place = placeWas;
         }
