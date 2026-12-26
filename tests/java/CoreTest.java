@@ -910,7 +910,7 @@ public class CoreTest {
         }
         Mem s = new Mem(); s.write(Drives.LOG, "1,2,10.0,20.0,80.0,75.0,1500,200,100,0,5.0,0.1500,Home,Work\n1,2,10.0,20.0,80.0,75.0,1500,200,100,0,5.0,0.1500,Home,Gym,300.0,0.0,x:y:z\n");
         l = new Drives(s).history();
-        check(l.size() == 2 && Float.isNaN(l.get(0).regen) && !Style.known(l.get(0)) && l.get(0).to.equals("Work"), "drives: a line from before 0.1.4");
+        check(l.size() == 2 && Float.isNaN(l.get(0).regen) && !Style.known(l.get(0)) && l.get(0).to.equals("Work"), "drives: a line from before 0.2.0");
         check(l.get(1).regen == 300 && !Style.known(l.get(1)) && l.get(1).to.equals("Gym"), "drives: a broken style doesn't lose the drive");
         Snapshot z = Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535).set("MCU_MG2GENPOWER_WH", 420), 0);
         check(z.regenWh == 420 && Float.isNaN(Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535), 0).regenWh), "regen: 65535 is no reading");
@@ -928,7 +928,7 @@ public class CoreTest {
                 dl.append(d.csv()).append('\n');
                 tr.append(new Habits.Event(i * 100000L, i % 2 == 0, "Home", 50).line()).append('\n');
             }
-            Backup b = new Backup(); b.made = 1796000000000L; b.version = "0.1.4";
+            Backup b = new Backup(); b.made = 1796000000000L; b.version = "0.2.0";
             b.files.put(Sessions.LOG, a.toString()); b.files.put(Drives.LOG, dl.toString()); b.files.put(Habits.LOG, tr.toString()); b.files.put("samples-100000.csv", "1,40.0,7.0\n");
             ChargePlan home = new ChargePlan(); home.name = "Home | caf\u00e9"; home.name = home.name.replace("|", ""); home.lat = 41.5; home.lon = -72.25; home.radius = 150; home.rate = 0.142f; home.acLimit = 80;
             b.set("plans", "place0", home.encode()); b.set("plans", "placeCount", 1); b.set("settings", "homeRate", 0.142f); b.set("settings", "smartOn", true); b.set("settings", "mqttUser", "a\\n|b\nc");
@@ -939,7 +939,7 @@ public class CoreTest {
             byte[] z = b.zip();
             check(!new String(z, "ISO-8859-1").contains("secret"), "backup: nor in the file");
             Backup r = Backup.read(z);
-            check(r.sum() == b.sum() && r.made == b.made && r.version.equals("0.1.4") && r.count(Sessions.LOG) == 300 && r.count(Drives.LOG) == 300 && r.places() == 1 && r.settings.equals(b.settings), "backup: all of it comes back");
+            check(r.sum() == b.sum() && r.made == b.made && r.version.equals("0.2.0") && r.count(Sessions.LOG) == 300 && r.count(Drives.LOG) == 300 && r.places() == 1 && r.settings.equals(b.settings), "backup: all of it comes back");
             // an empty car, then the same again, then one that has some of it and some of its own
             Mem m = new Mem(); Drives d = new Drives(m);
             int[] n = r.restore(m, d);
@@ -1719,20 +1719,20 @@ public class CoreTest {
         s.charging = false; s.plugged = true;
         Shared x = new Shared();
         x.allowed = true;
-        String j = x.json(s, "0.1.4-beta.3", now);
-        check(j.contains("\"api\":1,\"version\":\"0.1.4-beta.3\"") && j.contains("\"tonight\":null") && j.contains("\"title\":\"Plugged in\"") && j.contains("\"off_peak\":false"), "shared: nothing planned: " + j);
+        String j = x.json(s, "0.2.0-beta.3", now);
+        check(j.contains("\"api\":1,\"version\":\"0.2.0-beta.3\"") && j.contains("\"tonight\":null") && j.contains("\"title\":\"Plugged in\"") && j.contains("\"off_peak\":false"), "shared: nothing planned: " + j);
         Tonight t = new Tonight();
         t.where = "Secret place"; t.start = now + 4 * 3600000L; t.end = now + 8 * 3600000L; t.departure = now + 9 * 3600000L; t.target = 80;
         x.tonight = t; x.schedule = true;
-        j = x.json(s, "0.1.4", now);
+        j = x.json(s, "0.2.0", now);
         check(j.contains("\"off_peak\":true") && j.contains("Charges at 2:00 AM") && j.contains("To 80% by 6:00 AM") && j.contains("\"start\":" + t.start), "shared: tonight: " + j);
         check(!j.contains("Secret"), "never a place's name");
         x.schedule = false;
-        j = x.json(s, "0.1.4", now);
+        j = x.json(s, "0.2.0", now);
         check(j.contains("\"start\":-1") && !j.contains("Charges at"), "a schedule that isn't ours has no start");
-        j = x.json(s, "0.1.4", now + 120000);
+        j = x.json(s, "0.2.0", now + 120000);
         check(j.contains("\"live\":false") && !j.contains("\"battery\""), "an old reading isn't given as now");
-        check(x.json(null, "0.1.4", now).contains("\"live\":false"), "no reading yet");
+        check(x.json(null, "0.2.0", now).contains("\"live\":false"), "no reading yet");
         TimeZone.setDefault(tz);
     }
 

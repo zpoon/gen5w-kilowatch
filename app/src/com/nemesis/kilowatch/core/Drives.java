@@ -51,7 +51,7 @@ public final class Drives {
                 d.odo0 = n(p[2]); d.odo1 = n(p[3]); d.soc0 = n(p[4]); d.soc1 = n(p[5]);
                 for (int i = 0; i < 4; i++) d.wh[i] = n(p[6 + i]);
                 d.outC = n(p[10]); d.rate = n(p[11]); d.from = p[12]; d.to = p[13];
-                if (p.length >= 17) {   // from 0.1.4 on
+                if (p.length >= 17) {   // from 0.2.0 on
                     d.regen = n(p[14]); d.regen0 = p[15].isEmpty() ? 0 : n(p[15]); d.style = Style.parse(p[16]);
                 }
                 return d.km() >= 0 && !Float.isNaN(Power.total(d.wh)) ? d : null;
