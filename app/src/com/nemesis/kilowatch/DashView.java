@@ -3295,7 +3295,7 @@ private void drive(Drives.Drive d) {
     private void driving(Snapshot s, Drives.Drive d, float end) {
         text("Your driving", 692, 76, 32, TEXT, regular, Paint.Align.LEFT);
         if (!Style.known(d)) {
-            wrap(d.style.km <= 0 ? "Nothing here for this drive. Kilowatch started following how you drive in 0.1.4, and needs the car's speed for it."
+            wrap(d.style.km <= 0 ? "Nothing here for this drive. Kilowatch started following how you drive in 0.2.0, and needs the car's speed for it."
                     + (ChargePort.speedError == null ? "" : " Speed: " + ChargePort.speedError)
                 : d.km() < 1.6f ? "Too short to say anything about."
                 : "The car's speed was only seen for part of this drive, or didn't agree with the odometer, so nothing is worked out from it. By speed: "
