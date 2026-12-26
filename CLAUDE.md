@@ -179,6 +179,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `PWR_OTHER_ECU` 10 W, `XEV_BATHEATPWRMONCON_W` 100 W. Only for data generation 2 on (`HEV_CANDB_GEN` = `getCanDBGenerationInfo`); older cars use other
   readings. Climate checked against the car's own counter in four logs; until 0.1.3 it was read as 100 W steps (five times too high) and the
   battery heater as watts. Whether the motors' totals (`MCU_MG*MOTPOWER_WH`) are net of regen: TO CHECK. Not yet on a car.
+- #71 (an Ioniq 6, 0.1.3; fixed for 0.1.4): each motor's total can stay at 32,767 Wh instead of coming round: `Drives.topped` adds up that motor's live power from there (TO CHECK with the owner's log).
+  V2L: its time and range estimates are filled in with V2L off there; V2L is charging status `VCMS_CHGALARM_STA` 9 (11 V2G), what the car's EV app starts a V2L log entry on.
 - Drive log (`core/Drives`, 2026-12-24; History > Drives, a drive's page, `drives.csv`, exported): from the car's own totals, which restart each time it's
   switched on. The open drive is in `drive.csv` every 20 s; after a restart it goes on while the totals and the odometer only went up, else it's logged as it
   was. Logged 60 s after READY goes off (or at the next reading), from 0.5 km. Set off before the head unit was up: the start is where the last drive ended,
@@ -218,7 +220,9 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   a position, drives or costs; a change in a field's meaning needs a new `API`. `StarKey` also takes FULL_CHARGE and SKIP_TONIGHT, an "on" extra (one way
   only, and it waits up to 7 s for a first reading) and "quiet" (no toast); `StarKey.answer` does each and says how it went, given back to an ordered broadcast (1 done, 0 not, with a sentence). `CHARGE_ENDED`
   (`StarKey.chargeEnded`, from `Monitor.chargeEnded`, also with the pop-up off): `complete`, `short` or `stopped`; never a place. The charge port stays out of routines (a button only). Test: `SmartSim.asked`.
-  Next, in ccNC's code (its author's call): automation steps, a Home card with `title`/`line`, "Managed by Kilowatch" in its EV app.
+  ccNC's extensions (its 2.1.2.1, made for this; `docs/EXTENSIONS.md` there): `CcncOffer` on its SDK file (`app/src/dev/ccnc/sdk`, unchanged: update it from ccNC, don't edit it) gives its Home and
+  Quick Control two widgets and its Automation steps, conditions and triggers, all through `StarKey.answer`; ids are saved in owners' routines: never change or reuse one, new choices at the end. Test: `SmartSim.offered`.
+  Next, in ccNC's code (its author's call): "Managed by Kilowatch" in its EV app.
   Theme: `core/Skin` maps every colour drawn (`DashView.p`, `sk()` for gradients: a new gradient must use it): surfaces take the theme's hue at the same
   brightness, the accent replaces `CYAN`, colours with a meaning stay. Light themes turn it round (`inLight`); there `map` is for text (7:1) and `fill` for what isn't
   (the accent as it is, other colours 3:1): set `inked` for a fill with text on it, `plain` for what no theme may touch (QR codes, the car's cells).

@@ -200,6 +200,56 @@ public class SmartSim {
         Monitor.latest = null;
     }
 
+    /** what ccNC reads and asks through its SDK (CcncOffer) */
+    static void offered(Context c, SharedPreferences sp) throws Exception {
+        CcncOffer x = new CcncOffer();
+        java.util.List<?> items = (java.util.List<?>) x.call("ccnc.list", null, null).m.get("items");
+        java.util.Set<String> ids = new java.util.HashSet<String>();
+        boolean good = items.size() == 12;
+        for (Object o : items) {   // ccNC's own limits (docs/EXTENSIONS.md)
+            android.os.Bundle b = (android.os.Bundle) o;
+            good &= ids.add(b.getString("type") + b.getString("id")) && b.getString("id").matches("[A-Za-z0-9_.-]{1,40}") && b.getString("label").length() <= 34
+                && (b.getString("not") == null || b.getString("not").length() <= 34);
+        }
+        check(good, "ccNC: 12 things offered, within its limits");
+        Monitor.latest = null;
+        android.os.Bundle w = x.call("ccnc.widget", "charge", null);
+        check("No reading from the car".equals(w.getString("line2")) && x.call("ccnc.check", "limit", null).m.get("state") == null, "ccNC: no reading: says so, and no guess for a condition");
+        Snapshot s = snap(System.currentTimeMillis(), 63, true);
+        s.charging = true; s.state = Snapshot.State.AC; s.powerKw = 6.6f; s.minutesLeft = 135; s.targetAc = 80; Monitor.latest = s;
+        w = x.call("ccnc.widget", "charge", null);
+        check("63%".equals(w.getString("value")) && "Charging to 80%".equals(w.getString("line1")) && "6.6 kW \u00b7 2 h 15 min left".equals(w.getString("line2")) && w.getInt("progress") == 63 && w.getBoolean("on"),
+            "ccNC: charging: " + w.m);
+        check(!x.call("ccnc.check", "limit", null).getBoolean("state"), "ccNC: the limit isn't reached at 63 of 80 %");
+        android.os.Bundle tap = new android.os.Bundle(); tap.putString("button", "full_charge");
+        check(x.call("ccnc.tap", "charge", tap).getBoolean("ok") && FullChargeControl.get(c).once && x.call("ccnc.check", "full", null).getBoolean("state"), "ccNC: 100% Once on its widget sets it");
+        check(x.call("ccnc.tap", "charge", tap).getBoolean("ok") && !FullChargeControl.get(c).once, "ccNC: and a second tap cancels it");
+        android.os.Bundle v = new android.os.Bundle(); v.putInt("value", 1);
+        sp.edit().putBoolean("allowChanges", false).apply();
+        check(!x.call("ccnc.run", "full_charge", v).getBoolean("ok"), "ccNC: a step with changes off didn't work");
+        check(((String[]) x.call("ccnc.widget", "charge", null).m.get("buttons")).length == 0, "ccNC: and the widget has no buttons then");
+        sp.edit().putBoolean("allowChanges", true).apply();
+        check(!x.call("ccnc.run", "charge_port", v).getBoolean("ok"), "ccNC: the charge port isn't among the steps");
+        w = x.call("ccnc.widget", "energy", null);
+        check(w.getString("line2").contains("while the car is on"), "ccNC: energy with the car off: " + w.m);
+        s.driveW = 18000; s.climateW = 1500; s.electronicsW = 300; s.heaterW = 0; s.coolW = 0;
+        w = x.call("ccnc.widget", "energy", null);
+        check("19.8 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
+        com.nemesis.kilowatch.core.ChargeEnd e = new com.nemesis.kilowatch.core.ChargeEnd(); e.complete = true;
+        android.content.ContentResolver.fired.clear();
+        CcncOffer.ended(c, e, true); CcncOffer.ended(c, e, false); Thread.sleep(300);
+        check(android.content.ContentResolver.fired.toString().equals("[fire charge_finished]"), "ccNC: a finished charge is a trigger, one stopped by hand isn't: " + android.content.ContentResolver.fired);
+        android.os.Binder.caller = 10099; Context.packages = new android.content.pm.PackageManager();
+        android.content.pm.PackageManager.packages = new String[] { "com.example.other" };
+        boolean refused = false;
+        try { x.call("ccnc.list", null, null); } catch (SecurityException q) { refused = true; }
+        android.content.pm.PackageManager.packages = new String[] { "dev.ccnc.home" };
+        check(refused && x.call("ccnc.list", null, null) != null, "ccNC: its Home may ask, another app is refused");
+        Context.packages = null;
+        android.os.Binder.caller = android.os.Process.myUid();
+        Monitor.latest = null;
+    }
+
     public static void main(String[] a) throws Exception {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         Context c = new Context();
@@ -450,6 +500,7 @@ public class SmartSim {
         elsewhere(c, sp, t + 3 * D, econ0, dep0);
         asked(c, sp);
         carPower(c, sp);
+        offered(c, sp);
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

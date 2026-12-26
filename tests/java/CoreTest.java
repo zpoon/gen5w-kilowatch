@@ -1053,6 +1053,23 @@ public class CoreTest {
             d.update(e = dr(t + 20000000L, true, 1250, 0, 0, 0, 160), "", 0.15f);
             check(e.driveWh[0] == 0 && d.km() == 0, "drives: the next one starts from 0");
         }
+        // or it stays at 32767 (#71, an Ioniq 6 stuck at 34.5 kWh after 140 km): then the motors' power is added up; 260 km at 100 km/h and 24 kW
+        for (int cut = 0; cut < 3; cut++) {
+            m = new Mem(); d = new Drives(m);
+            Snapshot e = null; float last = 0; boolean up = true;
+            for (int i = 0; i <= 1872; i++) {   // every 5 s
+                if (cut == 1 && i == 1400) d = new Drives(m);   // the head unit restarts on the way
+                if (cut == 2 && i > 1300 && i <= 1304) continue;   // and misses 20 s
+                e = dr(t + i * 5000L, true, 1000 + i * 260 / 1872f, Math.min(32767, Math.round(i * 24000 * 5 / 3600f)), i, i / 10, 160);
+                e.motorW = new float[] { 0, 24000 };
+                d.update(e, "", 0.15f); up &= e.driveWh[0] >= last; last = e.driveWh[0];
+            }
+            check((up || cut == 1) && Math.abs(e.driveWh[0] - 62400) < 250, "drives: a motor's total that stops at 32.8 kWh is counted on (" + cut + "): " + e.driveWh[0]);
+            for (int i = 0; i < 16; i++) { e = dr(t + 9365000L + i * 5000, false, 1260, 32767, 1872, 187, 40); e.motorW = new float[] { 0, 0 }; d.update(e, "", 0.15f); }
+            check(d.history().size() == 1 && Math.abs(d.history().get(0).wh[0] - 62400) < 250 && Math.abs(e.driveWh[0] - 62400) < 250, "drives: and logged whole (" + cut + ")");
+            e = dr(t + 20000000L, true, 1260, 0, 0, 0, 160); d.update(e, "", 0.15f);
+            check(e.driveWh[0] == 0, "drives: the next one starts from 0 again (" + cut + ")");
+        }
         d.update(dr(t + 20100000L, false, 1250, 0, 0, 0, 160), "", 0.15f);
         // compared with the usual
         List<Drives.Drive> l = new ArrayList<Drives.Drive>();
@@ -1777,8 +1794,10 @@ public class CoreTest {
         check(s.state == Snapshot.State.WAITING, "plugged, not charging, below the limit -> WAITING");
         s = Decoder.decode(notCharging(ac()).set("VCMS_CHGSTOP_STA", 3), 0);
         check(s.state == Snapshot.State.STOPPED, "stop code while below the limit -> STOPPED");
-        s = Decoder.decode(driving().set("EV_RDY", 0).set("VCMS_V2L_EST_DISCHG_RMNTIME", 300), 0);
-        check(s.state == Snapshot.State.V2L && s.v2lMinutesLeft == 300, "a V2L time estimate -> V2L (guess)");
+        s = Decoder.decode(driving().set("EV_RDY", 0).set("VCMS_V2L_EST_DISCHG_RMNTIME", 300).set("VCMS_CHGALARM_STA", 9), 0);
+        check(s.state == Snapshot.State.V2L && s.v2lMinutesLeft == 300, "charging status 9 -> V2L, as the car's EV app logs it");
+        s = Decoder.decode(driving().set("VCMS_V2L_EST_DISCHG_RMNTIME", 300).set("VCU_DTE_V2L_VAL", 420), 0);
+        check(s.state == Snapshot.State.UNPLUGGED, "V2L estimates alone aren't V2L (#71)");
         s = Decoder.decode(driving().set("EV_RDY", 0).set("DATC_CLMTPWRCNSMPTN_W", 17), 0);
         check(s.state == Snapshot.State.IDLE, "parked, not plugged, climate 17 -> 1.7 kW -> IDLE");
         s = Decoder.decode(driving().set("DATC_CLMTPWRCNSMPTN_W", 0), 0);

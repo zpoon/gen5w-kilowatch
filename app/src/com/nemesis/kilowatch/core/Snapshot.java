@@ -37,6 +37,9 @@ public final class Snapshot {
 
     /** this drive's energy in Wh, in Power's order; null when the car doesn't give it */
     public float[] driveWh;
+    /** each motor's own total as read, and its power now in W: for a total that has stopped at its top (Drives) */
+    public int[] motorWh;
+    public float[] motorW;
     /** Wh braking gave back, as the car counts it; NaN when it doesn't say */
     public float regenWh = Float.NaN;
 

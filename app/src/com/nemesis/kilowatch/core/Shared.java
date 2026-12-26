@@ -53,6 +53,23 @@ public final class Shared {
         return tonight != null && schedule && tonight.start > now && !(live && (s.charging || !s.plugged));
     }
 
+    /** Smart charging holds the charge back for later tonight */
+    public boolean waits(Snapshot s, long now) { this.now = now; return s != null && s.plugged && waiting(s, true); }
+
+    /** ccNC's widget: the level, then two lines, the second being the one its Home has room for. s: null without a fresh reading */
+    public String[] card(Snapshot s, long now) {
+        this.now = now;
+        boolean live = s != null;
+        if (!live && !waiting(null, false)) return new String[] { "—", "", "No reading from the car" };
+        String at = live ? Math.round(s.soc) + "%" : "—", title = title(s, live);
+        if (live && s.charging) {
+            int to = s.fast ? s.targetDc : s.targetAc;
+            String kw = Float.isNaN(s.powerKw) ? "" : (s.powerEstimated ? "About " : "") + num(s.powerKw) + " kW", time = s.minutesLeft > 0 ? left(s.minutesLeft) + " left" : "";
+            return new String[] { at, "Charging" + (to > 0 ? " to " + to + "%" : ""), kw.isEmpty() ? time.isEmpty() ? "Charging" : time : time.isEmpty() ? kw : kw + " · " + time };
+        }
+        return new String[] { at, waiting(s, live) ? line(s, live) : "", title };
+    }
+
     /** two short lines for a card, in Kilowatch's words */
     String title(Snapshot s, boolean live) {
         if (live && s.charging) return "Charging" + (Float.isNaN(s.powerKw) ? "" : " · " + (s.powerEstimated ? "about " : "") + num(s.powerKw) + " kW");

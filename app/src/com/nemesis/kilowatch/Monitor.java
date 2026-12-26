@@ -482,7 +482,7 @@ public final class Monitor extends Service {
         String msg = chargeEnd.step(s);
         if (msg == null) return;
         boolean stopped = CarWriter.stopped(this);
-        try { StarKey.chargeEnded(this, chargeEnd, stopped); } catch (RuntimeException ignored) { }   // an extra: never at the readings' cost
+        try { StarKey.chargeEnded(this, chargeEnd, stopped); CcncOffer.ended(this, chargeEnd, stopped); } catch (RuntimeException ignored) { }   // an extra: never at the readings' cost
         if (stopped) return;
         if (!getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("chargeEndPopup", true)) return;
         notice(msg);

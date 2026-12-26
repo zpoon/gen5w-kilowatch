@@ -26,6 +26,7 @@ Jacob Pantuso; `licenses/ccnc-gen5w-MIT.txt`), at its author's invitation: the b
 layout, sizes and colours), the now-playing feeds in `CcncMedia`, and in `CcncLook` its built-in themes' colours,
 its day and night rule and how it tells the makes apart. The owner's theme, wallpaper, font and
 icons are read on the head unit from the ccNC Home installed there; none of those files are in this repository.
+`app/src/dev/ccnc/sdk/CcncExtension.java` is ccNC's SDK file (from its release/2.1.2.1 branch), unchanged, as its guide says to use it.
 
 ## Images
 
