@@ -177,7 +177,7 @@ final class CarWriter {
         if (s.v2lStopSoc == pct) return "V2L already stops at " + pct + "%.";
         try { call(c, car, "setV2XDischrgLimSocVal", new Class<?>[] { int.class }, pct * 2); }
         catch (Throwable t) { log(c, "error " + HevSource.root(t)); return "Couldn't send it: " + HevSource.root(t); }
-        try { Thread.sleep(4000); } catch (InterruptedException ignored) { }
+        try { Thread.sleep(readBack); } catch (InterruptedException ignored) { }
         String r = CarPower.limitDone(pct, Decoder.decode(car, System.currentTimeMillis()).v2lStopSoc);
         log(c, "read back: " + r);
         return r;
@@ -195,7 +195,7 @@ final class CarWriter {
         catch (Throwable t) { log(c, "error " + HevSource.root(t)); return "Couldn't send it: " + HevSource.root(t); }
         int warn = 0;
         for (int i = 0; i < 12; i++) {
-            try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+            try { Thread.sleep(readBack / 8); } catch (InterruptedException e) { break; }
             s = Decoder.decode(car, System.currentTimeMillis());
             if (s.utilityWarn != CarPower.REFUSED) stale = false;
             warn = stale ? 0 : s.utilityWarn;

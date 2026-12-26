@@ -136,7 +136,7 @@ public class SmartSim {
     /** the V2L limit and Utility Mode as they're sent (CarWriter) */
     static void carPower(Context c, SharedPreferences sp) throws Exception {
         Map<String, Integer> f = HevSource.f;
-        settle();   // the preconditioning commands from the last test are still going out
+        Thread.sleep(1500);   // the preconditioning commands from the last test are still going out
         HevSource.sent.clear();
         f.put("CHRG_V2XDISCHRGLIMSOCVAL_SYNC", 40); f.put("VCU_UTILMODUSMSTA", 1); f.put("EV_RDY", 1); f.put("MICOM_GEAR_P", 0);
         String r = CarWriter.v2lLimit(c, 30);
