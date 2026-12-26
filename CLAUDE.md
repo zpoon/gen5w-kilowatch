@@ -40,7 +40,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   serials. No manufacturer files in the repo. Image exceptions: `app/assets/car_top.png`
   (Ioniq 5, 2026-12-07) and `car_top_ev6.png` (EV6, 2026-12-26; shown when `ro.build.product` starts with `CVEV`, `DashView.carFile`; `car_top_ioniq6.png` for `CEEV`, with the charge port further forward), top-down renders
   the owner holds a license for; they aren't covered by the AGPL (`app/assets/NOTICE.md`). Another car's picture: 760 x 391, body spanning x 5-723 and y 28-318. No other manufacturer images.
-- Version: 0.1.3 released 2026-12-24; the next is 0.1.4: drive log privacy, regular trips and the new detail pages. Bump once per release, not per change (`VERSION`, the manifest,
+- Version: 0.1.3 released 2026-12-24; the next is 0.2.0: drive log privacy, regular trips and the new detail pages. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -179,7 +179,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `PWR_OTHER_ECU` 10 W, `XEV_BATHEATPWRMONCON_W` 100 W. Only for data generation 2 on (`HEV_CANDB_GEN` = `getCanDBGenerationInfo`); older cars use other
   readings. Climate checked against the car's own counter in four logs; until 0.1.3 it was read as 100 W steps (five times too high) and the
   battery heater as watts. Whether the motors' totals (`MCU_MG*MOTPOWER_WH`) are net of regen: TO CHECK. Not yet on a car.
-- #71 (an Ioniq 6, 0.1.3; fixed for 0.1.4): each motor's total can stay at 32,767 Wh instead of coming round: `Drives.topped` adds up that motor's live power from there (TO CHECK with the owner's log).
+- #71 (an Ioniq 6, 0.1.3; fixed for 0.2.0): each motor's total can stay at 32,767 Wh instead of coming round: `Drives.topped` adds up that motor's live power from there (TO CHECK with the owner's log).
   V2L: its time and range estimates are filled in with V2L off there; V2L is charging status `VCMS_CHGALARM_STA` 9 (11 V2G), what the car's EV app starts a V2L log entry on.
 - Drive log (`core/Drives`, 2026-12-24; History > Drives, a drive's page, `drives.csv`, exported): from the car's own totals, which restart each time it's
   switched on. The open drive is in `drive.csv` every 20 s; after a restart it goes on while the totals and the odometer only went up, else it's logged as it
@@ -187,16 +187,16 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   if that fits; joined in the middle otherwise: not logged. Cost: the average of the last charges up to a full battery. "Usual" is the last 300 mi of drives
   (at least 30 km); `why` names the parts that differ most. Climate's range cost on the Energy page (`climateKm`): the energy left at this drive's Wh/km with
   and without climate, from 5 km and 0.5 kWh. Test: `CoreTest.drives` (cut off at any point). Only place names, never a position. Each motor's Wh is sixteen bits with a sign: past 32.8 kWh in one go it reads as minus, put right by `Drives.whole` (2026-12-24 review).
-- Energy recovered (0.1.4; owner, 2026-12-25): `MCU_MG1/MG2GENPOWER_WH`, each motor's own count of what braking gave back (`Snapshot.regenWh`, `Drive.regen`, CSV 15; 16 what the count
+- Energy recovered (0.2.0; owner, 2026-12-25): `MCU_MG1/MG2GENPOWER_WH`, each motor's own count of what braking gave back (`Snapshot.regenWh`, `Drive.regen`, CSV 15; 16 what the count
   read at the start, if a car doesn't start it again). A drive's Energy view (`recovered`: the motors' use as a bar, the green end came back, white mark the usual) and the Energy page's
   This drive card. The motors' totals are taken as net of it, as the car's EV app does on generation 2 cars (`a/f.cu`: signed, nothing subtracted; generation 1 subtracts): TO CHECK with a
   signals.csv from a drive, both are logged (net + regen should be the sum of the positive `MCU_MG*PWRAVNKWVAL`). 0 all drive: not filled, not shown.
-- Driving style (`core/Style`, 0.1.4; owner, 2026-12-25; a drive's Driving view): the car's speed (`ChargePort.speed`, the system service's `getVehicleSpeed`, a plain getter, taken as whole
+- Driving style (`core/Style`, 0.2.0; owner, 2026-12-25; a drive's Driving view): the car's speed (`ChargePort.speed`, the system service's `getVehicleSpeed`, a plain getter, taken as whole
   km/h: TO CHECK) once a second on its own thread (`Monitor.speed`) while READY and the drive log is on. Only sums are kept (CSV 17): never a speed, a top speed or a position, never
   in signals.csv; keep it so. Air (v2) and speeding up (rises of 5 km/h or more, a third lost) are worked out in Wh/km for a car of this size and compared with the owner's own usual on the same trip,
   else all driving; with the measured climate, what's left (wind, hills, cold, load) is "Everything else", with electronics and battery care, so the parts add up to the drive's total. Drawn as steps from the usual to this drive (`steps`, kWh; it was five bars round a middle, which left the adding up to the reader). "Your driving" only against
   the same trip, else "Speed and stops", as other roads aren't driving style. Shown only when the distance by speed is 75-115 % of the odometer (`Style.known`; 62 % would mean mph). Test: `CoreTest.style`.
-- Backups (0.1.4; owner, 2026-12-25; Settings > Backup): `core/Backup` (one zip: sessions.csv, trips.csv, drives.csv, the charge graphs, settings), `Backups` (USB, server, restore).
+- Backups (0.2.0; owner, 2026-12-25; Settings > Backup): `core/Backup` (one zip: sessions.csv, trips.csv, drives.csv, the charge graphs, settings), `Backups` (USB, server, restore).
   Settings go in by an allow list (`KEEP`): a new setting that should come back must be added there; never a password, PIN, token, or anything a feature is in the middle of (`smartPrev`, ...). USB: folder
   "Kilowatch backup - private", not the logs' one, as it has the places' positions; the server's copy never has them (`withoutSpots`; on restoring, a place keeps the spot the car has under that
   name). Restoring merges by start time (`merge`: the car's own line wins, overlapping charges are left out), on the main thread; settings only if chosen; it isn't an arrival (`here`). None before the odometer
@@ -205,7 +205,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
 - The same readings for the phone page, the server and Home Assistant (owner, 2026-12-25): `StatusJson.Extra`, filled by `Remote.extra` (drives and trips cached, `drives`). A new feature with something to show
   goes there, in `Mqtt.SENSORS`, the server's `STATUS_KEYS` and page, `Pages`, and docs/home-assistant.md.
 - Support (owner, 2026-12-25): Settings > Help and privacy, a card with codes for ko-fi.com/zpoon and github.com/sponsors/zpoon. Only there, on the owner's tap: no reminders.
-- Regular trips (`core/Trips`, 0.1.4; owner, 2026-12-24; History > Trips, a trip's page `trip`, and one line on the Charging page): a route is 3 or more drives between the same two
+- Regular trips (`core/Trips`, 0.2.0; owner, 2026-12-24; History > Trips, a trip's page `trip`, and one line on the Charging page): a route is 3 or more drives between the same two
   named places, about as long (20 % or 1.5 km of the middle distance; others are detours, not counted); usual = the last 10. A drive on one is compared with that trip's others (`Trips.usual`),
   not with all driving. Before leaving (`Trips.next`, parked at a place, not charging): the usual outing from here, from leaving until back, by battery level (not the motors' Wh, whose regen is TO CHECK),
   so parked time and unnamed stops count; weekdays and weekends apart, 3 in 60 days, today's until 90 min past its usual time, then tomorrow's; the figure four of five stayed under. An outing
@@ -240,7 +240,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   stays plain), and never by colour alone: an arrow (`mark`; beside an efficiency `markEff`, which goes the way that number went) or words. A drive: its trip's other drives, else all driving
   (`usualFor`); a charge's price: the same kind of charging, from 3 of them (`priced`: DC against DC); "Driven before": the same battery-level reckoning, from 30 km; months: the six together.
   A charge's power and battery are two charts over one time axis, not one chart with two scales. Same rules for anything new.
-- Drive log privacy (0.1.4; owner, 2026-12-24): Settings > Help and privacy has "Keep a drive log" (`driveLog`, on; off, a drive is only followed in memory: `Drives.keep`) and "Delete
+- Drive log privacy (0.2.0; owner, 2026-12-24): Settings > Help and privacy has "Keep a drive log" (`driveLog`, on; off, a drive is only followed in memory: `Drives.keep`) and "Delete
   drives" (two taps; `Drives.forget`, and `files/forget-drives` asks the package's root service, `svc/star-wheel.sh`, to delete it from `keep` and `keep.last` too). Exports get posted in public
   issues: `core/Redact` replaces names of places and presets ("Place 1", the same in every file) and addresses, and `drives.csv` goes along only when asked for, each time. `signals.csv`
   still shows when the car drove (odometer): say so where exports are described. A new file or log line with an owner's own text must go through `Redact` (`Export.NAMED`).
