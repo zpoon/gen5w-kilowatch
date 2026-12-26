@@ -1410,6 +1410,7 @@ final class DashView extends View {
             if (k >= 0) { editPlace(k); editing = true; }
         } });
         else if (CarWriter.stopped(ctx)) button("Put limits back", R - 410, 344, R - 166, 404, true, ok, new Runnable() { public void run() { resumeNow(); } });
+        else button("V2L and Utility Mode", R - 476, 344, R - 166, 404, false, true, new Runnable() { public void run() { powerOpen = true; v2lTo = 0; utilityArmed = 0; } });
         final ChargePlan[] all = Plans.all(ctx);
         int n = all.length, cols = n <= 3 ? 3 : n <= 8 ? 4 : 5;
         float gap = 14, cw = (R - L - gap * (cols - 1)) / cols, ch = n <= 3 ? 112 : 80;
