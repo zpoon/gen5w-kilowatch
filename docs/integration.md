@@ -8,12 +8,12 @@ From ccNC 2.1.2.1, Kilowatch shows up in ccNC by itself, through [ccNC's extensi
 
 | | |
 |---|---|
-| **Widgets** (Home, Quick Control) | **EV Charging:** the level, what the charge is doing or when it starts, with buttons for Warm Up (the battery), 100% Once and Skip Plan (tonight's). **Energy Use:** what the car uses now, and this drive's efficiency |
-| **Steps** | Precondition Battery (On/Off), Full Charge Once (On/Off), Skip Smart Charging Tonight |
-| **Conditions** | Smart Charging Is Waiting, Charge Limit Is Reached, Battery Is Cold (below 50°F / 10°C), Battery Is Being Warmed, Full Charge Is Set |
+| **Widgets** (Home, Quick Control) | **EV Charging:** the level, what the charge is doing or when it starts, with up to three buttons: Open Port or Close Port (in Park, unplugged), Warm Up (the battery), 100% Once and Skip Plan (tonight's, plugged in). **Energy Use:** what the car uses now, and this drive's efficiency |
+| **Steps** | Precondition Battery (On/Off), Full Charge Once (On/Off), Skip Smart Charging Tonight, Charge Port (Open/Close) |
+| **Conditions** | Smart Charging Is Waiting, Charge Limit Is Reached, Battery Is Cold (below 50°F / 10°C), Battery Is Being Warmed, Full Charge Is Set, Charge Port Is Open |
 | **Triggers** | Charge Finished, Charge Stopped Early |
 
-Every step makes the same checks as Kilowatch's own buttons, and needs "Let Kilowatch change charge settings" on. The charge port isn't offered: a routine runs without anyone looking.
+Every step makes the same checks as Kilowatch's own buttons, and needs "Let Kilowatch change charge settings" on. The charge port only moves in Park, and closes only while the car reports it open and nothing is plugged in.
 
 The rest of this page is for other apps, or for more than the extension gives.
 
@@ -74,11 +74,11 @@ Send a broadcast to `com.nemesis.kilowatch`. Kilowatch makes the same checks as 
 | `com.nemesis.kilowatch.action.FULL_CHARGE` | Charges to 100% once, then puts the limits back, or cancels that |
 | `com.nemesis.kilowatch.action.SKIP_TONIGHT` | Smart charging leaves tonight alone |
 | `com.nemesis.kilowatch.action.OPEN` | Opens Kilowatch |
-| `com.nemesis.kilowatch.action.CHARGE_PORT` | Opens the charge port, or closes it (in Park). For a button someone presses, not for a routine |
+| `com.nemesis.kilowatch.action.CHARGE_PORT` | Opens the charge port, or closes it (in Park; closes only unplugged) |
 
 | Extra (boolean) | |
 |---|---|
-| `on` | `PRECONDITION` and `FULL_CHARGE`: `true` only starts, `false` only cancels. Without it they toggle, so routines should always send it |
+| `on` | `PRECONDITION` and `FULL_CHARGE`: `true` only starts, `false` only cancels. `CHARGE_PORT`: `true` only opens, `false` only closes. Without it they toggle, so routines should always send it |
 | `quiet` | `true`: no pop-up from Kilowatch, for an app that shows the answer itself |
 
 **The answer.** Send it as an ordered broadcast to hear how it went. The result code is 1 for done or 0 for not done, as between ccNC's own apps, and the result data is a sentence to show, like "Switch the car on (READY) first." Asking for something that's already so counts as done. If the code comes back as you set it (-1 here), Kilowatch isn't installed or didn't answer.
