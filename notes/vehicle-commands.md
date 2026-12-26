@@ -345,6 +345,8 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   commands.log with the state before and after. The star key's Charge port action (`ChargePort.toggle`) closes with
   the same checks while the door reads open and nothing is plugged in, and opens otherwise.
 
+**In ccNC's routines (2026-12-26, Nick's call):** the same two commands as a step, Charge Port Open or Close (`CcncOffer`, `StarKey.port`), with the same checks. Nobody may be looking then: opening leaves the port open to the weather at worst; closing needs Park, nothing plugged in and the door reading open. What the door does when something is in its way isn't known: TO CHECK, with something soft.
+
 ### setEconomicChargeTime for Smart charging: the off-peak mode (2026-12-21)
 
 - Smart charging sends the same 9 values as a place does (the car's own, with the four times

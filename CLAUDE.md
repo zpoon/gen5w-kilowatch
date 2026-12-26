@@ -36,10 +36,10 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   with "allow changes" on. Waking the head unit by SMS is allowed in principle by the owner;
   not built (needs the car's number and a test that an SMS wakes it).
 - Never read the Plug & Charge contract ids (`CCM_*PCID*`, `Signals.forbidden`), VIN or
-  serials. No manufacturer files in the repo. One image exception: `app/assets/car_top.png`,
-  the Ioniq 5 top-down render, which the owner holds a license for (2026-12-07); it isn't
-  covered by the AGPL (`app/assets/NOTICE.md`). No other manufacturer images.
-- Version: 0.1.3 released 2026-12-24; the next is 0.2.0: drive log privacy, regular trips and the new detail pages. Bump once per release, not per change (`VERSION`, the manifest,
+  serials. No manufacturer files in the repo. Image exceptions: `app/assets/car_top.png`
+  (Ioniq 5, 2026-12-07) and `car_top_ev6.png` (EV6, 2026-12-26; shown when `ro.build.product` starts with `CVEV`, `DashView.carFile`; `car_top_ioniq6.png` for `CEEV`, with the charge port further forward), top-down renders
+  the owner holds a license for; they aren't covered by the AGPL (`app/assets/NOTICE.md`). Another car's picture: 760 x 391, body spanning x 5-723 and y 28-318. No other manufacturer images.
+- Version: 0.1.3 released 2026-12-24; the next is 0.2.0: drive log privacy, regular trips, backups, the new detail pages, driving style, ccNC, the EV6 and Ioniq 6 pictures, the V2L limit and Utility Mode. Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to
   `main` and every PR builds `<VERSION>-beta.<n>` with versionCode n = run number + 20 (above
@@ -178,6 +178,8 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `PWR_OTHER_ECU` 10 W, `XEV_BATHEATPWRMONCON_W` 100 W. Only for data generation 2 on (`HEV_CANDB_GEN` = `getCanDBGenerationInfo`); older cars use other
   readings. Climate checked against the car's own counter in four logs; until 0.1.3 it was read as 100 W steps (five times too high) and the
   battery heater as watts. Whether the motors' totals (`MCU_MG*MOTPOWER_WH`) are net of regen: TO CHECK. Not yet on a car.
+- #71 (an Ioniq 6, 0.1.3; fixed for 0.2.0): each motor's total can stay at 32,767 Wh instead of coming round: `Drives.topped` adds up that motor's live power from there (TO CHECK with the owner's log).
+  V2L: its time and range estimates are filled in with V2L off there; V2L is charging status `VCMS_CHGALARM_STA` 9 (11 V2G), what the car's EV app starts a V2L log entry on.
 - Drive log (`core/Drives`, 2026-12-24; History > Drives, a drive's page, `drives.csv`, exported): from the car's own totals, which restart each time it's
   switched on. The open drive is in `drive.csv` every 20 s; after a restart it goes on while the totals and the odometer only went up, else it's logged as it
   was. Logged 60 s after READY goes off (or at the next reading), from 0.5 km. Set off before the head unit was up: the start is where the last drive ended,
@@ -207,6 +209,32 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   not with all driving. Before leaving (`Trips.next`, parked at a place, not charging): the usual outing from here, from leaving until back, by battery level (not the motors' Wh, whose regen is TO CHECK),
   so parked time and unnamed stops count; weekdays and weekends apart, 3 in 60 days, today's until 90 min past its usual time, then tomorrow's; the figure four of five stayed under. An outing
   with a charge or a missed drive in it isn't used. A renamed place starts a new route. Preview `21*`, `22*`. Not yet on a car.
+- Working with ccNC (`docs/integration.md`; owner and ccNC's author agreed, 2026-12-25). Settings changed elsewhere are never undone:
+  `core/Handover` + `SmartCharge.handsOff` (our schedule in `smartSched`, `smartSeen` once the car has shown it, `smartHands` once it read
+  differently for 10 s: no more planning until unplugged; only what's still ours goes back, and the weekend window doesn't count, as ccNC and the
+  car's EV app send it as 0:00); after a stop, a limit changed since stays (`stoppedToAc`/`Dc`). Both schedules read as nothing but zeros while the
+  car sleeps or hasn't sent them (two cars' logs): `Handover.unread`, not a schedule until 15 s of that while READY; putting back waits for real ones.
+  Preconditioning needs nothing: either app stopping it turns the car's indicator off, which ends the other's.
+  `ShareProvider` (`content://com.nemesis.kilowatch.share/status`, `core/Shared`): what we're looking after, tonight, the charge; never a place's name,
+  a position, drives or costs; a change in a field's meaning needs a new `API`. `StarKey` also takes FULL_CHARGE and SKIP_TONIGHT, an "on" extra (one way
+  only, and it waits up to 7 s for a first reading) and "quiet" (no toast); `StarKey.answer` does each and says how it went, given back to an ordered broadcast (1 done, 0 not, with a sentence). `CHARGE_ENDED`
+  (`StarKey.chargeEnded`, from `Monitor.chargeEnded`, also with the pop-up off): `complete`, `short` or `stopped`; never a place. The charge port is a routine step since 2026-12-26 (Nick): `CHARGE_PORT` with `on`, one way only, its own checks (Park; close only unplugged and reading open). Test: `SmartSim.asked`.
+  ccNC's extensions (its 2.1.2.1, made for this; `docs/EXTENSIONS.md` there): `CcncOffer` on its SDK file (`app/src/dev/ccnc/sdk`, unchanged: update it from ccNC, don't edit it) gives its Home and
+  Quick Control two widgets and its Automation steps, conditions and triggers, all through `StarKey.answer`; ids are saved in owners' routines: never change or reuse one, new choices at the end. Test: `SmartSim.offered`.
+  Next, in ccNC's code (its author's call): "Managed by Kilowatch" in its EV app.
+  Theme: `core/Skin` maps every colour drawn (`DashView.p`, `sk()` for gradients: a new gradient must use it): surfaces take the theme's hue at the same
+  brightness, the accent replaces `CYAN`, colours with a meaning stay. Light themes turn it round (`inLight`); there `map` is for text (7:1) and `fill` for what isn't
+  (the accent as it is, other colours 3:1): set `inked` for a fill with text on it, `plain` for what no theme may touch (QR codes, the car's cells).
+  On the Charging page the car, battery bar and glow keep Kilowatch's own state colours in every theme (`unthemed`; Nick, 2026-12-26); the theme's accent is for the tabs and controls.
+  An accent picked over the theme's own isn't used for now (`CcncLook.CUSTOM_ACCENT`). Little text on that page: say only what the title and numbers don't.
+  The look (`CcncLook`; Jacob's request and Nick's, 2026-12-25; on by default, only with ccNC Home installed): full screen between ccNC's bars (`CcncBar`, drawn in screen pixels, under a sheet's shade;
+  `CcncMedia` is now playing, memory only), its wallpaper, font and icons read on the unit from the installed ccNC Home, never copied here. `DashView.framed`: no rail, the page scaled to fit between
+  the bars, cards see-through (`glassy`), on-screen "Back" buttons left out (`wayBack`, which the bar's back and the car's Back use: a new page or sheet needs a "Back"/"Done"/"Cancel" `button`
+  or its own `wayBack`). ccNC's font is wider: `squeeze`. The Charging, Energy and Plan pages have layouts of their own there (`roomy`: `chargingCcnc`, `energyCcnc`, `planCcnc`; Nick, 2026-12-26): in the screen's own
+  pixels (`native720`), 28 px text, lists on the wallpaper, tiles only for what's tapped, the wallpaper less dimmed. A change to any of them goes in both versions. Sheets are drawn at full size there.
+  The other pages (Settings, History, places, detail pages) are the plain ones at 85 %, with small text drawn larger there (`least`, `grown`: 24 px on the screen or more), so a change to their layout
+  is made once; where that needs more room, `least > 0` moves or shortens things. Preview `24-*`, and `KW_LOOK=nebula,day tools/preview/run.sh` draws every screen in those themes with the same checks: run it after any UI change.
+  Tests: `CoreTest.handover`/`skin`/`shared`, `SmartSim.elsewhere`. Not yet on a car.
 - Detail pages (a drive, a trip, a charge; owner, 2026-12-25: the Energy page's look): glass cards, one big number (`hero`), a verdict in a pill under it (`badge`), a gauge or strip, slim rows
   (`line`), the picture on the right. Good or bad is always against the owner's own usual, never a fixed figure: `tone` (8 % or more: green better, amber worse; `BAD` from 25 %; about usual
   stays plain), and never by colour alone: an arrow (`mark`; beside an efficiency `markEff`, which goes the way that number went) or words. A drive: its trip's other drives, else all driving
@@ -335,13 +363,15 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   defaults (Caddy) refuses it: the guide's Caddyfile adds two (checked off-car with openssl).
   `HomeAssistant` sends nothing before the first reading (it replaced the kept values with
   "unknown", and miles read as km) and connects again when its settings change.
+- Keep the checks quick (Nick, 2026-12-26: a build had grown to 8 min): the Smart charging test shortens the car's read-back wait (`CarWriter.readBack`, 4 s on the car) and `settle()` waits for our threads, not a fixed time;
+  frames nobody looks at are worked out, not painted (`Preview.draw`, `Canvas.dry`); pictures are saved beside the drawing, so never draw on an image after `save`.
 - `tools/preview/run.sh`: draws every screen off-car to PNGs (Java2D stand-ins for
   android.graphics in `tools/preview/stubs`); look at them after any UI change.
   README images: `KW_HW=1 KW_ANIM=1 tools/preview/run.sh`, then copy into `docs/mockups/`
   (charging <- 1-charging, fast-charging <- 11, conditioning(.png/.gif) <- 12 and the animation,
   plan <- 2b, places <- 5b, history <- 6b, while-off <- 10, smart-charging <- 8b3, smart-waiting <- 1d,
   charge-port <- 14b-charge-port-open, tonight <- 1e,
-  care <- 6c, energy <- 16, drives <- 17, drive <- 22d, driving <- 22h, backup <- 23b, trips <- 22f, session <- 7, settings-home-assistant <- 8e2, settings-server <- 8e3; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
+  care <- 6c, ccnc <- look-nebula-1 with `KW_LOOK=nebula`, energy <- 16, drives <- 17, drive <- 22d, driving <- 22h, backup <- 23b, trips <- 22f, session <- 7, settings-home-assistant <- 8e2, settings-server <- 8e3; remote-page.png is the phone page; `docs/smart-charging-icon.png` from its SVG, 128 px).
 - Smart charging mark: `docs/assets/smart-charging-icon.svg` (a crescent moon holding the bolt, a green sparkle), drawn in the app from the same geometry by `DashView.smartMark` (beside the title while a plan waits, the Tonight sheet, Settings > Smart charging).
 - Icons: `tools/make_icons.sh` from `docs/assets/kilowatch-icon.svg` (app, NEMESIS
   `favicon.png`) and `kilowatch-glyph.svg` (HMG-API tiles, through HMG-API's `mkicon.sh`).

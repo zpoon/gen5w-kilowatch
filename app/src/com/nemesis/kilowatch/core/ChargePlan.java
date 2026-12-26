@@ -123,13 +123,14 @@ public final class ChargePlan {
         int bc = s.raw.containsKey("EV_BATTERYCONDITIONING") ? s.raw.get("EV_BATTERYCONDITIONING") : -1;
         p.conditioning = bc == 2 ? 1 : bc == 1 ? 0 : -1;   // the car's EV app: 2 on, 1 off
         int[] e = s.groups.get("getLastEconomicChargeTime");
+        int[] d = s.groups.get("getLastDepartTimeNClimateSet");
+        if (e != null && d != null && Handover.unread(e, d, s.carOn, s.time)) e = d = null;   // nothing but zeros: not from the car yet
         if (e != null && e.length >= ECON_LEN) {
             p.econRaw = Arrays.copyOf(e, ECON_LEN);
             p.weekday = new int[] { time(e[0], e[1]), time(e[2], e[3]) };
             p.weekend = new int[] { time(e[4], e[5]), time(e[6], e[7]) };
             p.offPeakMode = e[8];
         }
-        int[] d = s.groups.get("getLastDepartTimeNClimateSet");
         if (d != null && d.length >= DEPART_LEN) {
             p.departRaw = Arrays.copyOf(d, DEPART_LEN);
             for (int k = 0; k < 2; k++) {

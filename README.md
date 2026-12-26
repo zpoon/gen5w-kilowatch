@@ -12,6 +12,7 @@
 
 **Charging**
 - Live power, time left, charge limit and range, for AC, DC and V2L
+- Shows your own car: Ioniq 5, Ioniq 6 or EV6
 - Stop a charge with one button (above 50%)
 - Open and close the charge port in Park
 - Pop-up when a charge ends, and an optional reminder to plug in
@@ -61,6 +62,13 @@
 | ![One drive: 22% more than usual, mostly climate](docs/mockups/drive.png) | ![A regular trip and its last drives](docs/mockups/trips.png) |
 | **Your driving** | |
 | ![Your driving: 17% more than usual, mostly by going faster](docs/mockups/driving.png) | |
+
+**Works with [ccNC](https://github.com/JacobPantuso/ccnc-gen5w)**
+- Takes on ccNC's theme, font and wallpaper, full screen between its bars (switch it off in Settings > Changing settings)
+- From ccNC 2.1.2.1: Kilowatch widgets, and steps, conditions and triggers for your routines ([the full list](docs/integration.md#in-ccnc))
+- Never undoes a charge setting you change in ccNC or another app
+
+![Kilowatch in ccNC's look](docs/mockups/ccnc.png)
 
 **More**
 - ★ key shortcuts for preconditioning, the charge port or opening Kilowatch
@@ -133,5 +141,5 @@ Something wrong? [Open an issue](../../issues) with an export from Settings > He
 - Kilowatch is made by [zpoon](https://github.com/zpoon). Copyright (C) 2026 Nicholas Torkos. If it helps you, you can support it on [Ko-fi](https://ko-fi.com/zpoon) or [GitHub Sponsors](https://github.com/sponsors/zpoon).
 - Preconditioning follows paytondev's [Launchpad](https://github.com/paytondevs/gen5w-preconditioning) (GPL-3.0); the charge port button follows eclipseempire's [hkmc-chargeport-button](https://github.com/eclipseempire/hkmc-chargeport-button) (MIT); see `NOTICE.md`.
 - Runs through [NEMESIS](https://github.com/xwtk/hmg_nemesis) by xwtk, or as an [HMG-API](https://github.com/Open-HMG/HMG-API) mod.
-- Kilowatch is AGPL-3.0 (see `LICENSE`). The Ioniq 5 picture on the charging screen (`app/assets/car_top.png`) is used under a license held by the maintainer and isn't covered by the AGPL; see `app/assets/NOTICE.md`.
+- Kilowatch is AGPL-3.0 (see `LICENSE`). The Ioniq 5, EV6 and Ioniq 6 pictures on the charging screen (`app/assets/car_top.png`, `car_top_ev6.png`, `car_top_ioniq6.png`) are used under a license held by the maintainer and aren't covered by the AGPL; see `app/assets/NOTICE.md`.
 - Not affiliated with Hyundai, Kia or Genesis. Changing your car's settings is at your own risk.

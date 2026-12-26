@@ -93,7 +93,7 @@ public final class Preview {
         Monitor.lat = 40.7128; Monitor.lon = -74.0060; Monitor.accuracy = 8; Monitor.fixTime = System.currentTimeMillis();
         Monitor.notice("At Home · settings sent");
         v.newsDue = false;   // the What's new card only in its own shot (15)
-        shot(v, out, "1-charging");
+        shot(v, out, "1-charging"); themed(v, out, "charging"); cars(v, out, "charging");
         // with the car's top bar showing: the view is shorter (the bar's height here is a guess)
         v.height = 640; shot(v, out, "0-with-top-bar"); v.height = 720;
         // fast charging (DC): 231 kW, 38% to an 80% DC limit
@@ -151,7 +151,7 @@ public final class Preview {
             Monitor.drives.update(energy(kw, 62, 0, i, now - (125 - i) * 5000L), i < 5 ? "Home" : "", 0.142f);
             Monitor.power.add(Monitor.latest = energy(kw, 62 + (int) (26 * Math.cos(q * 5) + 6 * Math.sin(q * 40)), 0, i, now - (125 - i) * 5000L));
         }
-        shot(v, out, "16-energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
+        shot(v, out, "16-energy"); themed(v, out, "energy"); cars(v, out, "energy"); v.height = 640; shot(v, out, "tb-energy"); v.height = 720;
         { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "16-energy-hw"); android.graphics.Canvas.hardware = hw0; }
         {   // creeping about in a car park, then parked: frames 0, 3, 6 and 12 s apart must show the same past (a car's video, 2026-12-24)
             com.nemesis.kilowatch.core.Power keepPower = new com.nemesis.kilowatch.core.Power();
@@ -169,7 +169,7 @@ public final class Preview {
         // parked in P, not plugged in: the charge port button under the car
         Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0)
             .set("MICOM_GEAR_P", 1), now);
-        shot(v, out, "14-parked-charge-port");
+        shot(v, out, "14-parked-charge-port"); cars(v, out, "parked");
         // the last session card opens that session's page; Back returns to the Charging page
         tap(v, 1676, 570); shot(v, out, "14b-last-session-opened");
         tap(v, 240, 656); System.out.println("back from the last session: page " + v.page + (v.session == null ? ", closed" : ", still open"));
@@ -313,7 +313,7 @@ public final class Preview {
         }
         Cloud.state = "connected"; Cloud.lastSent = System.currentTimeMillis();
         String[] sec = { "changes", "smart-charging", "keys-and-pop-ups", "rates", "remote-access", "backup", "help" };
-        for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); }
+        for (int i = 0; i < sec.length; i++) { v.section = i; shot(v, out, "8" + (char) ('a' + i) + "-settings-" + sec[i]); if (i == 0) themed(v, out, "settings"); }
         com.nemesis.kilowatch.core.PackSize.health = 93; v.section = 3; Monitor.latest = Decoder.decode(ac(), now); shot(v, out, "8d1-battery-health");
         ctx.getSharedPreferences("settings", 0).edit().putFloat("packOwn", 65f).apply(); shot(v, out, "8d2-battery-own-size");
         ctx.getSharedPreferences("settings", 0).edit().remove("packOwn").apply(); com.nemesis.kilowatch.core.PackSize.health = 0;
@@ -395,7 +395,7 @@ public final class Preview {
             v.page = 0;
             Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0), now);
             shot(v, out, "1d-smart-charging-waiting");
-            v.tonightOpen = true; shot(v, out, "1e-tonight-plan");
+            v.tonightOpen = true; shot(v, out, "1e-tonight-plan"); themed(v, out, "tonight");
             // a night the battery already covers: no charge, the car's own off-peak 11 PM-7 AM
             com.nemesis.kilowatch.core.Tonight t2 = com.nemesis.kilowatch.core.Tonight.build("Home", plugAt, 72, 80, 55, 77.4f, Float.NaN,
                 jp.departure, new int[] { 23 * 60, 7 * 60 }, null, java.util.TimeZone.getDefault());
@@ -539,6 +539,7 @@ public final class Preview {
             Snapshot[] all = { Decoder.decode(ac(), now), Decoder.decode(ac(), now), dc, drv, regen, pk, none, free };
             for (int k = 0; k < 4; k++) Monkey.run(v, all, 2500, 100 + k);
         }
+        saved();
         System.out.println("wrote " + out);
         System.exit(0);   // the random taps switch on the remote page's server and the like
     }
@@ -559,12 +560,13 @@ public final class Preview {
             float[] a = q.get(i);
             float w = a[2] - a[0], h = a[3] - a[1];
             String at = (int) a[0] + "," + (int) a[1] + " " + (int) w + "x" + (int) h;
-            if (w < 56 || h < 56) { System.out.println("AUDIT " + name + ": small target: " + at); audit++; }
+            float min = CcncLook.now != null && !(v.page == 0 || v.page == 1 && !v.editing) ? 47 : 56;   // pages still drawn at 85 % there; a press counts further out (DashView.TOUCH)
+            if (w < min || h < min) { System.out.println("AUDIT " + name + ": small target: " + at); audit++; }
             for (int j = 0; j < i; j++) {
                 float[] b = q.get(j);
                 float ow = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oh = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
                 boolean inside = a[0] >= b[0] - 8 && a[2] <= b[2] + 8 && a[1] >= b[1] - 8 && a[3] <= b[3] + 8;
-                boolean popup = a[0] == 560 && a[1] == 24 || b[0] == 560 && b[1] == 24;   // it lies over the page
+                boolean popup = a[1] == 24 && w == 800 || b[1] == 24 && b[2] - b[0] == 800;   // it lies over the page
                 if (ow > 4 && oh > 4 && !inside && !popup) { System.out.println("AUDIT " + name + ": targets over each other: " + at + " and " + (int) b[0] + "," + (int) b[1] + " " + (int) (b[2] - b[0]) + "x" + (int) (b[3] - b[1])); audit++; }
             }
         }
@@ -608,7 +610,7 @@ public final class Preview {
             v.height = 640; shot(v, out, "tb-trip"); v.height = 720;
             tap(v, 1800, 400); say("its last drive opens", v.drive != null); shot(v, out, "22c-trip-drive");
             v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 2); shot(v, out, "22d-drive-cold"); v.drive = Monitor.drives.history().get(0); shot(v, out, "22e-drive-good");
-            tap(v, 1790, 68); shot(v, out, "22g-driving-first"); v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 1); shot(v, out, "22h-driving-hard");
+            tap(v, 1790, 68); shot(v, out, "22g-driving-first"); v.drive = Monitor.drives.history().get(Monitor.drives.history().size() - 1); shot(v, out, "22h-driving-hard"); themed(v, out, "driving");
             { Snapshot km = Monitor.latest; boolean mi = km.miles; km.miles = false; shot(v, out, "22i-driving-km"); km.miles = mi; }
             { com.nemesis.kilowatch.core.Style was = v.drive.style; v.drive.style = new com.nemesis.kilowatch.core.Style(); shot(v, out, "22j-driving-none"); v.drive.style = was; }
             tap(v, 1640, 68);
@@ -617,6 +619,14 @@ public final class Preview {
             tap(v, 240, 656); say("Back: the list", v.trip == null && v.showTrips);
             Monitor.place = placeWas;
         }
+    }
+
+    private static final BufferedImage CORNER = new BufferedImage(48, 27, BufferedImage.TYPE_INT_ARGB);
+
+    /** the page worked out, not painted */
+    static void draw(DashView v) {
+        Canvas.dry = true;
+        try { v.onDraw(new Canvas(CORNER)); } finally { Canvas.dry = false; }
     }
 
     static BufferedImage frame(DashView v) {
@@ -656,7 +666,7 @@ public final class Preview {
         float[] p = v.dotAt.clone();
         for (int i = 0; i < 2000; i++) {
             if (i % 33 == 0) { kw = i < 1000 ? q.nextInt(90) - 30 : 40; Monitor.latest = energy(kw, 20, 0, 125, now + i); }
-            android.os.SystemClock.now += 30; frame(v);
+            android.os.SystemClock.now += 30; draw(v);   // only where the lights are counts
             for (int k = 0; k < 4; k++) { float d = Math.abs(v.dotAt[k] - p[k]); d = Math.min(d, 1 - d); worst = Math.max(worst, d); if (i > 1300) { if (k == 0) fast += d; if (k == 2) slow += d; } p[k] = v.dotAt[k]; }
         }
         say(String.format(java.util.Locale.US, "the lights move evenly, whatever the reading does: at most %.3f of the way a frame", worst), worst < 0.06f);
@@ -664,13 +674,104 @@ public final class Preview {
         Monitor.latest = was;
     }
 
+    /** a screen in ccNC's look (CcncLook): its bars, themes, a made-up wallpaper and a wide font standing in for its own; then back */
+    /** the same screen as the owner of an EV6 or an Ioniq 6 sees it */
+    static void cars(DashView v, File dir, String name) {
+        for (String[] m : new String[][] { { "CVEV", "ev6" }, { "CEEV", "ioniq6" } }) {
+            DashView.carShown = m[0]; v.carImg = null; v.carTried = false;
+            shot(v, dir, "25-" + m[1] + "-" + name);
+        }
+        DashView.carShown = null; v.carImg = null; v.carTried = false;
+    }
+
+    static void themed(DashView v, File dir, String name) {
+        CcncBar.title = "A song with quite a long title"; CcncBar.artist = "Someone"; CcncBar.at = 90000; CcncBar.length = 200000;
+        for (String id : new String[] { "nebula", "starfield", "sunset", "day", "mono", "font" }) {
+            CcncLook.Theme t = CcncLook.builtIn(id.equals("font") ? "nebula" : id, 0);
+            if (t.wall != null) t.picture = sky(id.equals("starfield"));
+            if (id.equals("font")) t.regular = t.semibold = t.numeric = android.graphics.Typeface.of("DejaVu Sans");
+            CcncLook.use(t);
+            v.restyle();
+            shot(v, dir, "24-" + id + "-" + name);
+        }
+        if (name.equals("charging")) {   // the bottom row works: its tabs, and back out again
+            press(v, 959, 670); say("ccNC look: a tab in the bottom row", v.page == 1);
+            final DashView w = v;
+            v.nav = new CcncBar.Nav() { public void back() { w.back(); } public void home() { } public void media() { } public boolean hasMedia() { return true; } };
+            press(v, 82, 675); say("ccNC look: back goes to the Charging page", v.page == 0);
+            v.nav = null; v.page = 1;
+            say("ccNC look: back closes a page first, then Kilowatch", v.back() && v.page == 0 && !v.back());
+            v.page = 3; v.supportOpen = true; shot(v, null, null);
+            say("ccNC look: back closes a sheet, not the page", v.back() && !v.supportOpen && v.page == 3);
+            v.page = 0;
+        }
+        CcncLook.use(null);
+        v.restyle();
+    }
+
+    /** a tap on the screen itself, in its own pixels */
+    static void press(DashView v, float x, float y) { tap(v, x, y); }
+
+    /** something like a night sky: dark, with a few brighter clouds and stars */
+    static android.graphics.Bitmap sky(boolean violet) {
+        BufferedImage b = new BufferedImage(1920, 720, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = b.createGraphics();
+        g.setColor(new java.awt.Color(0x05070C)); g.fillRect(0, 0, 1920, 720);
+        java.util.Random q = new java.util.Random(5);
+        int[][] at = violet ? new int[][] { { 200, 60, 700 }, { 900, 0, 500 }, { 1700, 700, 500 } } : new int[][] { { 620, 60, 420 }, { 820, 300, 480 }, { 1150, 520, 380 } };
+        for (int[] c : at) {
+            g.setPaint(new java.awt.RadialGradientPaint(c[0], c[1], c[2], new float[] { 0, 1 }, new java.awt.Color[] { new java.awt.Color(violet ? 0xB06A6A9C : 0xB05A7894, true), new java.awt.Color(0, true) }));
+            g.fillRect(0, 0, 1920, 720);
+        }
+        for (int i = 0; i < 160; i++) { int a = 60 + q.nextInt(190); g.setColor(new java.awt.Color(255, 255, 255, a)); int z = 1 + q.nextInt(3); g.fillOval(q.nextInt(1920), q.nextInt(720), z, z); }
+        return new android.graphics.Bitmap(b);
+    }
+
+    /** the pictures are packed and written beside the drawing, lightly packed: that took as long as drawing them */
+    private static final java.util.concurrent.ExecutorService FILES = new java.util.concurrent.ThreadPoolExecutor(2, 2, 0, java.util.concurrent.TimeUnit.SECONDS,
+        new java.util.concurrent.ArrayBlockingQueue<Runnable>(8), new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+    private static volatile Exception unsaved;
+
+    private static void save(final BufferedImage img, final File f) {
+        FILES.execute(new Runnable() { public void run() {
+            try {
+                javax.imageio.ImageWriter w = javax.imageio.ImageIO.getImageWritersByFormatName("png").next();
+                javax.imageio.ImageWriteParam q = w.getDefaultWriteParam();
+                q.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT); q.setCompressionQuality(0.7f);
+                f.delete();
+                javax.imageio.stream.ImageOutputStream o = javax.imageio.ImageIO.createImageOutputStream(f);
+                try { w.setOutput(o); w.write(null, new javax.imageio.IIOImage(img, null, null), q); } finally { o.close(); w.dispose(); }
+            } catch (Exception e) { unsaved = e; }
+        } });
+    }
+
+    private static void saved() throws Exception {
+        FILES.shutdown();
+        if (!FILES.awaitTermination(120, java.util.concurrent.TimeUnit.SECONDS)) throw new Exception("the pictures aren't written");
+        if (unsaved != null) throw unsaved;
+    }
+
     static void shot(DashView v, File dir, String name) {
+        if (dir == null) { draw(v); return; }
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         android.graphics.Audit.start();
+        android.graphics.Audit.onScreen = CcncLook.now != null && v.height == 720;
         v.onDraw(new Canvas(img));
-        if (dir == null) return;
+        android.graphics.Audit.onScreen = false;
         if (!name.equals("0b-transition")) taps(v, name);
         if (!name.equals("0b-transition") && !v.pixelMode) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
-        try { javax.imageio.ImageIO.write(img, "png", new File(dir, name + ".png")); } catch (Exception e) { throw new RuntimeException(e); }
+        save(img, new File(dir, name + ".png"));
+        if (LOOK == null || CcncLook.now != null || v.pixelMode || v.height != 720 || v.width != 1920 || name.startsWith("0")) return;
+        for (String id : LOOK.split(",")) {   // every screen in ccNC's look too, then as it was: the taps that follow use this frame's targets
+            CcncLook.Theme l = CcncLook.builtIn(id, 0);
+            if (l.wall != null) l.picture = sky(false);
+            CcncLook.use(l); v.restyle();
+            shot(v, dir, "look-" + id + "-" + name);
+        }
+        CcncLook.use(null); v.restyle();
+        draw(v);   // never on img again: it's still being written
     }
+
+    /** KW_LOOK=nebula,day: every screen in these ccNC themes as well (look-*) */
+    private static final String LOOK = System.getProperty("kw.look");
 }

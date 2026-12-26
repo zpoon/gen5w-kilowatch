@@ -11,6 +11,8 @@ import java.util.*;
 public final class Audit {
     public static final float MIN = 24;
     public static final double CONTRAST = 7;
+    /** sizes as they come out on the screen, for the pages laid out for it */
+    public static boolean onScreen;
     static final class Txt { String s; float size; Rectangle2D b; }
     static final List<Txt> texts = new ArrayList<Txt>();
     static final List<Rectangle2D> boxes = new ArrayList<Rectangle2D>(), lines = new ArrayList<Rectangle2D>();
@@ -25,7 +27,7 @@ public final class Audit {
             for (Iterator<Txt> i = texts.iterator(); i.hasNext();) if (i.next().b.intersects(q)) i.remove();
             for (List<Rectangle2D> x : Arrays.asList(boxes, lines)) for (Iterator<Rectangle2D> i = x.iterator(); i.hasNext();) if (i.next().intersects(q)) i.remove();
         }
-        if (opaque && q.getHeight() >= 30) for (Iterator<Rectangle2D> i = lines.iterator(); i.hasNext();) if (i.next().intersects(q)) i.remove();
+        if (opaque && q.getHeight() >= 25) for (Iterator<Rectangle2D> i = lines.iterator(); i.hasNext();) if (i.next().intersects(q)) i.remove();
         if (q.getHeight() >= 18 && q.getWidth() >= 18) boxes.add(q);
     }
 
@@ -47,8 +49,8 @@ public final class Audit {
         AffineTransform at = c.g.getTransform();
         Shape sh = at.createTransformedShape(v.getVisualBounds().createIntersection(v.getLogicalBounds()));
         Rectangle2D w = v.getVisualBounds(); w.setRect(w.getX() + x, w.getY() + y, w.getWidth(), w.getHeight());
-        Txt t = new Txt(); t.s = s; t.size = (float) (p.size); t.b = at.createTransformedShape(w).getBounds2D();
-        if (t.size < MIN - 0.01) found.add("small " + p.size + ": " + s);
+        Txt t = new Txt(); t.s = s; t.size = (float) (p.size * (onScreen ? at.getScaleY() : 1)); t.b = at.createTransformedShape(w).getBounds2D();
+        if (t.size < MIN - 0.01) found.add("small " + t.size + ": " + s);
         // what's behind, just left of and above the text
         int px = (int) t.b.getX() - 3, py = (int) t.b.getCenterY();
         if (px >= 0 && py >= 0 && px < c.img.getWidth() && py < c.img.getHeight() && (p.color >>> 24) > 0) {

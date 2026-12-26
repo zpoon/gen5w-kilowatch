@@ -4,7 +4,9 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 
 public class Paint {
-    public static final int ANTI_ALIAS_FLAG = 1, DITHER_FLAG = 4;
+    public static final int ANTI_ALIAS_FLAG = 1, DITHER_FLAG = 4, FILTER_BITMAP_FLAG = 2;
+    float narrow = 1;
+    public void setTextScaleX(float k) { narrow = k; }
     public enum Style { FILL, STROKE }
     public enum Align { LEFT, CENTER, RIGHT }
     public enum Cap { BUTT, ROUND, SQUARE }
@@ -38,7 +40,7 @@ public class Paint {
     boolean smooth = true;
     public void setAntiAlias(boolean on) { smooth = on; }
     public void setFilterBitmap(boolean f) { }
-    Font font() { return new Font(tf.family, tf.weight, 1).deriveFont(size); }
+    Font font() { Font f = new Font(tf.family, tf.weight, 1).deriveFont(size); return narrow == 1 ? f : f.deriveFont(java.awt.geom.AffineTransform.getScaleInstance(narrow, 1)); }
     public float measureText(String s) { M.setFont(font()); return (float) M.getFontMetrics().getStringBounds(s, M).getWidth(); }
 
     void apply(Graphics2D g) {

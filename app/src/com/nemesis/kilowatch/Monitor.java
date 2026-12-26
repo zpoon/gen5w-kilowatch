@@ -194,6 +194,7 @@ public final class Monitor extends Service {
                 Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh));
         }
         SmartCharge.step(this, s);   // after the place's own settings
+        try { ShareProvider.changed(this); } catch (RuntimeException ignored) { }   // an extra: never at the readings' cost
         status = "ok";
         logRaw(s);
     }
@@ -466,7 +467,7 @@ public final class Monitor extends Service {
         resumeTried = true;
         final Context ctx = this;
         new Thread(new Runnable() {
-            public void run() { CarWriter.resume(ctx, "unplugging after a stop"); }
+            public void run() { CarWriter.resume(ctx, "unplugging after a stop", true); }
         }, "kilowatch-resume-unplug").start();
     }
 
@@ -479,7 +480,10 @@ public final class Monitor extends Service {
      */
     private void chargeEnded(Snapshot s) {
         String msg = chargeEnd.step(s);
-        if (msg == null || CarWriter.stopped(this)) return;
+        if (msg == null) return;
+        boolean stopped = CarWriter.stopped(this);
+        try { StarKey.chargeEnded(this, chargeEnd, stopped); CcncOffer.ended(this, chargeEnd, stopped); } catch (RuntimeException ignored) { }   // an extra: never at the readings' cost
+        if (stopped) return;
         if (!getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("chargeEndPopup", true)) return;
         notice(msg);
         // a toast lasts about 3.5 s; sent twice in a row it stays up about 7 s

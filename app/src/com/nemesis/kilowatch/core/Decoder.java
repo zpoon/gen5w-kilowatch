@@ -94,10 +94,12 @@ public final class Decoder {
         s.rangeAtTargetKm = range(get(s, s.fast ? "DTE_QUICK_CHARGER_SOC" : "DTE_SLOW_CHARGER_SOC"), false);
 
         // VCMS_V2LMODE was 1 the whole time (driving and charging), so it isn't "V2L on".
-        // The V2L estimates are 65535 (no value) unless V2L runs: use those. TO CHECK with V2L on.
+        // Nor are its estimates of time and range: an Ioniq 6 gives them with V2L off (#71). The car's own EV app
+        // starts a V2L entry in its log when the charging status is 9 (V2L) or 11 (V2G). TO CHECK with V2L on.
         int vm = get(s, "VCMS_V2L_EST_DISCHG_RMNTIME");
         int vr = get(s, "VCU_DTE_V2L_VAL");
-        boolean v2l = !s.charging && (sane(vm, 1, 6000) || sane(vr, 1, 1500));
+        int status = s.raw.containsKey("VCMS_CHGALARM_STA") ? get(s, "VCMS_CHGALARM_STA") : -1;
+        boolean v2l = !s.charging && (status >= 0 ? status == 9 || status == 11 : !s.carOn && (sane(vm, 1, 6000) || sane(vr, 1, 1500)));
         // 40 on a car whose other limits come in half steps: 20 % (the car's lowest V2L limit). TO CHECK
         int vs = get(s, "CHRG_V2XDISCHRGLIMSOCVAL_SYNC");
         s.v2lStopSoc = sane(vs, 2, 200) && vs % 2 == 0 ? vs / 2 : -1;
@@ -119,6 +121,7 @@ public final class Decoder {
             s.driveWh = new float[] { motorWh(w1) + motorWh(w2), c1, e1 * 10f, (sane(h1, 0, 254) ? h1 * 100f : 0) + (sane(h2, 0, 65534) ? h2 : 0) };
         // each motor's own count of what braking gave back (HKMC_TAppService reads the same two, 65535 as none). The car's EV
         // app takes the totals above as they come on these cars, with a sign, so they are net of this. TO CHECK on a car
+        if (s.driveWh != null) { s.motorWh = new int[] { w1, w2 }; s.motorW = new float[] { motor(m1) * 1000f, motor(m2) * 1000f }; }
         int g1 = get(s, "MCU_MG1GENPOWER_WH"), g2 = get(s, "MCU_MG2GENPOWER_WH");
         if (gen2 && (sane(g1, 0, 65534) || sane(g2, 0, 65534))) s.regenWh = (sane(g1, 0, 65534) ? g1 : 0) + (sane(g2, 0, 65534) ? g2 : 0);
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)

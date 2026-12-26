@@ -101,6 +101,9 @@ final class ChargePort {
         synchronized (OPEN) { return send(c, false); }
     }
 
+    /** as the car last reported the door: DOOR_OPEN, DOOR_CLOSED, or null */
+    static Integer door() { return state; }
+
     /**
      * The star key's action: closes the door while the car reports it open and nothing is plugged
      * in, otherwise opens it. Each with its own checks (Park, changes allowed; close also unplugged

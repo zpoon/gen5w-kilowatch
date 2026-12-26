@@ -24,6 +24,9 @@ import java.util.Locale;
  * commands.log, and the result is read back from the car a few seconds later.
  */
 final class CarWriter {
+    /** ms the car gets to take a change before it's read back; only the off-car tests shorten it */
+    static long readBack = 4000;
+
     private CarWriter() {}
 
     static boolean allowed(Context c) {
@@ -69,7 +72,7 @@ final class CarWriter {
         }
 
         // read back
-        try { Thread.sleep(4000); } catch (InterruptedException ignored) { }
+        try { Thread.sleep(readBack); } catch (InterruptedException ignored) { }
         Snapshot now = Decoder.decode(car, System.currentTimeMillis());
         ChargePlan got = ChargePlan.fromCar(now);
         if ((ch.commands & Changes.LIMITS) != 0) {
@@ -127,14 +130,21 @@ final class CarWriter {
         Changes ch = Changes.between(now, Stop.plan(s));
         if (ch.none()) return "Nothing to change.";
         if (!stopped(c)) c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
-            .putInt("stoppedAc", now.acLimit).putInt("stoppedDc", now.dcLimit).apply();
+            .putInt("stoppedAc", now.acLimit).putInt("stoppedDc", now.dcLimit)
+            .putInt("stoppedToAc", ch.result.acLimit).putInt("stoppedToDc", ch.result.dcLimit).apply();
         log(c, (onScreen ? "stop" : "remote stop") + " by " + who + ": limit to " + (s.fast ? ch.result.dcLimit : ch.result.acLimit) + "%");
         List<String> r = send(c, car, ch);
         return "Limit lowered to " + (s.fast ? ch.result.dcLimit : ch.result.acLimit) + "%, so the car ends the charge. " + join(r);
     }
 
     /** puts the limits saved by stop() back */
-    static synchronized String resume(Context c, String who) {
+    static synchronized String resume(Context c, String who) { return resume(c, who, false); }
+
+    /**
+     * bySelf: nobody asked (the car was unplugged): a limit changed since the stop, in the car's own
+     * screen or another app, is someone's choice and stays
+     */
+    static synchronized String resume(Context c, String who, boolean bySelf) {
         if (!allowed(c)) return "Changing settings is switched off on the car.";
         android.content.SharedPreferences p = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         int ac = p.getInt("stoppedAc", -1), dc = p.getInt("stoppedDc", -1);
@@ -142,10 +152,17 @@ final class CarWriter {
         HevSource car = new HevSource();
         if (!car.connect()) return "The EV service isn't answering: nothing sent.";
         Snapshot s = Decoder.decode(car, System.currentTimeMillis());
-        Changes ch = Changes.between(ChargePlan.fromCar(s), Stop.resume(ac, dc));
+        ChargePlan now = ChargePlan.fromCar(s);
+        int toAc = p.getInt("stoppedToAc", -1), toDc = p.getInt("stoppedToDc", -1);
+        if (bySelf && toAc > 0 && toDc > 0 && now.acLimit > 0 && now.dcLimit > 0 && (now.acLimit != toAc || now.dcLimit != toDc)) {
+            if (now.acLimit != toAc) ac = now.acLimit;
+            if (now.dcLimit != toDc) dc = now.dcLimit;
+            log(c, "a limit was changed since the stop: that one stays");
+        }
+        Changes ch = Changes.between(now, Stop.resume(ac, dc));
         log(c, "resume by " + who + ": limits back to AC " + ac + "%, DC " + dc + "%");
         List<String> r = ch.none() ? new ArrayList<String>() : send(c, car, ch);
-        p.edit().remove("stoppedAc").remove("stoppedDc").apply();
+        p.edit().remove("stoppedAc").remove("stoppedDc").remove("stoppedToAc").remove("stoppedToDc").apply();
         return "Limits back to AC " + ac + "%, DC " + dc + "%. " + join(r);
     }
 

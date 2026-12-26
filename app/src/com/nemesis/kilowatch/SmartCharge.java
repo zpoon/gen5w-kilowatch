@@ -35,7 +35,8 @@ import java.util.TimeZone;
  *
  * What the car had is kept, and put back on unplugging or leaving the place unplugged (all of it)
  * or when a part's switch goes off (that part). A limit changed since (by hand, a place, a full
- * charge) is left as it is. Only setTargetSOC, setEconomicChargeTime and setDepartTimeNClimateSet,
+ * charge) is left as it is, and so is a schedule changed since in the car's own screen, ccNC or
+ * Bluelink (handsOff). Only setTargetSOC, setEconomicChargeTime and setDepartTimeNClimateSet,
  * through CarWriter (logged, read back).
  */
 final class SmartCharge {
@@ -103,7 +104,8 @@ final class SmartCharge {
     /** the car's schedule or limit is ours now and not skipped: "Skip tonight" is offered */
     static boolean holding(Context c) {
         SharedPreferences p = prefs(c);
-        return (active != null || (pending(p) & (SCHED | LIMIT)) != 0) && !p.contains("smartSkip");
+        int pend = pending(p) & (p.contains("smartHands") ? LIMIT : SCHED | LIMIT);
+        return (active != null || pend != 0) && !p.contains("smartSkip");
     }
     /** a night of ours that ended this far under its limit pauses "Ready just in time" at that place */
     static final int MISS_MARGIN = 5;
@@ -130,7 +132,7 @@ final class SmartCharge {
             pluggedIn = s.plugged;
             if (unplugged) {
                 missedCheck(c, p, s);
-                p.edit().remove("smartSkip").remove("smartReplan").apply();
+                p.edit().remove("smartSkip").remove("smartReplan").apply();   // "smartHands" goes once the schedule is dealt with (clear)
             }
             // an unplug is seen on one sample only: keep it until everything is back
             if (unplugged && (pending(p) != 0 || busy)) p.edit().putBoolean("smartBack", true).apply();
@@ -153,9 +155,12 @@ final class SmartCharge {
             }
         }
 
+        // someone else changed the schedule (the car's own screen, ccNC, Bluelink): it's theirs tonight
+        if ((pend & SCHED) != 0 && !busy) handsOff(c, p, s);
+
         // tonight's start no longer fits: the limit went up since it was planned (by hand, a preset,
         // "100% once"): the car's own schedule back, then the schedule planned again for the new limit
-        if ((pend & SCHED) != 0 && !busy && s.plugged && at.equals(where)) {
+        if ((pend & SCHED) != 0 && !busy && s.plugged && at.equals(where) && !p.contains("smartHands")) {
             int forL = p.getInt("smartFor", -1);
             if (forL > 0 && s.targetAc > forL && s.time - p.getLong("smartAt", 0) > 120000 && s.time - restoreTried > 60000) {
                 restoreTried = s.time;
@@ -188,6 +193,38 @@ final class SmartCharge {
             return;
         }
         plan(c, s, where, SCHED | LIMIT | DEP);
+    }
+
+    /** our schedule read back differently for this long, on readings in a row, before it counts as changed */
+    static final long HANDS_MS = 10000;
+    private static long handsSince;
+
+    /**
+     * Whether the off-peak schedule Smart charging sent is still in the car. Only judged once the car
+     * has shown it (so a slow or refused change isn't taken for someone else's), and never on a
+     * schedule the car isn't reporting. Changed: the plan is over, nothing is planned again this
+     * stay, and what was set elsewhere isn't undone later (core/Handover).
+     */
+    private static void handsOff(Context c, SharedPreferences p, Snapshot s) {
+        if (p.contains("smartHands")) return;
+        ChargePlan sent = parsePrev(p.getString("smartSched", ""));
+        ChargePlan car = ChargePlan.fromCar(s);
+        if (sent == null || !car.hasOffPeak()) { handsSince = 0; return; }
+        if (com.nemesis.kilowatch.core.Handover.ours(car, sent)) {
+            handsSince = 0;
+            if (!p.getBoolean("smartSeen", false)) p.edit().putBoolean("smartSeen", true).apply();
+            return;
+        }
+        if (!p.getBoolean("smartSeen", false)) return;
+        if (handsSince == 0 || s.time < handsSince) { handsSince = s.time; return; }
+        if (s.time - handsSince < HANDS_MS) return;
+        handsSince = 0;
+        active = null;
+        tonight = null; tonightRead = true;
+        p.edit().putBoolean("smartHands", true).remove("smartActive").remove("smartTonight").remove("smartReplan").apply();
+        status = "Off-peak hours were changed elsewhere, so Smart charging leaves them alone tonight";
+        CarWriter.log(c, "smart charging: the off-peak schedule was changed elsewhere (" + prev(car) + "): left as it is");
+        Monitor.notice(status);
     }
 
     /** one of the owner's places (not "Anywhere else") */
@@ -353,7 +390,10 @@ final class SmartCharge {
                     // what the car had, to put back (kept until it is)
                     SharedPreferences p = prefs(c);
                     SharedPreferences.Editor e = p.edit();
-                    if (fPlan != null && !p.contains("smartPrev")) e.putString("smartPrev", prev(car));
+                    if (fPlan != null) {
+                        if (!p.contains("smartPrev")) e.putString("smartPrev", prev(car));
+                        e.putString("smartSched", prev(want)).remove("smartSeen").remove("smartHands");
+                    }
                     if (fLowered > 0) {
                         if (!p.contains("smartLimitPrev")) e.putInt("smartLimitPrev", car.acLimit);
                         e.putInt("smartLimitSet", fLowered);
@@ -485,19 +525,30 @@ final class SmartCharge {
     /** the car's settings back as they were, for the parts given (only those Smart charging changed) */
     private static void restore(final Context c, Snapshot s, int parts) {
         final SharedPreferences p = prefs(c);
-        final int todo = parts & pending(p);
-        if (todo == 0) return;
+        int now = parts & pending(p);
+        if (now == 0) return;
         if (!CarWriter.allowed(c)) { status = "Can't put the car's settings back: changing settings is off"; return; }
         final ChargePlan car = ChargePlan.fromCar(s);
+        // what the car isn't reporting right now waits (tried again a minute later): it can't be told
+        // whether it's still ours, and forgetting it would leave our night in the car
+        if (!car.hasOffPeak()) now &= ~SCHED;
+        if (!car.hasDepartures()) now &= ~DEP;
+        if (car.acLimit <= 0) now &= ~LIMIT;
+        final int todo = now;
+        if (todo == 0) return;
         final ChargePlan back = new ChargePlan();
         back.name = "The car's own settings";
         final List<String> what = new ArrayList<String>();
         if ((todo & SCHED) != 0) {
             ChargePlan b = parsePrev(p.getString("smartPrev", ""));
-            if (b != null && car.hasOffPeak()) {
-                back.weekday = b.weekday; back.weekend = b.weekend; back.offPeakMode = b.offPeakMode; back.exactMode = true;
-                what.add("off-peak schedule (" + ChargePlan.modeName(b.offPeakMode) + ")");
-            }
+            ChargePlan sent = parsePrev(p.getString("smartSched", ""));
+            if (b != null && sent != null && p.getBoolean("smartSeen", false)) {
+                boolean ours = com.nemesis.kilowatch.core.Handover.ours(car, sent);
+                b = com.nemesis.kilowatch.core.Handover.back(car, sent, b);   // not what was changed elsewhere since
+                if (ours) what.add("off-peak schedule (" + ChargePlan.modeName(b.offPeakMode) + ")");
+                else if (!Changes.between(car, b).none()) what.add("your off-peak hours, with the option chosen since (" + ChargePlan.modeName(car.offPeakMode) + ")");
+            } else if (b != null) what.add("off-peak schedule (" + ChargePlan.modeName(b.offPeakMode) + ")");
+            if (b != null) { back.weekday = b.weekday; back.weekend = b.weekend; back.offPeakMode = b.offPeakMode; back.exactMode = true; }
         }
         if ((todo & LIMIT) != 0) {
             int was = p.getInt("smartLimitPrev", -1), set = p.getInt("smartLimitSet", -1);
@@ -532,7 +583,7 @@ final class SmartCharge {
 
     private static void clear(SharedPreferences p, int parts) {
         SharedPreferences.Editor e = p.edit();
-        if ((parts & SCHED) != 0) { e.remove("smartPrev").remove("smartActive").remove("smartFor").remove("smartAt"); active = null; }
+        if ((parts & SCHED) != 0) { e.remove("smartPrev").remove("smartActive").remove("smartFor").remove("smartAt").remove("smartSched").remove("smartSeen").remove("smartHands"); active = null; handsSince = 0; }
         if ((parts & LIMIT) != 0) e.remove("smartLimitPrev").remove("smartLimitSet");
         if ((parts & DEP) != 0) e.remove("smartDepPrev").remove("smartDepSlot").remove("smartDepSet");
         e.apply();

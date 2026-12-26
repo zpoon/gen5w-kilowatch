@@ -10,7 +10,11 @@ package com.nemesis.kilowatch.core;
 public final class ChargeEnd {
     public static final long SETTLE = 60000;
 
-    private boolean was, fast;
+    /** the charge that just ended, once step() has said so: it reached its limit; the level; the limit (-1 not known) */
+    public boolean complete, fast;
+    public int soc, limit = -1;
+
+    private boolean was;
     private long since;
     private int target = -1;
 
@@ -28,8 +32,10 @@ public final class ChargeEnd {
         if (since == 0) { since = s.time; return null; }
         if (s.time - since < SETTLE) return null;
         was = false;
-        int soc = Math.round(s.soc);
-        if (target > 0 && soc >= target - 1) return (fast ? "Fast charge" : "Charge") + " complete: " + soc + "%.";
+        soc = Math.round(s.soc);
+        limit = target;
+        complete = target > 0 && soc >= target - 1;
+        if (complete) return (fast ? "Fast charge" : "Charge") + " complete: " + soc + "%.";
         return (fast ? "Fast charging" : "Charging") + " stopped at " + soc + "%" + (target > 0 ? " (limit " + target + "%)" : "")
             + ". Still plugged in.";
     }

@@ -758,13 +758,13 @@ public class CoreTest {
         check(e.step(off) == null, "charge end: nothing under a minute");
         off.time = 10000 + ChargeEnd.SETTLE;
         String m = e.step(off);
-        check(m != null && m.startsWith("Charging stopped at 52%") && m.contains("limit 80%"), "charge end: stopped short, still plugged: " + m);
+        check(m != null && m.startsWith("Charging stopped at 52%") && m.contains("limit 80%") && !e.complete && e.soc == 52 && e.limit == 80 && !e.fast, "charge end: stopped short, still plugged: " + m);
         check(e.step(off) == null, "charge end: said once");
         e.step(on);
         Snapshot full = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC", 160), 100000);
         e.step(full); full.time += ChargeEnd.SETTLE;
         m = e.step(full);
-        check("Charge complete: 80%.".equals(m), "charge end: at the limit -> complete: " + m);
+        check("Charge complete: 80%.".equals(m) && e.complete && e.soc == 80, "charge end: at the limit -> complete: " + m);
         e.step(on);
         Snapshot out = Decoder.decode(driving(), 200000);
         e.step(out); out.time += 2 * ChargeEnd.SETTLE;
@@ -1052,6 +1052,23 @@ public class CoreTest {
             check(d.history().size() == 1 && Math.abs(d.history().get(0).kwh() - 51) < 0.1, "drives: a drive over 32.8 kWh is logged whole (" + cut + ")");
             d.update(e = dr(t + 20000000L, true, 1250, 0, 0, 0, 160), "", 0.15f);
             check(e.driveWh[0] == 0 && d.km() == 0, "drives: the next one starts from 0");
+        }
+        // or it stays at 32767 (#71, an Ioniq 6 stuck at 34.5 kWh after 140 km): then the motors' power is added up; 260 km at 100 km/h and 24 kW
+        for (int cut = 0; cut < 3; cut++) {
+            m = new Mem(); d = new Drives(m);
+            Snapshot e = null; float last = 0; boolean up = true;
+            for (int i = 0; i <= 1872; i++) {   // every 5 s
+                if (cut == 1 && i == 1400) d = new Drives(m);   // the head unit restarts on the way
+                if (cut == 2 && i > 1300 && i <= 1304) continue;   // and misses 20 s
+                e = dr(t + i * 5000L, true, 1000 + i * 260 / 1872f, Math.min(32767, Math.round(i * 24000 * 5 / 3600f)), i, i / 10, 160);
+                e.motorW = new float[] { 0, 24000 };
+                d.update(e, "", 0.15f); up &= e.driveWh[0] >= last; last = e.driveWh[0];
+            }
+            check((up || cut == 1) && Math.abs(e.driveWh[0] - 62400) < 250, "drives: a motor's total that stops at 32.8 kWh is counted on (" + cut + "): " + e.driveWh[0]);
+            for (int i = 0; i < 16; i++) { e = dr(t + 9365000L + i * 5000, false, 1260, 32767, 1872, 187, 40); e.motorW = new float[] { 0, 0 }; d.update(e, "", 0.15f); }
+            check(d.history().size() == 1 && Math.abs(d.history().get(0).wh[0] - 62400) < 250 && Math.abs(e.driveWh[0] - 62400) < 250, "drives: and logged whole (" + cut + ")");
+            e = dr(t + 20000000L, true, 1260, 0, 0, 0, 160); d.update(e, "", 0.15f);
+            check(e.driveWh[0] == 0, "drives: the next one starts from 0 again (" + cut + ")");
         }
         d.update(dr(t + 20100000L, false, 1250, 0, 0, 0, 160), "", 0.15f);
         // compared with the usual
@@ -1632,7 +1649,97 @@ public class CoreTest {
         check(Racer.size(Float.NaN) == 50 && Racer.size(10) == 70 && Racer.size(500) == 100, "race: the battery's size");
     }
 
+    /** the schedule Smart charging and other apps share (core/Handover) */
+    static void handover() {
+        int[] z = new int[12], zd = new int[28], e = { 23, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        check(Handover.unread(z, zd, false, 1000) && Handover.unread(z, zd, false, 900000), "zeros with the car off: never a schedule");
+        check(!Handover.unread(e, zd, false, 1000), "one schedule set: read");
+        check(Handover.unread(z, zd, true, 1000) && Handover.unread(z, zd, true, 9000) && !Handover.unread(z, zd, true, 17000), "zeros for 15 s while READY: a car without schedules");
+        check(!Handover.unread(z, zd, false, 20000), "and it stays so once switched off");
+        check(!Handover.unread(e, zd, true, 21000) && Handover.unread(z, zd, false, 22000), "until a schedule was seen");
+        check(!Handover.unread(e, zd, true, 23000), "seen again");
+    }
+
+    static double contrast(int a, int b) {
+        double x = Skin.luminance(a) + 0.05, y = Skin.luminance(b) + 0.05;
+        return Math.max(x, y) / Math.min(x, y);
+    }
+
+    /** another app's theme on Kilowatch's colours (core/Skin) */
+    static void skin() {
+        Skin.clear();
+        check(Skin.map(0xEB1C2A37) == 0xEB1C2A37 && !Skin.on(), "no theme: every colour as it is");
+        int[][] themes = { { 0x4FB3E8, 0x101922 }, { 0x6FA8FF, 0x0E1A30 }, { 0x00AAD2, 0x142846 }, { 0xE39A5B, 0x1F3240 }, { 0xD9D9D9, 0x1C1D1F }, { 0x5FE0D0, 0x0B4350 },
+            { 0xFF9C6B, 0x4A1F2C }, { 0xB7D96A, 0x183222 }, { 0xFF6B35, 0x3A1A12 }, { 0xFFFFFF, 0x121212 }, { 0xE5484D, 0x000000 }, { 0x0000FF, 0x0000FF }, { 0, 0 } };
+        int[] ground = { 0x0F171F, 0x1C2A37, 0x1D2733, 0x18303A, 0x15303B, 0x0C2027, 0x080D12 }, text = { 0xF4F8FB, 0xD0D9E1, 0xB4C0CA, 0x5CD3F2, 0xF5B550, 0x5FD69C, 0xFFA294 };
+        double worst = 99, off = 0;
+        for (int[] t : themes) {
+            Skin.set(t[0], t[1]);
+            for (int g : ground) {
+                off = Math.max(off, Math.abs(Skin.luminance(Skin.map(g)) - Skin.luminance(g)));
+                for (int x : text) worst = Math.min(worst, contrast(Skin.map(x), Skin.map(g)) / Math.min(7, contrast(x, g)));
+            }
+            for (int keep : new int[] { 0xFFF5B550, 0xFF5FD69C, 0xFFFFA294, 0xFF2AA3C7, 0xFFC9851F, 0xFFF4F8FB, 0xFFFFFFFF, 0x66000000 })
+                if (Skin.map(keep) != keep) { check(false, "a colour with a meaning changed: " + Integer.toHexString(keep)); return; }
+        }
+        check(worst > 0.97, "text stays as readable on every theme (" + worst + ")");
+        check(off < 0.004, "surfaces keep their brightness (" + off + ")");
+        Skin.set(0xFFFF9C6B, 0xFF4A1F2C);
+        int s = Skin.map(0xFF1C2A37);
+        check((s >> 16 & 255) > (s & 255), "Sunset: a warm surface, " + Integer.toHexString(s));
+        int ac = Skin.map(0x305CD3F2);
+        check(ac >>> 24 == 0x30 && (ac >> 16 & 255) == 255 && (ac & 255) < 160, "the accent, with its own alpha: " + Integer.toHexString(ac));
+        check(!Skin.set(0xFFFF9C6B, 0xFF4A1F2C) && Skin.clear() && Skin.map(0xFF5CD3F2) == 0xFF5CD3F2, "and back");
+        int[] base = { 1, 2 };
+        int[] p = Skin.pack("{\"name\":\"X\",\"light\": false,\"colors\":{\"background\":[\"#010203\",\"#040506\",\"#FF070809\",\"#0a0b0c\"],\"accent\":\"#80A1B2C3\"}}", base);
+        check(p[0] == 0xA1B2C3 && p[1] == 0x070809, "a theme pack's accent and background");
+        p = Skin.pack("{\"light\":true,\"colors\":{\"background\":[\"#ffffff\"],\"accent\":\"#112233\"}}", base);
+        check(p[0] == 0x112233 && p[1] == 0xFFFFFF && Skin.lightPack("{\"light\": true}") && !Skin.lightPack("{\"light\":false}"), "a light pack");
+        check("wall.jpg".equals(Skin.file("{\"wallpaper\":\"wall.jpg\"}", "wallpaper")) && Skin.file("{\"wallpaper\":\"../x.jpg\"}", "wallpaper") == null
+            && Skin.file("{\"wallpaper\":\"/data/x.jpg\"}", "wallpaper") == null, "a pack's file, never outside the pack");
+        double day = 99;
+        for (int a : new int[] { 0xE07A3C, 0x00AAD2, 0xFFFFFF, 0x112233, 0xFFFF00, 0 }) {
+            Skin.set(a, 0xF0F0F0, true);
+            for (int g : ground) for (int x : text) day = Math.min(day, contrast(Skin.map(x), Skin.map(g)));
+            day = Math.min(day, contrast(Skin.map(0x06161C), Skin.map(0x5CD3F2)));   // a coloured button
+        }
+        check(day >= 7, "light themes: every text reads on every surface (" + day + ")");
+        Skin.set(0xE07A3C, 0xF0F0F0, true);
+        check(Skin.fill(0xFF5CD3F2) == 0xFFE07A3C && Skin.map(0xFF5CD3F2) != 0xFFE07A3C, "a bar in the accent as it is, text in it darker");
+        check(Skin.set(0xFFFF00, 0xF0F0F0, true) && !Skin.set(0xFFFF00, 0xF0F0F0, true), "another accent is a change");
+        Skin.clear();
+        check(Skin.pack("not json", base)[1] == 2 && Skin.pack("{\"colors\":{\"background\":[]}}", base)[1] == 2, "a broken one: neither");
+    }
+
+    /** what other apps are told (core/Shared) */
+    static void shared() {
+        TimeZone tz = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        long now = 1798300000000L / 86400000L * 86400000L + 22 * 3600000L;
+        Snapshot s = Decoder.decode(realAc().set("CHG_STS", 0).set("DISPLAY_SOC", 100), now);
+        s.charging = false; s.plugged = true;
+        Shared x = new Shared();
+        x.allowed = true;
+        String j = x.json(s, "0.2.0-beta.3", now);
+        check(j.contains("\"api\":1,\"version\":\"0.2.0-beta.3\"") && j.contains("\"tonight\":null") && j.contains("\"title\":\"Plugged in\"") && j.contains("\"off_peak\":false"), "shared: nothing planned: " + j);
+        Tonight t = new Tonight();
+        t.where = "Secret place"; t.start = now + 4 * 3600000L; t.end = now + 8 * 3600000L; t.departure = now + 9 * 3600000L; t.target = 80;
+        x.tonight = t; x.schedule = true;
+        j = x.json(s, "0.2.0", now);
+        check(j.contains("\"off_peak\":true") && j.contains("Charges at 2:00 AM") && j.contains("To 80% by 6:00 AM") && j.contains("\"start\":" + t.start), "shared: tonight: " + j);
+        check(!j.contains("Secret"), "never a place's name");
+        x.schedule = false;
+        j = x.json(s, "0.2.0", now);
+        check(j.contains("\"start\":-1") && !j.contains("Charges at"), "a schedule that isn't ours has no start");
+        j = x.json(s, "0.2.0", now + 120000);
+        check(j.contains("\"live\":false") && !j.contains("\"battery\""), "an old reading isn't given as now");
+        check(x.json(null, "0.2.0", now).contains("\"live\":false"), "no reading yet");
+        TimeZone.setDefault(tz);
+    }
+
     public static void main(String[] a) {
+        handover();
+        skin();
+        shared();
         racer();
         privacy();
         trips();
@@ -1665,8 +1772,10 @@ public class CoreTest {
         check(s.state == Snapshot.State.WAITING, "plugged, not charging, below the limit -> WAITING");
         s = Decoder.decode(notCharging(ac()).set("VCMS_CHGSTOP_STA", 3), 0);
         check(s.state == Snapshot.State.STOPPED, "stop code while below the limit -> STOPPED");
-        s = Decoder.decode(driving().set("EV_RDY", 0).set("VCMS_V2L_EST_DISCHG_RMNTIME", 300), 0);
-        check(s.state == Snapshot.State.V2L && s.v2lMinutesLeft == 300, "a V2L time estimate -> V2L (guess)");
+        s = Decoder.decode(driving().set("EV_RDY", 0).set("VCMS_V2L_EST_DISCHG_RMNTIME", 300).set("VCMS_CHGALARM_STA", 9), 0);
+        check(s.state == Snapshot.State.V2L && s.v2lMinutesLeft == 300, "charging status 9 -> V2L, as the car's EV app logs it");
+        s = Decoder.decode(driving().set("VCMS_V2L_EST_DISCHG_RMNTIME", 300).set("VCU_DTE_V2L_VAL", 420), 0);
+        check(s.state == Snapshot.State.UNPLUGGED, "V2L estimates alone aren't V2L (#71)");
         s = Decoder.decode(driving().set("EV_RDY", 0).set("DATC_CLMTPWRCNSMPTN_W", 17), 0);
         check(s.state == Snapshot.State.IDLE, "parked, not plugged, climate 17 -> 1.7 kW -> IDLE");
         s = Decoder.decode(driving().set("DATC_CLMTPWRCNSMPTN_W", 0), 0);

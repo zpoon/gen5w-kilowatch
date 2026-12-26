@@ -18,13 +18,225 @@ public class SmartSim {
         return Decoder.decode(new HevSource(), t);
     }
 
-    static void settle() throws Exception { Thread.sleep(4800); }
+    private static final long TOOK = 200;   // instead of the 4 s a real car gets
+
+    /** until everything on its way to the car has gone out and been read back */
+    static void settle() throws Exception {
+        long until = System.nanoTime() + 20000000000L;
+        for (int quiet = 0; quiet < 3 && System.nanoTime() < until; quiet = sending() ? 0 : quiet + 1) Thread.sleep(10);
+    }
+
+    private static boolean sending() {
+        for (Thread x : Thread.getAllStackTraces().keySet()) if (x.isAlive() && (x.getName().equals("kilowatch-smart") || x.getName().equals("kilowatch-fullcharge"))) return true;
+        return false;
+    }
 
     static int[] econ() { return HevSource.g.get("getLastEconomicChargeTime"); }
     static int[] dep() { return HevSource.g.get("getLastDepartTimeNClimateSet"); }
 
+    static void econSet(int... v) { int[] n = econ().clone(); System.arraycopy(v, 0, n, 0, v.length); HevSource.g.put("getLastEconomicChargeTime", n); }
+
+    /** the car's schedules and limits changed in another app (ccNC, the car's own screen) while Smart charging is at work */
+    static void elsewhere(Context c, SharedPreferences sp, long t, int[] econ0, int[] dep0) throws Exception {
+        sp.edit().putBoolean("smartOn", true).putBoolean("smartEnough", false).putBoolean("smartWarm", false)
+            .remove("smartBuffer").remove("smartFloor").remove("smartExtra").apply();
+        Monitor.place = "Home";
+        HevSource.f.put("TARGET_SOC_SLOW", 160); HevSource.f.put("DATC_OUTSIDE_TEMP", 150);
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        int[] mine = { 23, 0, 7, 0, 23, 0, 7, 0, 0, 0, 0, 0 };
+        SmartCharge.step(c, snap(t - H, 45, false));   // unplugged from the last test, and arrived
+        settle();
+        SmartCharge.step(c, snap(t - H + 31000, 45, true)); SmartCharge.step(c, snap(t - H + 40000, 45, false)); settle();
+        SmartCharge.step(c, snap(t - H + 120000, 45, false)); settle();
+        check(SmartCharge.pending(sp) == 0, "elsewhere: a clean start");
+
+        // off-peak switched off in ccNC, which sends the hours on screen (ours) with the weekend as 0:00
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone());
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        int[] ours = econ().clone();
+        check(ours[8] == 3 && sp.getBoolean("smartSeen", false), "elsewhere: planned, and the car shows it");
+        econSet(ours[0], ours[1], ours[2], ours[3], 0, 0, 0, 0, 0);
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        check(!sp.contains("smartHands"), "one reading isn't enough");
+        SmartCharge.step(c, snap(t + 75000, 45, true));
+        check(sp.getBoolean("smartHands", false) && SmartCharge.active == null && !SmartCharge.holding(c) && SmartCharge.status.contains("changed elsewhere"),
+            "switched off elsewhere: Smart charging lets go: " + SmartCharge.status);
+        HevSource.sent.clear();
+        HevSource.f.put("TARGET_SOC_SLOW", 200);   // and the limit raised: no new plan either
+        SmartCharge.step(c, snap(t + 10 * 60000, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 12 * 60000, 45, true)); settle();
+        check(HevSource.sent.isEmpty() && econ()[8] == 0, "nothing sent the rest of the night: " + HevSource.sent);
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(Arrays.equals(econ(), mine), "unplugged: still off, with the owner's own hours back: " + Arrays.toString(econ()));
+        check(SmartCharge.pending(sp) == 0 && !sp.contains("smartHands") && !sp.contains("smartSched"), "nothing left");
+        HevSource.f.put("TARGET_SOC_SLOW", 160);
+
+        // the hours moved in ccNC: all of it stays
+        t += D;
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        econSet(1, 0, 5, 0, 0, 0, 0, 0, 2);
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        SmartCharge.step(c, snap(t + 75000, 45, true));
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(econ()[0] == 1 && econ()[2] == 5 && econ()[8] == 2, "new hours set elsewhere stay: " + Arrays.toString(econ()));
+        check(econ()[4] == 23 && econ()[6] == 7 && SmartCharge.pending(sp) == 0, "and the weekend's go back to the owner's");
+
+        // changed just before unplugging: not undone either
+        t += D;
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone());
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        econSet(2, 0, 6, 0, 0, 0, 0, 0, 3);
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(econ()[0] == 2 && econ()[2] == 6 && econ()[8] == 3, "changed right before unplugging: stays");
+
+        // the car's own echo of the weekend as 0:00 isn't a change
+        t += D;
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone());
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        ours = econ().clone();
+        econSet(ours[0], ours[1], ours[2], ours[3], 0, 0, 0, 0, 3);
+        SmartCharge.step(c, snap(t + 30000, 45, true));
+        SmartCharge.step(c, snap(t + 60000, 45, true));
+        SmartCharge.step(c, snap(t + 90000, 45, true));
+        check(!sp.contains("smartHands") && SmartCharge.active != null, "the weekend read back as 0:00: still ours");
+
+        // unplugged while the car's schedules read as nothing but zeros: waits, then puts everything back
+        int[] real = econ().clone();
+        HevSource.g.put("getLastEconomicChargeTime", new int[12]); HevSource.g.put("getLastDepartTimeNClimateSet", new int[28]);
+        HevSource.sent.clear();
+        SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+        check(HevSource.sent.isEmpty() && SmartCharge.pending(sp) == SmartCharge.SCHED, "schedules not in yet: nothing sent, nothing forgotten");
+        HevSource.g.put("getLastEconomicChargeTime", real); HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        SmartCharge.step(c, snap(t + 13 * H + 90000, 80, false)); settle();
+        check(Arrays.equals(econ(), mine) && SmartCharge.pending(sp) == 0, "once they are: the owner's back: " + Arrays.toString(econ()));
+
+        // plugged in with zeros only: no plan is made from them
+        t += D;
+        HevSource.g.put("getLastEconomicChargeTime", new int[12]); HevSource.g.put("getLastDepartTimeNClimateSet", new int[28]);
+        HevSource.sent.clear();
+        SmartCharge.step(c, snap(t, 45, true)); settle();
+        check(HevSource.sent.isEmpty() && SmartCharge.pending(sp) == 0, "plugged in on zeros: left alone: " + SmartCharge.status);
+        HevSource.g.put("getLastEconomicChargeTime", mine.clone()); HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+
+        // a stop, then the limit changed elsewhere: unplugging puts back only what's still the stop's
+        sp.edit().putInt("stoppedAc", 80).putInt("stoppedDc", 90).putInt("stoppedToAc", 60).putInt("stoppedToDc", 90).apply();
+        HevSource.f.put("TARGET_SOC_SLOW", 180); HevSource.f.put("TARGET_SOC_QUICK", 180);
+        CarWriter.resume(c, "unplugging after a stop", true);
+        check(HevSource.f.get("TARGET_SOC_SLOW") == 180 && !CarWriter.stopped(c), "a limit changed after a stop stays");
+        sp.edit().putInt("stoppedAc", 80).putInt("stoppedDc", 90).putInt("stoppedToAc", 60).putInt("stoppedToDc", 90).apply();
+        HevSource.f.put("TARGET_SOC_SLOW", 120);
+        CarWriter.resume(c, "unplugging after a stop", true);
+        check(HevSource.f.get("TARGET_SOC_SLOW") == 160, "a stop nobody touched: the limit goes back");
+        HevSource.f.put("TARGET_SOC_QUICK", 160);
+    }
+
+    static StarKey.Answer ask(Context c, String action, boolean one, boolean on) throws Exception { return StarKey.answer(c, action, one, on); }
+
+    /** what another app's routine asks for (StarKey.answer), and what it's told */
+    static void asked(Context c, SharedPreferences sp) throws Exception {
+        String full = StarKey.ACTION_FULL, warm = StarKey.ACTION;
+        check(ask(c, "something.else", true, true) == null, "asked: not one of ours");
+        StarKey.Answer r = ask(c, StarKey.ACTION_SKIP, false, true);
+        check(r.code == StarKey.DONE && r.say.contains("nothing planned"), "asked to skip with nothing planned: done: " + r.say);
+        sp.edit().putBoolean("allowChanges", false).apply();
+        r = ask(c, full, true, true);
+        check(r.code == StarKey.FAILED && r.say.contains("is off"), "a full charge with changes off: refused: " + r.say);
+        sp.edit().putBoolean("allowChanges", true).apply();
+        r = ask(c, full, true, false);
+        check(r.code == StarKey.DONE && r.say.contains("no full charge"), "cancel with none set: done: " + r.say);
+        r = ask(c, full, true, true);
+        check(r.code == StarKey.DONE && FullChargeControl.get(c).once, "a full charge: set: " + r.say);
+        r = ask(c, full, true, true);
+        check(r.code == StarKey.DONE && FullChargeControl.get(c).once && r.say.contains("already"), "asked again: still set, not toggled off: " + r.say);
+        r = ask(c, full, true, false);
+        check(r.code == StarKey.DONE && !FullChargeControl.get(c).once, "cancelled: " + r.say);
+
+        Monitor.latest = null;
+        long t0 = System.nanoTime();
+        r = ask(c, warm, false, true);
+        check(r.code == StarKey.FAILED && System.nanoTime() - t0 < 2000000000L, "the star key with no reading: told at once: " + r.say);
+        new Thread() { public void run() { try { Thread.sleep(1500); } catch (InterruptedException e) { } Snapshot s = snap(System.currentTimeMillis(), 50, false); s.carOn = false; Monitor.latest = s; } }.start();
+        r = ask(c, warm, true, true);
+        check(r.code == StarKey.FAILED && r.say.contains("READY"), "a routine as the car starts waits for a reading, then says why not: " + r.say);
+        r = ask(c, warm, true, false);
+        check(r.code == StarKey.DONE, "cancel with nothing running: done: " + r.say);
+        Snapshot s = snap(System.currentTimeMillis(), 50, false);
+        s.carOn = true; s.conditioning = true; s.condActive = 1; Monitor.latest = s;
+        r = ask(c, warm, true, true);
+        check(r.code == StarKey.DONE && r.say.contains("already"), "the car already warms it: done: " + r.say);
+        r = ask(c, warm, true, false);
+        check(r.code == StarKey.FAILED, "someone else's warming isn't cancelled: " + r.say);
+        s.condActive = 0; s.battTempC = 5;
+        r = ask(c, warm, true, true);
+        check(r.code == StarKey.DONE && PrecondControl.state.phase == com.nemesis.kilowatch.core.Precondition.Phase.STARTING, "cold: started: " + r.say);
+        r = ask(c, warm, true, false);
+        check(r.code == StarKey.DONE && PrecondControl.state.phase == com.nemesis.kilowatch.core.Precondition.Phase.STOPPING, "and cancelled: " + r.say);
+        Monitor.latest = null;
+    }
+
+    /** what ccNC reads and asks through its SDK (CcncOffer) */
+    static void offered(Context c, SharedPreferences sp) throws Exception {
+        CcncOffer x = new CcncOffer();
+        java.util.List<?> items = (java.util.List<?>) x.call("ccnc.list", null, null).m.get("items");
+        java.util.Set<String> ids = new java.util.HashSet<String>();
+        boolean good = items.size() == 14;
+        for (Object o : items) {   // ccNC's own limits (docs/EXTENSIONS.md)
+            android.os.Bundle b = (android.os.Bundle) o;
+            good &= ids.add(b.getString("type") + b.getString("id")) && b.getString("id").matches("[A-Za-z0-9_.-]{1,40}") && b.getString("label").length() <= 34
+                && (b.getString("not") == null || b.getString("not").length() <= 34);
+        }
+        check(good, "ccNC: 14 things offered, within its limits");
+        Monitor.latest = null;
+        android.os.Bundle w = x.call("ccnc.widget", "charge", null);
+        check("No reading from the car".equals(w.getString("line2")) && x.call("ccnc.check", "limit", null).m.get("state") == null, "ccNC: no reading: says so, and no guess for a condition");
+        Snapshot s = snap(System.currentTimeMillis(), 63, true);
+        s.charging = true; s.state = Snapshot.State.AC; s.powerKw = 6.6f; s.minutesLeft = 135; s.targetAc = 80; Monitor.latest = s;
+        w = x.call("ccnc.widget", "charge", null);
+        check("63%".equals(w.getString("value")) && "Charging to 80%".equals(w.getString("line1")) && "6.6 kW \u00b7 2 h 15 min left".equals(w.getString("line2")) && w.getInt("progress") == 63 && w.getBoolean("on"),
+            "ccNC: charging: " + w.m);
+        check(!x.call("ccnc.check", "limit", null).getBoolean("state"), "ccNC: the limit isn't reached at 63 of 80 %");
+        android.os.Bundle tap = new android.os.Bundle(); tap.putString("button", "full_charge");
+        check(x.call("ccnc.tap", "charge", tap).getBoolean("ok") && FullChargeControl.get(c).once && x.call("ccnc.check", "full", null).getBoolean("state"), "ccNC: 100% Once on its widget sets it");
+        check(x.call("ccnc.tap", "charge", tap).getBoolean("ok") && !FullChargeControl.get(c).once, "ccNC: and a second tap cancels it");
+        android.os.Bundle v = new android.os.Bundle(); v.putInt("value", 1);
+        sp.edit().putBoolean("allowChanges", false).apply();
+        check(!x.call("ccnc.run", "full_charge", v).getBoolean("ok"), "ccNC: a step with changes off didn't work");
+        check(((String[]) x.call("ccnc.widget", "charge", null).m.get("buttons")).length == 0, "ccNC: and the widget has no buttons then");
+        sp.edit().putBoolean("allowChanges", true).apply();
+        check(!x.call("ccnc.run", "charge_port", v).getBoolean("ok") && !x.call("ccnc.run", "utility", v).getBoolean("ok"), "ccNC: the charge port when the gear can't be read, and what isn't offered: not done");
+        s.charging = false; s.plugged = false; s.park = true; s.state = Snapshot.State.UNPLUGGED; s.portDoor = ChargePort.DOOR_OPEN;
+        w = x.call("ccnc.widget", "charge", null);
+        check(((String[]) w.m.get("buttons")).length == 3 && ((String[]) w.m.get("buttons"))[0].equals("Close Port") && x.call("ccnc.check", "port_open", null).getBoolean("state"), "ccNC: in Park with the door open: closes it");
+        s.portDoor = ChargePort.DOOR_CLOSED;
+        check(((String[]) x.call("ccnc.widget", "charge", null).m.get("buttons"))[0].equals("Open Port") && !x.call("ccnc.check", "port_open", null).getBoolean("state"), "ccNC: closed: opens it");
+        s.park = false;
+        for (String q : (String[]) x.call("ccnc.widget", "charge", null).m.get("buttons")) check(!q.endsWith("Port"), "ccNC: out of Park there's no port button");
+        w = x.call("ccnc.widget", "energy", null);
+        check(w.getString("line2").contains("while the car is on"), "ccNC: energy with the car off: " + w.m);
+        s.driveW = 18000; s.climateW = 1500; s.electronicsW = 300; s.heaterW = 0; s.coolW = 0;
+        w = x.call("ccnc.widget", "energy", null);
+        check("19.8 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
+        com.nemesis.kilowatch.core.ChargeEnd e = new com.nemesis.kilowatch.core.ChargeEnd(); e.complete = true;
+        android.content.ContentResolver.fired.clear();
+        CcncOffer.ended(c, e, true); CcncOffer.ended(c, e, false); Thread.sleep(300);
+        check(android.content.ContentResolver.fired.toString().equals("[fire charge_finished]"), "ccNC: a finished charge is a trigger, one stopped by hand isn't: " + android.content.ContentResolver.fired);
+        android.os.Binder.caller = 10099; Context.packages = new android.content.pm.PackageManager();
+        android.content.pm.PackageManager.packages = new String[] { "com.example.other" };
+        boolean refused = false;
+        try { x.call("ccnc.list", null, null); } catch (SecurityException q) { refused = true; }
+        android.content.pm.PackageManager.packages = new String[] { "dev.ccnc.home" };
+        check(refused && x.call("ccnc.list", null, null) != null, "ccNC: its Home may ask, another app is refused");
+        Context.packages = null;
+        android.os.Binder.caller = android.os.Process.myUid();
+        Monitor.latest = null;
+    }
+
     public static void main(String[] a) throws Exception {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        CarWriter.readBack = TOOK;
         Context c = new Context();
         SharedPreferences sp = c.getSharedPreferences("settings", 0);
         // the car: limits 80/80, off-peak off (mode 0) with 23:00-7:00 set, departure 1 on (7:30 weekdays, climate), 2 off
@@ -149,7 +361,7 @@ public class SmartSim {
         t += D;
         HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
         SmartCharge.step(c, snap(t, 45, true));          // plans (a thread, about 4 s)
-        Thread.sleep(300);
+        Thread.sleep(TOOK / 4);
         SmartCharge.step(c, snap(t + 60000, 45, false)); // unplugged meanwhile
         settle();
         check(SmartCharge.pending(sp) != 0 && sp.getBoolean("smartBack", false), "unplugged mid-send: remembered");
@@ -270,6 +482,9 @@ public class SmartSim {
             "arrival: the car took it all");
         check(!Monitor.took(Arrays.asList("Charge limits set: AC 80%, DC 80%", "Sent departures; the car shows Off / Off")) && !Monitor.took(new ArrayList<String>())
             && !Monitor.took(Arrays.asList("The EV service isn't answering: nothing sent.")), "arrival: anything else is spelled out");
+        elsewhere(c, sp, t + 3 * D, econ0, dep0);
+        asked(c, sp);
+        offered(c, sp);
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

@@ -13,11 +13,14 @@ final class WhatsNew {
 
     static final String ID = "0.2.0";
     static final String[] LINES = {
-        "Your regular trips, in History > Trips: what each usually takes, and why one took more.",
-        "Backups, in Settings > Backup: to a USB drive or your own server, and back again.",
-        "New pages for drives and charges: green is better than your usual, amber and red worse.",
-        "A drive shows the energy you got back by slowing down, and whether how you drove helped.",
-        "Your drive log can be switched off or deleted, and saved logs hide the names of your places.",
+        "Works with ccNC: its theme, full screen. ccNC 2.1.2.1 adds widgets.",
+        "Regular trips: what each one usually takes (History > Trips).",
+        "Backups to a USB drive or your own server (Settings > Backup).",
+        "Clearer drive and charge pages: green is better than your usual.",
+        "Drives show the energy you recovered, and how your driving did.",
+        "Switch off or delete your drive log. Saved logs hide place names.",
+        "EV6 and Ioniq 6: your own car on the Charging page.",
+        "Fixed: long drives could stop counting at about 34 kWh.",
     };
 
     /** true once after an update that brought new LINES */
