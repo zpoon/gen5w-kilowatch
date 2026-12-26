@@ -11,7 +11,7 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "0.1.4";
+    static final String ID = "0.2.0";
     static final String[] LINES = {
         "Your regular trips, in History > Trips: what each usually takes, and why one took more.",
         "Backups, in Settings > Backup: to a USB drive or your own server, and back again.",
