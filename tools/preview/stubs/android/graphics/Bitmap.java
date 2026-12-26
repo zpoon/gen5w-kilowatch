@@ -1,5 +1,5 @@
 package android.graphics;
-public class Bitmap {
+public class Bitmap implements android.os.Parcelable {
     public enum Config { ARGB_8888 }
     final java.awt.image.BufferedImage img;
     public Bitmap(java.awt.image.BufferedImage i) { img = i; }

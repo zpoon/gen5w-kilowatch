@@ -33,6 +33,8 @@ public final class ShareProvider extends ContentProvider {
 
     /** with every sample: tells observers if what they'd read changed */
     static void changed(Context c) {
-        if (Share.changed(c)) c.getContentResolver().notifyChange(STATUS, null);
+        boolean now = Share.changed(c);
+        if (now) c.getContentResolver().notifyChange(STATUS, null);
+        CcncOffer.sampled(c, now);
     }
 }

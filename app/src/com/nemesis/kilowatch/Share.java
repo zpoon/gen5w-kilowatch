@@ -23,7 +23,7 @@ final class Share {
         catch (RuntimeException e) { return "{\"api\":" + Shared.API + ",\"live\":false}"; }
     }
 
-    private static String json(Context c) {
+    static Shared gather(Context c) {
         Shared x = new Shared();
         SharedPreferences p = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         x.allowed = CarWriter.allowed(c);
@@ -39,7 +39,11 @@ final class Share {
         Sessions.Session last = null;
         for (Sessions.Session s : Monitor.sessions(c).history()) if (last == null || s.end > last.end) last = s;
         if (last != null) { x.lastEnd = last.end; x.lastKwh = last.kwh; }
-        return x.json(Monitor.latest, Cloud.version(c), System.currentTimeMillis());
+        return x;
+    }
+
+    private static String json(Context c) {
+        return gather(c).json(Monitor.latest, Cloud.version(c), System.currentTimeMillis());
     }
 
     /** from the monitor, with every sample */

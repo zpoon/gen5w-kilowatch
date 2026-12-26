@@ -2,6 +2,21 @@
 
 For apps on the same head unit, such as [ccNC](https://github.com/JacobPantuso/ccnc-gen5w). Nothing here needs root, a permission or any Kilowatch code, and all of it is safe to call when Kilowatch isn't installed.
 
+## In ccNC
+
+From ccNC 2.1.2.1, Kilowatch shows up in ccNC by itself, through [ccNC's extensions](https://github.com/JacobPantuso/ccnc-gen5w/blob/release/2.1.2.1/docs/EXTENSIONS.md). Nothing appears until the owner adds it.
+
+| | |
+|---|---|
+| **Widgets** (Home, Quick Control) | **EV Charging:** the level, what the charge is doing or when it starts, with buttons for Precondition, 100% Once and Skip Tonight. **Energy Use:** what the car uses now, and this drive's efficiency |
+| **Steps** | Precondition Battery (On/Off), Full Charge Once (On/Off), Skip Smart Charging Tonight |
+| **Conditions** | Smart Charging Is Waiting, Charge Limit Is Reached, Battery Is Cold (below 50°F / 10°C), Battery Is Being Warmed, Full Charge Is Set |
+| **Triggers** | Charge Finished, Charge Stopped Early |
+
+Every step makes the same checks as Kilowatch's own buttons, and needs "Let Kilowatch change charge settings" on. The charge port isn't offered: a routine runs without anyone looking.
+
+The rest of this page is for other apps, or for more than the extension gives.
+
 ## Why
 
 Kilowatch and other apps change the same settings in the car: off-peak hours, charge limits, departures and preconditioning. The car keeps one of each and doesn't say who set it. So:

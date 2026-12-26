@@ -18,7 +18,7 @@ final class WhatsNew {
         "New pages for drives and charges: green is better than your usual, amber and red worse.",
         "A drive shows the energy you got back by slowing down, and whether how you drove helped.",
         "Your drive log can be switched off or deleted, and saved logs hide the names of your places.",
-        "With ccNC installed, Kilowatch takes its theme and fills the screen (Settings > Changing settings).",
+        "With ccNC installed, Kilowatch takes its theme and fills the screen. ccNC 2.1.2.1 also gets Kilowatch widgets and routine steps.",
     };
 
     /** true once after an update that brought new LINES */

@@ -36,6 +36,10 @@
     <service android:name=".Monitor" android:exported="false" />
     <!-- what Kilowatch is looking after, read-only, for ccNC and other apps on the head unit (docs/integration.md) -->
     <provider android:name=".ShareProvider" android:authorities="com.nemesis.kilowatch.share" android:exported="true" />
+    <!-- widgets, routine steps, conditions and triggers for ccNC Home and Automation (CcncOffer): answers only those two -->
+    <provider android:name=".CcncOffer" android:authorities="com.nemesis.kilowatch.ccnc" android:exported="true">
+      <intent-filter><action android:name="dev.ccnc.action.EXTENSION" /></intent-filter>
+    </provider>
     <!-- the ★ key (kilowatch/mod.json "star_key", or Settings > Star keys): start or cancel
          preconditioning, or open the charge port (both with the same checks as the buttons) -->
     <receiver android:name=".StarKey" android:exported="true">

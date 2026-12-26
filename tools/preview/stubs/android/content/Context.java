@@ -25,7 +25,8 @@ public class Context {
     public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { return null; }
     public void unregisterReceiver(BroadcastReceiver r) { }
     public Object getSystemService(String n) { return new android.location.LocationManager(); }
-    public android.content.pm.PackageManager getPackageManager() { return null; }
+    public static android.content.pm.PackageManager packages;   // a test's
+    public android.content.pm.PackageManager getPackageManager() { return packages; }
     public android.content.res.AssetManager getAssets() { return new android.content.res.AssetManager(); }
     public String getPackageName() { return "com.nemesis.kilowatch"; }
 }
