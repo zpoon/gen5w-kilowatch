@@ -8,6 +8,8 @@ import java.awt.image.BufferedImage;
 public class Canvas {
     public static boolean hardware;   // the preview can draw as the hardware renderer would (fake glows)
     public boolean isHardwareAccelerated() { return hardware; }
+    /** nothing is painted: for the thousands of frames where only what the page works out, or that nothing throws, counts */
+    public static boolean dry;
     final Graphics2D g;
     final BufferedImage img;
     private final java.util.ArrayDeque<Object[]> stack = new java.util.ArrayDeque<Object[]>();
@@ -23,11 +25,12 @@ public class Canvas {
     public Canvas(Bitmap b) { this(b.img); }
     public void getMatrix(Matrix m) { m.t = g.getTransform(); }
     public void drawBitmap(Bitmap b, float x, float y, Paint p) {
+        if (dry) return;
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.setComposite(AlphaComposite.SrcOver);
         g.drawImage(b.img, Math.round(x), Math.round(y), null);
     }
-    public void drawColor(int c) { AffineTransform t = g.getTransform(); g.setTransform(new AffineTransform()); g.setColor(new java.awt.Color(c, true)); g.fillRect(0, 0, 4000, 4000); g.setTransform(t); }
+    public void drawColor(int c) { if (dry) return; AffineTransform t = g.getTransform(); g.setTransform(new AffineTransform()); g.setColor(new java.awt.Color(c, true)); g.fillRect(0, 0, 4000, 4000); g.setTransform(t); }
     public int save() { stack.push(new Object[] { g.getTransform(), g.getClip() }); return stack.size(); }
     public void restoreToCount(int n) { while (stack.size() >= n) restore(); }
     public void restore() { Object[] o = stack.pop(); g.setTransform((AffineTransform) o[0]); g.setClip((Shape) o[1]); }
@@ -40,6 +43,7 @@ public class Canvas {
 
     void paint(Shape s, Paint p) {
         p.apply(g);
+        if (dry) return;
         if (p.style == Paint.Style.STROKE) g.draw(s); else g.fill(s);
     }
 
@@ -49,15 +53,17 @@ public class Canvas {
     public void drawOval(RectF r, Paint p) { paint(new Ellipse2D.Float(r.left, r.top, r.width(), r.height()), p); }
     public void drawCircle(float x, float y, float rad, Paint p) { paint(new Ellipse2D.Float(x - rad, y - rad, rad * 2, rad * 2), p); }
     public void drawArc(RectF r, float start, float sweep, boolean center, Paint p) { paint(new Arc2D.Float(r.left, r.top, r.width(), r.height(), -start, -sweep, center ? Arc2D.PIE : Arc2D.OPEN), p); }
-    public void drawLine(float a, float b, float c, float d, Paint p) { p.apply(g); g.draw(new Line2D.Float(a, b, c, d)); }
+    public void drawLine(float a, float b, float c, float d, Paint p) { paint(new Line2D.Float(a, b, c, d), p); }
     public void drawPath(Path path, Paint p) { paint(path.p, p); }
     public void drawBitmap(Bitmap b, Rect src, RectF dst, Paint p) {
+        if (dry) return;
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g.setComposite(AlphaComposite.SrcOver);
         g.drawImage(b.img, Math.round(dst.left), Math.round(dst.top), Math.round(dst.width()), Math.round(dst.height()), null);
     }
     public void drawText(String s, float x, float y, Paint p) {
         p.apply(g);
+        if (dry) return;
         java.awt.Font f = p.font();
         g.setFont(f);
         g.setPaint(new java.awt.Color(p.color, true));

@@ -51,5 +51,5 @@ final class Monkey {
 
     private static final BufferedImage IMG = new BufferedImage(48, 27, BufferedImage.TYPE_INT_ARGB);   // a corner is enough: only errors count
 
-    private static void draw(DashView v) { v.onDraw(new Canvas(IMG)); }
+    private static void draw(DashView v) { Canvas.dry = true; try { v.onDraw(new Canvas(IMG)); } finally { Canvas.dry = false; } }
 }
