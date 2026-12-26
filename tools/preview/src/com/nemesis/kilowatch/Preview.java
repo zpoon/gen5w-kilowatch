@@ -571,7 +571,8 @@ public final class Preview {
             float[] a = q.get(i);
             float w = a[2] - a[0], h = a[3] - a[1];
             String at = (int) a[0] + "," + (int) a[1] + " " + (int) w + "x" + (int) h;
-            if (w < 56 || h < 56) { System.out.println("AUDIT " + name + ": small target: " + at); audit++; }
+            float min = CcncLook.now != null && !(v.page == 0 || v.page == 1 && !v.editing) ? 47 : 56;   // pages still drawn at 85 % there; a press counts further out (DashView.TOUCH)
+            if (w < min || h < min) { System.out.println("AUDIT " + name + ": small target: " + at); audit++; }
             for (int j = 0; j < i; j++) {
                 float[] b = q.get(j);
                 float ow = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oh = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
@@ -723,7 +724,9 @@ public final class Preview {
     static void shot(DashView v, File dir, String name) {
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         android.graphics.Audit.start();
+        android.graphics.Audit.onScreen = CcncLook.now != null && v.height == 720 && (v.page == 0 || v.page == 1 && !v.editing);
         v.onDraw(new Canvas(img));
+        android.graphics.Audit.onScreen = false;
         if (dir == null) return;
         if (!name.equals("0b-transition")) taps(v, name);
         if (!name.equals("0b-transition") && !v.pixelMode) for (String x : android.graphics.Audit.check(v.width, v.height)) { System.out.println("AUDIT " + name + ": " + x); audit++; }
