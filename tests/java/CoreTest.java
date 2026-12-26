@@ -1306,6 +1306,88 @@ public class CoreTest {
         check(bad == 0, "random days: " + charges + " charges, every one logged within 1%, or 2.5% on a car that gives no plug or charging signal (" + bad + " not)");
     }
 
+    private static float tOdo, tSoc;
+    private static Drives.Drive go(List<Drives.Drive> l, long at, String from, String to, float km, float whKm, float climate, float soc) {
+        Drives.Drive d = new Drives.Drive();
+        d.start = at; d.end = at + (long) (km * 90000); d.from = from; d.to = to; d.odo0 = tOdo; d.odo1 = tOdo += km;
+        d.wh = new float[] { km * whKm, climate, km * 8, 0 }; d.soc0 = tSoc; d.soc1 = tSoc -= soc; d.outC = 5; d.rate = 0.15f;
+        l.add(d);
+        return d;
+    }
+
+    /** regular trips, and what the usual outing from a place takes */
+    static void trips() {
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        List<Drives.Drive> l = new ArrayList<Drives.Drive>();
+        tOdo = 1000;
+        // four weeks: Mon-Fri to work and back, a shop on the way home on Fridays, Saturdays to Mom's; charged at home every night
+        for (int w = 0; w < 4; w++) for (int day = 0; day < 7; day++) {
+            tSoc = 80;
+            if (day < 5) {
+                go(l, at(w * 7 + day, 8, 0), "Home", "Work", 21 + day * 0.1f, 160, 300, 6);
+                tSoc -= 1;   // parked
+                if (day == 4) { go(l, at(w * 7 + day, 17, 0), "Work", "", 15, 160, 300, 5); go(l, at(w * 7 + day, 18, 0), "", "Home", 12, 160, 200, 4); }
+                else go(l, at(w * 7 + day, 17, 0), "Work", "Home", 21, 170, 300, 7);
+            } else if (day == 5) { go(l, at(w * 7 + day, 10, 0), "Home", "Mom's", 60, 180, 500, 18); go(l, at(w * 7 + day, 16, 0), "Mom's", "Home", 60, 180, 500, 19); }
+        }
+        boolean monday = new java.util.GregorianCalendar() {{ setTimeInMillis(at(0, 12, 0)); }}.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.MONDAY;
+        check(monday, "trips: the test's day 0 is a Monday");
+        List<Trips.Route> r = Trips.routes(l, at(28, 7, 0));
+        check(r.size() == 4 && r.get(0).from.equals("Home") && r.get(0).to.equals("Work") && r.get(0).runs.size() == 20, "trips: four regular ones, work first: " + r.size());
+        check(Math.abs(r.get(0).km - 21.2f) < 0.01 && Math.abs(r.get(0).kwh() - (21.2 * 168 + 300) / 1000) < 0.02, "trips: usual distance and energy " + r.get(0).km + " " + r.get(0).kwh());
+        // one with the heating on, and one the long way round
+        Drives.Drive cold = go(l, at(28, 8, 0), "Home", "Work", 21.2f, 160, 1500, 9);
+        Drives.Drive far = go(l, at(29, 8, 0), "Home", "Work", 35, 160, 300, 10);
+        r = Trips.routes(l, at(30, 7, 0));
+        float[] u = Trips.usual(Trips.of(r, cold), cold);
+        check(u != null && Trips.more(u, cold) == 31, "trips: a cold one against the others: " + (u == null ? "none" : Trips.more(u, cold) + "%"));
+        check(Drives.why(cold, u).equals("31% more than usual, mostly climate."), "trips: and why: " + Drives.why(cold, u));
+        check(Trips.of(r, far) == null && r.get(0).detours == 1 && Trips.usual(null, far) == null, "trips: a detour isn't compared, nor counted as usual");
+        l.remove(far); l.remove(cold);
+
+        Trips.Next n = Trips.next(l, "Home", at(28, 7, 0), tz);
+        check(n != null && n.to.equals("Work") && n.need == 14 && n.back(63) == 49, "next: Monday morning: work and back, parked time included: " + (n == null ? "none" : n.to + " " + n.need));
+        n = Trips.next(l, "Home", at(24, 20, 0), tz);
+        check(n != null && n.to.equals("Work"), "next: Thursday evening: tomorrow's");
+        n = Trips.next(l, "Home", at(25, 20, 0), tz);
+        check(n != null && n.to.equals("Mom's") && n.need == 37, "next: Friday evening: Saturday's, " + (n == null ? "none" : n.to + " " + n.need));
+        check(Trips.next(l, "Home", at(27, 9, 0), tz) == null || Trips.next(l, "Home", at(27, 9, 0), tz).to.equals("Mom's"), "next: Sunday goes with the weekend");
+        check(Trips.next(l, "Work", at(28, 12, 0), tz) == null, "next: at work, charged at home in between: nothing to go by");
+        check(Trips.next(l, "", at(28, 7, 0), tz) == null && Trips.next(l, "Anywhere else", at(28, 7, 0), tz) == null, "next: not at a place");
+        check(Trips.next(l, "Home", at(120, 7, 0), tz) == null, "next: nothing lately, nothing said");
+        check(Trips.next(l.subList(0, 4), "Home", at(3, 7, 0), tz) == null, "next: two outings are too few");
+        // charged on the way, or a drive missed: not an outing to go by
+        List<Drives.Drive> m = new ArrayList<Drives.Drive>();
+        for (int day = 0; day < 5; day++) { tSoc = 80; go(m, at(day, 8, 0), "Home", "Work", 21, 160, 300, 6); tSoc += 20; go(m, at(day, 17, 0), "Work", "Home", 21, 160, 300, 6); }
+        check(Trips.next(m, "Home", at(7, 7, 0), tz) == null, "next: charged at work each day");
+        m.clear();
+        for (int day = 0; day < 5; day++) { tSoc = 80; go(m, at(day, 8, 0), "Home", "Work", 21, 160, 300, 6); tOdo += 9; go(m, at(day, 17, 0), "Work", "Home", 21, 160, 300, 6); }
+        check(Trips.next(m, "Home", at(7, 7, 0), tz) == null, "next: a drive missed in between");
+        // nothing odd may throw or call itself regular
+        m.clear();
+        for (int i = 0; i < 6; i++) go(m, at(i, 8, 0), "Home", i % 2 == 0 ? "Home" : "Anywhere else", 10, 160, 0, 3);
+        check(Trips.routes(m, at(7, 0, 0)).isEmpty(), "trips: round trips and nowhere in particular aren't routes");
+        java.util.Random q = new java.util.Random(3);
+        String[] at = { "", "Home", "Work", "Gym", "Anywhere else" };
+        for (int run = 0; run < 300; run++) {
+            m.clear();
+            for (int i = 0; i < 60; i++) {
+                if (q.nextInt(3) == 0) tSoc = 40 + q.nextInt(60);
+                Drives.Drive d = go(m, at(i / 2, 8 + i % 2 * 9, 0), at[q.nextInt(5)], at[q.nextInt(5)], 0.5f + q.nextInt(40), q.nextInt(300) - 40, q.nextInt(900), q.nextInt(12));
+                if (q.nextInt(9) == 0) d.soc0 = Float.NaN;
+                if (q.nextInt(9) == 0) d.soc1 = Float.NaN;
+                if (q.nextInt(9) == 0) d.rate = d.outC = Float.NaN;
+            }
+            for (Trips.Route t : Trips.routes(m, at(30, 0, 0))) {
+                if (t.runs.size() < 3 || !(t.kwh() > 0) || Float.isNaN(t.km)) check(false, "trips: a route that can't be shown");
+                for (Drives.Drive d : t.runs) { float[] w = Trips.usual(t, d); if (w != null) Drives.why(d, w); }
+            }
+            Trips.Next x = Trips.next(m, "Home", at(30, 7, 0), tz);
+            if (x != null && (x.need <= 0 || x.need > 100 || x.to == null)) check(false, "next: " + x.need + "% to " + x.to);
+        }
+        check(true, "trips: 300 random logs");
+    }
+
     /** what an export shows: no names of places, no addresses; and the drive log is the owner's to switch off or delete */
     static void privacy() {
         Redact r = new Redact();
@@ -1385,6 +1467,7 @@ public class CoreTest {
     public static void main(String[] a) {
         racer();
         privacy();
+        trips();
         // the first build's bug: V2L the whole time, driving and charging
         Snapshot s = Decoder.decode(driving(), 0);
         check(s.state == Snapshot.State.UNPLUGGED, "real log, driving: UNPLUGGED, not V2L");

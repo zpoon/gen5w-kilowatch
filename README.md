@@ -29,6 +29,7 @@
 - Live power to the drivetrain, climate, electronics and battery care
 - How much range climate is costing you
 - Drive log: each drive's energy, cost and efficiency against your usual
+- Regular trips: what each usually takes, and whether you have enough to get there and back
 
 ![Energy page: live power to each part of the car, this drive so far, and the last 10 minutes](docs/mockups/energy.png)
 
