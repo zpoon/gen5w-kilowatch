@@ -171,13 +171,13 @@ public class SmartSim {
         CcncOffer x = new CcncOffer();
         java.util.List<?> items = (java.util.List<?>) x.call("ccnc.list", null, null).m.get("items");
         java.util.Set<String> ids = new java.util.HashSet<String>();
-        boolean good = items.size() == 12;
+        boolean good = items.size() == 14;
         for (Object o : items) {   // ccNC's own limits (docs/EXTENSIONS.md)
             android.os.Bundle b = (android.os.Bundle) o;
             good &= ids.add(b.getString("type") + b.getString("id")) && b.getString("id").matches("[A-Za-z0-9_.-]{1,40}") && b.getString("label").length() <= 34
                 && (b.getString("not") == null || b.getString("not").length() <= 34);
         }
-        check(good, "ccNC: 12 things offered, within its limits");
+        check(good, "ccNC: 14 things offered, within its limits");
         Monitor.latest = null;
         android.os.Bundle w = x.call("ccnc.widget", "charge", null);
         check("No reading from the car".equals(w.getString("line2")) && x.call("ccnc.check", "limit", null).m.get("state") == null, "ccNC: no reading: says so, and no guess for a condition");
@@ -195,7 +195,14 @@ public class SmartSim {
         check(!x.call("ccnc.run", "full_charge", v).getBoolean("ok"), "ccNC: a step with changes off didn't work");
         check(((String[]) x.call("ccnc.widget", "charge", null).m.get("buttons")).length == 0, "ccNC: and the widget has no buttons then");
         sp.edit().putBoolean("allowChanges", true).apply();
-        check(!x.call("ccnc.run", "charge_port", v).getBoolean("ok"), "ccNC: the charge port isn't among the steps");
+        check(!x.call("ccnc.run", "charge_port", v).getBoolean("ok") && !x.call("ccnc.run", "utility", v).getBoolean("ok"), "ccNC: the charge port when the gear can't be read, and what isn't offered: not done");
+        s.charging = false; s.plugged = false; s.park = true; s.state = Snapshot.State.UNPLUGGED; s.portDoor = ChargePort.DOOR_OPEN;
+        w = x.call("ccnc.widget", "charge", null);
+        check(((String[]) w.m.get("buttons")).length == 3 && ((String[]) w.m.get("buttons"))[0].equals("Close Port") && x.call("ccnc.check", "port_open", null).getBoolean("state"), "ccNC: in Park with the door open: closes it");
+        s.portDoor = ChargePort.DOOR_CLOSED;
+        check(((String[]) x.call("ccnc.widget", "charge", null).m.get("buttons"))[0].equals("Open Port") && !x.call("ccnc.check", "port_open", null).getBoolean("state"), "ccNC: closed: opens it");
+        s.park = false;
+        for (String q : (String[]) x.call("ccnc.widget", "charge", null).m.get("buttons")) check(!q.endsWith("Port"), "ccNC: out of Park there's no port button");
         w = x.call("ccnc.widget", "energy", null);
         check(w.getString("line2").contains("while the car is on"), "ccNC: energy with the car off: " + w.m);
         s.driveW = 18000; s.climateW = 1500; s.electronicsW = 300; s.heaterW = 0; s.coolW = 0;

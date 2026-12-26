@@ -92,6 +92,24 @@ final class CcncLook {
         return (t == null ? Skin.clear() : Skin.set(t.accent, t.bg[2], t.light)) | changed;
     }
 
+    private static volatile boolean lightNow;
+    private static volatile long lightAt;
+
+    /** ccNC's theme is a light one now, whether Kilowatch takes its look or not; asked at most twice a minute, never on the UI thread */
+    static boolean light(Context c) {
+        long at = android.os.SystemClock.uptimeMillis();
+        if (lightAt != 0 && at - lightAt < 30000) return lightNow;
+        Cursor q = null;
+        try {
+            q = c.getContentResolver().query(Uri.parse(AT + "theme"), null, null, null, null);
+            String id = q != null && q.moveToFirst() ? q.getString(0) : null;
+            if (id != null) lightNow = id.equals("auto") ? !night(c) : id.startsWith("pack.") ? Skin.lightPack(String.valueOf(pack(c, id.substring(5)))) : id.equals("day");
+        } catch (Throwable ignored) {   // dark, as most of its themes are
+        } finally { if (q != null) q.close(); }
+        lightAt = at;
+        return lightNow;
+    }
+
     /** asks ccNC Home again, off the UI thread, then runs then (from that thread) if the look changed */
     static void refresh(final Context c, final Runnable then) {
         new Thread(new Runnable() { public void run() {

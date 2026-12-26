@@ -14,12 +14,12 @@ import dev.ccnc.sdk.CcncExtension;
 /**
  * What Kilowatch adds to ccNC (2.1.2.1 on): widgets on its Home and in Quick Control, and steps, conditions and triggers in
  * its Automation. CcncExtension is ccNC's own SDK file, as its author gives it out; only ccNC can call this. Everything it does
- * goes through StarKey.answer, with the same checks as Kilowatch's buttons. Never here, as a routine runs without anyone looking:
- * the charge port and Utility Mode. Never told: places, positions, costs. Ids are kept in owners' layouts and routines: never
+ * goes through StarKey.answer, with the same checks as Kilowatch's buttons. The charge port's door is one of them (Nick,
+ * 2026-12-26): only in Park, and it closes only when unplugged. Never here, as a routine runs without anyone looking: Utility Mode. Never told: places, positions, costs. Ids are kept in owners' layouts and routines: never
  * change or reuse one.
  */
 public final class CcncOffer extends CcncExtension {
-    static final String CHARGE = "charge", ENERGY = "energy", WARM = "precondition", FULL = "full_charge", SKIP = "skip_tonight";
+    static final String CHARGE = "charge", ENERGY = "energy", WARM = "precondition", FULL = "full_charge", SKIP = "skip_tonight", PORT = "charge_port";
 
     @Override
     protected void onList(Catalog c) {
@@ -27,11 +27,13 @@ public final class CcncOffer extends CcncExtension {
             .switchAction(WARM, "Precondition Battery")
             .switchAction(FULL, "Full Charge Once")
             .action(SKIP, "Skip Smart Charging Tonight")
+            .choiceAction(PORT, "Charge Port", "Open", "Close")   // 0, 1: new ones only after these
             .condition("waiting", "Smart Charging Is Waiting", "Smart Charging Is Not Waiting")
             .condition("limit", "Charge Limit Is Reached", "Charge Limit Is Not Reached")
             .condition("cold", "Battery Is Cold", "Battery Is Not Cold")
             .condition("warming", "Battery Is Being Warmed", "Battery Is Not Being Warmed")
             .condition("full", "Full Charge Is Set", "Full Charge Is Not Set")
+            .condition("port_open", "Charge Port Is Open", "Charge Port Is Closed")
             .trigger("charge_finished", "Charge Finished")
             .trigger("charge_short", "Charge Stopped Early");
     }
@@ -46,18 +48,20 @@ public final class CcncOffer extends CcncExtension {
     protected Widget onWidget(String id) {
         Context c = getContext();
         Snapshot s = live();
-        if (ENERGY.equals(id)) return energy(s);
+        if (ENERGY.equals(id)) return energy(s).icon(CcncIcon.of(CcncIcon.ENERGY, CcncLook.light(c)));
         if (!CHARGE.equals(id)) return null;
         String[] t = Share.gather(c).card(s, System.currentTimeMillis());
-        Widget w = new Widget().value(t[0]).lines(t[1], t[2]);
+        Widget w = new Widget().value(t[0]).lines(t[1], t[2]).icon(CcncIcon.of(CcncIcon.CHARGE, CcncLook.light(c)));
         if (s == null) return w;
         w.progress(Math.round(s.soc)).on(s.charging);
         if (!CarWriter.allowed(c)) return w;
         Precondition p = PrecondControl.state;
+        boolean port = s.park && !s.plugged;   // three at most: the door before the plug is in, the plan after
+        if (port) w.button(PORT, s.portDoor == ChargePort.DOOR_OPEN ? "Close Port" : "Open Port", false);
         // short names: with three buttons, ccNC has room for about 10 letters in each
         if (p.shownOn(s) || p.offered(s) && !s.charging) w.button(WARM, "Warm Up", p.shownOn(s));
         w.button(FULL, "100% Once", fullSet(c));
-        if (SmartCharge.holding(c)) w.button(SKIP, "Skip Plan", false);
+        if (!port && SmartCharge.holding(c)) w.button(SKIP, "Skip Plan", false);
         return w;
     }
 
@@ -77,7 +81,7 @@ public final class CcncOffer extends CcncExtension {
         Context c = getContext();
         Snapshot s = live();
         if (button == null || !CHARGE.equals(id)) return false;
-        boolean on = WARM.equals(button) ? s == null || !PrecondControl.state.shownOn(s) : !fullSet(c);
+        boolean on = WARM.equals(button) ? s == null || !PrecondControl.state.shownOn(s) : PORT.equals(button) ? s == null || s.portDoor != ChargePort.DOOR_OPEN : !fullSet(c);
         StarKey.Answer a = ask(button, on);
         if (a != null) StarKey.toast(c, a.say);   // what happened, as the buttons on Kilowatch's own page say it
         widgetChanged(c, CHARGE);
@@ -86,14 +90,15 @@ public final class CcncOffer extends CcncExtension {
 
     @Override
     protected boolean onAction(String id, int value) {
-        StarKey.Answer a = ask(id, value != 0);
+        StarKey.Answer a = ask(id, PORT.equals(id) ? value == 0 : value != 0);
         if (a != null && a.code != StarKey.DONE) StarKey.toast(getContext(), a.say);   // ccNC only says that a step didn't work
         widgetChanged(getContext(), CHARGE);
         return a != null && a.code == StarKey.DONE;
     }
 
     private StarKey.Answer ask(String id, boolean on) {
-        String action = WARM.equals(id) ? StarKey.ACTION : FULL.equals(id) ? StarKey.ACTION_FULL : SKIP.equals(id) ? StarKey.ACTION_SKIP : null;
+        String action = WARM.equals(id) ? StarKey.ACTION : FULL.equals(id) ? StarKey.ACTION_FULL : SKIP.equals(id) ? StarKey.ACTION_SKIP
+            : PORT.equals(id) ? StarKey.ACTION_PORT : null;
         if (action == null) return null;
         try { return StarKey.answer(getContext(), action, true, on); }
         catch (Throwable t) { return new StarKey.Answer(false, "Kilowatch: couldn't do that (" + HevSource.root(t) + ")"); }
@@ -110,6 +115,7 @@ public final class CcncOffer extends CcncExtension {
             return to > 0 ? s.soc >= to - 0.5f : null;
         }
         if ("cold".equals(id)) return s.battTempC == Integer.MIN_VALUE ? null : s.battTempC < Precondition.COLD_C;
+        if ("port_open".equals(id)) return s.portDoor == 0 ? null : s.portDoor == ChargePort.DOOR_OPEN;
         if ("warming".equals(id)) return PrecondControl.state.shownOn(s);
         return null;
     }

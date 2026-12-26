@@ -24,7 +24,7 @@ public final class StarKey extends BroadcastReceiver {
     static final String ACTION_PORT = "com.nemesis.kilowatch.action.CHARGE_PORT";
     static final String ACTION_OPEN = "com.nemesis.kilowatch.action.OPEN";
     /** for other apps' routines (ccNC Automation; docs/integration.md), not for the keys: what the buttons "100% once" and
-     *  "Skip tonight" do, with the same checks. Extra "on" (boolean): PRECONDITION and FULL_CHARGE start or cancel instead of toggling */
+     *  "Skip tonight" do, with the same checks. Extra "on" (boolean): PRECONDITION and FULL_CHARGE start or cancel, and CHARGE_PORT opens or closes, instead of toggling */
     static final String ACTION_FULL = "com.nemesis.kilowatch.action.FULL_CHARGE";
     static final String ACTION_SKIP = "com.nemesis.kilowatch.action.SKIP_TONIGHT";
 
@@ -76,12 +76,15 @@ public final class StarKey extends BroadcastReceiver {
         if (ACTION_OPEN.equals(action)) { open(c, false); return new Answer(true, ""); }
         if (ACTION_FULL.equals(action)) return full(c, asked, on);
         if (ACTION_SKIP.equals(action)) return skip(c);
-        if (ACTION_PORT.equals(action)) return port(c);
+        if (ACTION_PORT.equals(action)) return port(c, asked, on);
         return ACTION.equals(action) ? precondition(c, asked, on) : null;
     }
 
-    private static Answer port(Context c) throws Exception {
-        String said = ChargePort.toggle(c);
+    /** asked: one way only (on opens, off closes), for a routine; else as the key, whichever the door isn't */
+    private static Answer port(Context c, boolean asked, boolean on) throws Exception {
+        Integer door = ChargePort.door();
+        if (asked && door != null && door == (on ? ChargePort.DOOR_OPEN : ChargePort.DOOR_CLOSED)) return new Answer(true, "Charge port: it's already " + (on ? "open" : "closed"));
+        String said = !asked ? ChargePort.toggle(c) : on ? ChargePort.open(c) : ChargePort.close(c);
         return new Answer(said.startsWith("Sent.") || said.startsWith("The charge port is "), "Charge port: " + said);
     }
 

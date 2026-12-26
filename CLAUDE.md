@@ -218,7 +218,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   `ShareProvider` (`content://com.nemesis.kilowatch.share/status`, `core/Shared`): what we're looking after, tonight, the charge; never a place's name,
   a position, drives or costs; a change in a field's meaning needs a new `API`. `StarKey` also takes FULL_CHARGE and SKIP_TONIGHT, an "on" extra (one way
   only, and it waits up to 7 s for a first reading) and "quiet" (no toast); `StarKey.answer` does each and says how it went, given back to an ordered broadcast (1 done, 0 not, with a sentence). `CHARGE_ENDED`
-  (`StarKey.chargeEnded`, from `Monitor.chargeEnded`, also with the pop-up off): `complete`, `short` or `stopped`; never a place. The charge port stays out of routines (a button only). Test: `SmartSim.asked`.
+  (`StarKey.chargeEnded`, from `Monitor.chargeEnded`, also with the pop-up off): `complete`, `short` or `stopped`; never a place. The charge port is a routine step since 2026-12-26 (Nick): `CHARGE_PORT` with `on`, one way only, its own checks (Park; close only unplugged and reading open). Test: `SmartSim.asked`.
   ccNC's extensions (its 2.1.2.1, made for this; `docs/EXTENSIONS.md` there): `CcncOffer` on its SDK file (`app/src/dev/ccnc/sdk`, unchanged: update it from ccNC, don't edit it) gives its Home and
   Quick Control two widgets and its Automation steps, conditions and triggers, all through `StarKey.answer`; ids are saved in owners' routines: never change or reuse one, new choices at the end. Test: `SmartSim.offered`.
   Next, in ccNC's code (its author's call): "Managed by Kilowatch" in its EV app.
