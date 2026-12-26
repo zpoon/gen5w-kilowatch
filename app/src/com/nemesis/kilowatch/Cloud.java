@@ -56,7 +56,7 @@ final class Cloud implements Runnable {
     static volatile String state = "off";
     static volatile long lastSent;
 
-    private Cloud(Context c) { app = c.getApplicationContext(); }
+    Cloud(Context c) { app = c.getApplicationContext(); }
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -177,9 +177,10 @@ final class Cloud implements Runnable {
     static volatile boolean backupNow;           // asked for on the Backup page
     static volatile String backupState = "";     // how the last one went, for that page
     private boolean old;                         // the server doesn't know drives and backups yet
+    private long backupNext;                     // ms since the head unit started: no try before (0: any time)
 
     /** a trouble here is said on the Backup page, and never stops the status or a charge's stop */
-    private void extras(String url, String token) {
+    void extras(String url, String token) {
         SharedPreferences p = prefs(app);
         if (backupNow) old = false;
         if (old) return;
@@ -187,11 +188,16 @@ final class Cloud implements Runnable {
             if (p.getBoolean("cloudForget", false)) {
                 post(url + "/api/car/forget-drives", "{}", token);
                 p.edit().remove("cloudForget").remove("cloudBackupSum").apply();
+                backupNext = 0;
             }
             if (!backsUp(app) && !backupNow) return;
             if (backsUp(app)) drives(url, token);
             long now = System.currentTimeMillis(), at = p.getLong("cloudBackupAt", 0);
             if (!backupNow && now - at < 20 * 3600000L && now >= at) return;
+            // once an hour until one went: not everything read again, or megabytes sent again, with every check-in
+            long up = android.os.SystemClock.elapsedRealtime();
+            if (!backupNow && backupNext > 0 && up < backupNext) return;
+            backupNext = up + 3600000;
             boolean asked = backupNow;
             backupNow = false;
             com.nemesis.kilowatch.core.Backup b = Backups.make(app);

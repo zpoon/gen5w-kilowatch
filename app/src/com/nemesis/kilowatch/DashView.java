@@ -3628,7 +3628,7 @@ final class DashView extends View {
     }
 
     /** one regular trip: what it usually takes, and its last drives side by side */
-private void trip(Trips.Route t) {
+    private void trip(Trips.Route t) {
         Snapshot s = Monitor.latest;
         if (s == null) { waiting(); return; }
         float u = s.miles ? 1.609344f : 1;
@@ -3770,7 +3770,7 @@ private void trip(Trips.Route t) {
         }
     }
 
-private void drive(Drives.Drive d) {
+    private void drive(Drives.Drive d) {
         Snapshot s = Monitor.latest;
         if (s == null) { waiting(); return; }
         float hours = (d.end - d.start) / 3600000f, u = s.miles ? 1.609344f : 1;
@@ -3986,7 +3986,7 @@ private void drive(Drives.Drive d) {
         return false;
     }
 
-private void session(Sessions.Session x) {
+    private void session(Sessions.Session x) {
         List<float[]> sm = Monitor.sessions == null ? new ArrayList<float[]>() : Monitor.sessions.samples(x);
         boolean dc = "dc".equals(x.kind);
         int A = dc ? AMBER : CYAN;

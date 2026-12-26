@@ -203,7 +203,7 @@ Maintainer: zpoon (Nick). Reference car: 2023 Ioniq 5 SEL, US, 260903.
   "Kilowatch backup - private", not the logs' one, as it has the places' positions; the server's copy never has them (`withoutSpots`; on restoring, a place keeps the spot the car has under that
   name). Restoring merges by start time (`merge`: the car's own line wins, overlapping charges are left out), on the main thread; settings only if chosen; it isn't an arrival (`here`). None before the odometer
   is right (`odoKm`). Server: about daily when `sum` changed (`cloudBackup`, on by default once linked), 14 newest and one a month; drives in batches (`cloudDrivesUpTo`); "Delete drives" deletes them and
-  the backups there (`cloudForget`). Home Assistant can't hold one (publish only). Tests: `CoreTest.backup`, `tests/test_backup.sh` (the app's own code against a real server).
+  the backups there (`cloudForget`), and takes them out of the ones from before the car was linked again (`forget_in_old_backups`). At most one try an hour until a backup went (`backupNext`). Home Assistant can't hold one (publish only). Tests: `CoreTest.backup`, `tests/test_backup.sh` (the app's own code against a real server).
 - The same readings for the phone page, the server and Home Assistant (owner, 2026-12-25): `StatusJson.Extra`, filled by `Remote.extra` (drives and trips cached, `drives`). A new feature with something to show
   goes there, in `Mqtt.SENSORS`, the server's `STATUS_KEYS` and page, `Pages`, and docs/home-assistant.md.
 - Support (owner, 2026-12-25): Settings > Help and privacy, a card with codes for ko-fi.com/zpoon and github.com/sponsors/zpoon. Only there, on the owner's tap: no reminders.

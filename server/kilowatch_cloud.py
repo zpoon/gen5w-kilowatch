@@ -41,6 +41,7 @@ import sys
 import threading
 import time
 import zipfile
+import zlib
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
@@ -128,6 +129,22 @@ def forget_car(car, backups=False):
         q("DELETE FROM %s WHERE car=?" % t, car)
     q("UPDATE backups SET car=0 WHERE car=?", car)
     q("DELETE FROM cars WHERE id=?", car)
+
+
+def forget_in_old_backups(account):
+    """the drives out of the backups from before the car was linked again, which nothing ties to it any more; the rest of each stays"""
+    for b in q("SELECT id FROM backups WHERE account=? AND car=0", account):
+        try:
+            out = io.BytesIO()
+            with zipfile.ZipFile(io.BytesIO(q1("SELECT data FROM backups WHERE id=?", b["id"])["data"])) as old, \
+                    zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+                for name in old.namelist():
+                    if name != "drives.csv":
+                        new.writestr(name, old.read(name))
+        except (zipfile.BadZipFile, zlib.error, EOFError):   # nobody can restore it, and what's in it can't be told
+            q("DELETE FROM backups WHERE id=?", b["id"])
+        else:
+            q("UPDATE backups SET data=? WHERE id=?", out.getvalue(), b["id"])
 
 
 def trim_backups(car):
@@ -711,6 +728,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/car/forget-drives":   # deleted on the car: gone here too, and from every backup it sent
             q("DELETE FROM drives WHERE car=?", car["id"])
             q("DELETE FROM backups WHERE car=?", car["id"])
+            forget_in_old_backups(car["account"])
             return self.json(200, {})
         self.json(404, {"error": "unknown"})
 

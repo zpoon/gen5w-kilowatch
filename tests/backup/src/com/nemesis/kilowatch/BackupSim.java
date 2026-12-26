@@ -127,6 +127,27 @@ public class BackupSim {
         Monitor.drives.forget();
         set().edit().putBoolean("cloudForget", true).putLong("cloudBackupAt", 0).apply();
         Cloud.unlink(c);
+
+        // a server that refuses backups isn't sent the whole file again with every check-in
+        Thread.sleep(500); fresh(); drive(5);
+        set().edit().putBoolean("odoKm", true).apply();
+        final int[] n = new int[1];
+        com.sun.net.httpserver.HttpServer no = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        no.createContext("/", new com.sun.net.httpserver.HttpHandler() { public void handle(com.sun.net.httpserver.HttpExchange e) throws java.io.IOException {
+            byte[] b = new byte[4096]; while (e.getRequestBody().read(b) > 0) { }
+            boolean z = e.getRequestURI().getPath().endsWith("/backup");
+            if (z) n[0]++;
+            e.sendResponseHeaders(z ? 500 : 200, -1); e.close();
+        } });
+        no.start();
+        String to = "http://127.0.0.1:" + no.getAddress().getPort();
+        Cloud cl = new Cloud(c);
+        for (int i = 0; i < 5; i++) { cl.extras(to, "t"); android.os.SystemClock.now += 60000; }
+        check(n[0] == 1 && Cloud.backupState.contains("500"), "refused: tried once in five check-ins, not " + n[0]);
+        Cloud.backupNow = true; cl.extras(to, "t"); check(n[0] == 2, "asked for: at once");
+        android.os.SystemClock.now += 3600000; cl.extras(to, "t"); check(n[0] == 3, "again an hour later");
+        set().edit().putBoolean("cloudForget", true).apply(); cl.extras(to, "t"); check(n[0] == 4, "drives deleted: a new backup at once");
+        no.stop(0);
         System.out.println(bad == 0 ? "all passed" : bad + " failed");
         System.exit(bad == 0 ? 0 : 1);
     }
