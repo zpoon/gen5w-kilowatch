@@ -12,6 +12,7 @@
 
 **Charging**
 - Live power, time left, charge limit and range, for AC, DC and V2L
+- Shows your own car: Ioniq 5, Ioniq 6 or EV6
 - Stop a charge with one button (above 50%)
 - Open and close the charge port in Park
 - Pop-up when a charge ends, and an optional reminder to plug in
@@ -61,6 +62,13 @@
 | ![One drive: 22% more than usual, mostly climate](docs/mockups/drive.png) | ![A regular trip and its last drives](docs/mockups/trips.png) |
 | **Your driving** | |
 | ![Your driving: 17% more than usual, mostly by going faster](docs/mockups/driving.png) | |
+
+**Works with [ccNC](https://github.com/JacobPantuso/ccnc-gen5w)**
+- Takes on ccNC's theme, font and wallpaper, full screen between its bars (switch it off in Settings > Changing settings)
+- From ccNC 2.1.2.1: Kilowatch widgets, and steps, conditions and triggers for your routines ([the full list](docs/integration.md#in-ccnc))
+- Never undoes a charge setting you change in ccNC or another app
+
+![Kilowatch in ccNC's look](docs/mockups/ccnc.png)
 
 **More**
 - ★ key shortcuts for preconditioning, the charge port or opening Kilowatch

@@ -755,7 +755,7 @@ public final class Preview {
         if (dir == null) { draw(v); return; }
         BufferedImage img = new BufferedImage(v.width, v.height, BufferedImage.TYPE_INT_ARGB);
         android.graphics.Audit.start();
-        android.graphics.Audit.onScreen = CcncLook.now != null && v.height == 720 && (v.page == 0 || v.page == 4 || v.page == 1 && !v.editing);
+        android.graphics.Audit.onScreen = CcncLook.now != null && v.height == 720;
         v.onDraw(new Canvas(img));
         android.graphics.Audit.onScreen = false;
         if (!name.equals("0b-transition")) taps(v, name);
