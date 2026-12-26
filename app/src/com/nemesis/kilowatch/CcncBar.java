@@ -46,7 +46,7 @@ final class CcncBar {
 
     void draw(Canvas c, int w, int h, CcncLook.Theme t, int page, final Nav nav) {
         float k = h / 720f, wide = Math.min(1, w / 1920f);
-        strip(c, w, k, t);
+        strip(c, w, k, page);
         float top = h - ROW * k, navW = NAV_W * k * wide, playW = PLAY_W * k * Math.max(0.75f, wide);
         float navL = right ? w - navW : 0, playL = right ? 0 : w - playW;
         boolean play = nav == null || nav.hasMedia();
@@ -81,15 +81,19 @@ final class CcncBar {
         if (play) playing(c, playL, top, playW, h, k, t, nav);
     }
 
-    private void strip(Canvas c, int w, float k, CcncLook.Theme t) {
+    /** the page named top left, as ccNC names its apps there; the first one is the app itself */
+    private static final String[] NAMES = { "Kilowatch", "Charge plan", "History", "Settings", "Energy" };
+
+    private void strip(Canvas c, int w, float k, int page) {
         Date now = new Date();
         Locale l = Locale.getDefault();
         boolean h24 = view.clock24();
-        float y = 38 * k, m = SIDE * k;
-        p.setTypeface(view.strong()); p.setTextScaleX(view.squeeze()); p.setColor(ink());
+        float y = 38 * k, m = 44 * k;
+        p.setTypeface(view.strong()); p.setTextScaleX(1); p.setColor(ink());
         p.setTextAlign(Paint.Align.LEFT); p.setTextSize(30 * k);
-        c.drawText("Kilowatch", m, y, p);
-        view.barHit(0, 0, m + p.measureText("Kilowatch") + m, CcncBar.TOP * k, new Runnable() { public void run() { view.go(0); view.boltTapped(); } });   // the rail's bolt
+        String name = NAMES[page];
+        c.drawText(name, m, y, p);
+        view.barHit(0, 0, m + p.measureText(name) + m, 57 * k, new Runnable() { public void run() { view.go(0); view.boltTapped(); } });   // the rail's bolt
         p.setTextAlign(Paint.Align.CENTER); p.setTextSize(28 * k);
         c.drawText(new SimpleDateFormat("EEE, MMM. d", l).format(now), w / 2f, y, p);
         p.setTextAlign(Paint.Align.RIGHT);
@@ -160,7 +164,7 @@ final class CcncBar {
         if (!title.isEmpty()) {
             float x = l + side + 18 * k, room = w - side - 32 * k;
             boolean two = !artist.isEmpty();
-            p.setTypeface(view.plain()); p.setTextScaleX(view.squeeze()); p.setTextAlign(Paint.Align.LEFT); p.setTextSize(28 * k);
+            p.setTypeface(view.plain()); p.setTextScaleX(1); p.setTextAlign(Paint.Align.LEFT); p.setTextSize(28 * k);
             p.setColor(ink()); c.drawText(fit(title, room), x, t + (two ? 40 : 54) * k, p);
             if (two) { p.setColor(soft()); c.drawText(fit(artist, room), x, t + 74 * k, p); }
         }
