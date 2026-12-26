@@ -180,17 +180,12 @@ public final class Decoder {
         return v == null ? -1 : v;
     }
 
-    /** a limit in % (50-100), whether the car gives % or half-% steps */
     /**
-     * A charge limit as the car reports it: 0.5 % steps (200 = 100 %; the service copies the
-     * byte setTargetSOC sends), and limits are 50-100 %, so 100-200 is always half steps: 100 is
-     * 50 %, not 100 % (read that way, a 50 % limit showed as 100 %). Below 100, whole percent, a
-     * guess kept for a car that reports it so (none seen). An odd value (a half percent) rounds down.
+     * A charge limit as the car reports it: 0.5 % steps (200 = 100 %; the service copies the byte setTargetSOC
+     * sends), so 100 is 50 %, not 100 % (read that way, a 50 % limit showed as 100 %). An odd value (a half percent) rounds down.
      */
     public static int percent(int raw) {
-        if (raw >= 100 && raw <= 200) return raw / 2;
-        if (raw >= 1 && raw < 100) return raw;
-        return -1;
+        return raw >= 2 && raw <= 200 ? raw / 2 : -1;   // under 50 % too: the car's screen doesn't offer those, another app may have set one
     }
 
     /**

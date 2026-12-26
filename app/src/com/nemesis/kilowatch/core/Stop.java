@@ -9,7 +9,7 @@ package com.nemesis.kilowatch.core;
  *
  * Why not the car's own setChgStopSta(1) (its EV app's Stop button): the car offers it only
  * while VCMS_CHGSTOP_STA reads 1, which hasn't been seen on our car yet (notes/vehicle-commands.md).
- * The car's lowest limit is 50 %, so below that a charge can't be stopped this way.
+ * 50 % is the lowest limit the car's screens offer, so below that a charge isn't stopped this way.
  */
 public final class Stop {
     private Stop() {}
@@ -35,7 +35,7 @@ public final class Stop {
         if (!s.charging) return "the car isn't charging";
         if (Float.isNaN(s.soc)) return "the battery level isn't known";
         int to = (int) Math.floor(s.soc / 10f) * 10;
-        if (to < LOWEST) return "the battery is below " + LOWEST + "%, the lowest limit the car takes";
+        if (to < LOWEST) return "the battery is below " + LOWEST + "%, the lowest limit Kilowatch sets";
         int cur = s.fast ? s.targetDc : s.targetAc;
         if (cur <= 0) return "the car hasn't reported its charge limit yet";
         return null;

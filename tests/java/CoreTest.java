@@ -74,7 +74,7 @@ public class CoreTest {
         Changes ch = Changes.between(car, want);
         check(ch.commands == Changes.LIMITS && ch.list.size() == 1 && "100%".equals(ch.list.get(0).from) && "83%".equals(ch.list.get(0).to),
             "changes: only the AC limit, 100% -> 83%");
-        check(ch.limitsRaw()[0] == 166 && ch.limitsRaw()[1] == 200, "changes: limits sent as half steps, DC kept (166, 200)");
+        check(ch.limitsRaw()[0] == 166 && ch.limitsRaw()[1] == 255, "changes: limits sent as half steps, DC left alone (166, 255)");
 
         want = new ChargePlan();
         want.weekday = new int[] { 22 * 60 + 10, 6 * 60 };
@@ -157,7 +157,7 @@ public class CoreTest {
         ChargePlan p = Stop.plan(s);
         check(p != null && p.acLimit == 60 && p.dcLimit == -1, "stop: AC limit to 60% at 63.5%, DC left alone");
         Changes ch = Changes.between(ChargePlan.fromCar(s), p);
-        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 120 && ch.limitsRaw()[1] == 200, "stop: one setTargetSOC (120, 200)");
+        check(ch.commands == Changes.LIMITS && ch.limitsRaw()[0] == 120 && ch.limitsRaw()[1] == 255, "stop: one setTargetSOC (120, 255: DC as it is)");
         check(Stop.plan(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)) == null
             && Stop.limitWhy(Decoder.decode(realAc().set("DISPLAY_SOC", 96), 0)).contains("below 50%"), "stop: refused below 50% (the lowest limit)");
         check(Stop.plan(Decoder.decode(driving(), 0)) == null && Stop.why(Decoder.decode(driving(), 0)).contains("isn't charging"), "stop: refused when not charging");
@@ -167,8 +167,8 @@ public class CoreTest {
         // the car's own stop and start (ChargeSwitch): three requests, nothing else
         int sent = 0;
         for (int a = -1; a <= 3; a++) for (int b = -1; b <= 3; b++) for (int r = -5; r <= 260; r++) if (ChargeSwitch.ok(a, b, r)) sent++;
-        check(sent == 2 + 51 && ChargeSwitch.ok(1, 1, 0) && ChargeSwitch.ok(0, 1, 0) && ChargeSwitch.ok(1, 0, 80) && !ChargeSwitch.ok(1, 0, 0) && !ChargeSwitch.ok(1, 0, 49),
-            "charge switch: cancel, release, start at 50-100%, and nothing else");
+        check(sent == 2 + 61 && ChargeSwitch.ok(1, 1, 0) && ChargeSwitch.ok(0, 1, 0) && ChargeSwitch.ok(1, 0, 80) && !ChargeSwitch.ok(1, 0, 0) && !ChargeSwitch.ok(1, 0, 39),
+            "charge switch: cancel, release, start at 40-100%, and nothing else");
         Snapshot low = Decoder.decode(realAc().set("DISPLAY_SOC", 60), 0);
         check(ChargeSwitch.canStop(low) && Stop.why(low) == null, "charge switch: stops at 30%, where the limit can't");
         check(!ChargeSwitch.canStop(dc) && Stop.why(dc) == null, "charge switch: not on DC, the limit does that");
@@ -226,7 +226,7 @@ public class CoreTest {
         p = f.step(at, now + 20 * FullCharge.DAY, false);
         check(p != null && p.acLimit == 100 && p.dcLimit == -1 && f.kind == FullCharge.MONTHLY, "monthly: due after 30 days, AC limit only");
         ch = Changes.between(ChargePlan.fromCar(at), p);
-        check(ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 180, "monthly: DC limit left at 90%");
+        check(ch.limitsRaw()[0] == 200 && ch.limitsRaw()[1] == 255, "monthly: DC limit left at 90%");
         ChargePlan home = new ChargePlan(); home.name = "Home"; home.acLimit = 70; home.dcLimit = 80;
         ChargePlan kept = f.keep(home);
         check(kept.acLimit == 100 && kept.dcLimit == 80 && f.prevAc == 70 && home.acLimit == 70, "monthly: a place on arrival keeps 100% and becomes the limit to go back to");
@@ -833,7 +833,7 @@ public class CoreTest {
     static void limitUnits() {
         check(Decoder.percent(200) == 100 && Decoder.percent(160) == 80 && Decoder.percent(100) == 50,
             "limits: the car's half steps, 100 is 50 %: " + Decoder.percent(100));
-        check(Decoder.percent(161) == 80 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
+        check(Decoder.percent(161) == 80 && Decoder.percent(60) == 30 && Decoder.percent(99) == 49 && Decoder.percent(0) == -1 && Decoder.percent(255) == -1, "limits: odd rounds down, 0 and 255 none");
     }
 
     static Snapshot dr(long t, boolean on, float km, int m, int cl, int el, int soc2) {

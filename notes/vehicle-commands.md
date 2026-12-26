@@ -28,8 +28,12 @@ to the MICOM, which puts it on CAN. Kilowatch sends no CAN frames of its own.
 - The car's EV app sets one limit at a time with `setTargetSOCext(ac, 0xff, 0xff, 0xff)` /
   `(0xff, dc, 0xff, 0xff)` (value `round(pct / 0.5)`), and winter mode on its own with
   `(0xff, 0xff, 0xff, mode)`. Same packet; sending both as read is equivalent.
-- Kilowatch: sends both limits every time (the untouched one as read), only 50–100 %
-  (`CarWriter` refuses anything else), as `pct * 2`.
+- Kilowatch (since 0.2.0): only the limit that changes, `pct * 2`, and 0xff for the other, as the car's EV app does (before: both, the other as read). Its
+  screens offer 50–100 %, as the car's; `CarWriter` takes 20–100, only so that a lower one set by another app can be put back.
+- Under 50 % (the owner's lead, 2026-12-26): it can be set. The service checks nothing, and the car's EV app (`a/f.smali`) leaves its own figure as it was
+  for anything outside 50–100, so its screen goes on showing the old limit; it doesn't correct it. Until 0.2.0 Kilowatch read such a limit double
+  (60 = 30 % as 60 %). Offering them, or stopping DC with one, isn't done: a limit left behind (the head unit off, Kilowatch uninstalled) couldn't be
+  seen or explained on the car's screen. TO CHECK on a car: that the car keeps to it, on AC and DC.
 - Open: the car's own screen steps by 10 %. Whether the car keeps a 1 % step (e.g. 83 %)
   is shown by the read-back ("the car now shows ..."). If it rounds, we'll step by 10 %.
 
@@ -261,7 +265,7 @@ and the car's telematics app (`HKMC_TAppService`: `RemoteControlImmediatelyCharg
 - The service releases by itself when a charge has finished, 90 s after some charger faults, and when the car is switched off.
 - The app's start, only with the power on, not at a fast charger, an AC cable in, the charger ready, in Park and no battery fault. Its stop only
   checks the power.
-- Kilowatch: only those three requests (`ChargeSwitch.ok`, checked again right before sending); a start only with a ratio of 50-100, the owner's own AC
+- Kilowatch: only those three requests (`ChargeSwitch.ok`, checked again right before sending); a start only with a ratio of 40-100, the owner's own AC
   limit as read, plugged in on AC, in Park and below that limit. "Allow changes" on; from the phone page or the server only with "Let the page stop a charge" too.
 - Stop on AC: cancel; two readings in a row that say it isn't charging (up to 32 s); 2 s; release; 8 s to see that it stays off. If the car doesn't
   stop, or goes on after the release: the old way, by the limit (above 50 %). DC always by the limit.

@@ -153,10 +153,10 @@ public class SmartSim {
         check(HevSource.sent.toString().equals("[charge 1,1,0, charge 0,1,0]") && !ChargeNow.cancel && r.contains("didn't stop") && !CarWriter.stopped(c), "not taken at 35%: taken back, and said: " + r);
         f.put("DISPLAY_SOC", 127); HevSource.sent.clear();
         r = CarWriter.stop(c, "test", true);
-        check(HevSource.sent.toString().equals("[charge 1,1,0, charge 0,1,0, setTargetSOC 120/180]") && r.startsWith("Limit lowered to 60%") && CarWriter.limited(c) && !CarWriter.cancelled(c), "not taken at 63%: the limit does it: " + r);
+        check(HevSource.sent.toString().equals("[charge 1,1,0, charge 0,1,0, setTargetSOC 120/255]") && r.startsWith("Limit lowered to 60%") && CarWriter.limited(c) && !CarWriter.cancelled(c), "not taken at 63%: the limit does it: " + r);
         ChargeNow.on(false); HevSource.sent.clear();
         CarWriter.resume(c, "test");
-        check(HevSource.sent.toString().equals("[setTargetSOC 160/180]") && !CarWriter.stopped(c), "then resume puts the limits back only");
+        check(HevSource.sent.toString().equals("[setTargetSOC 160/255]") && !CarWriter.stopped(c), "then resume puts the limits back only");
 
         ChargeNow.car = ChargeNow.GOES_ON; ChargeNow.on(true); HevSource.sent.clear();
         r = CarWriter.stop(c, "test", true);
@@ -184,15 +184,31 @@ public class SmartSim {
         f.put("STD_CHA", 1); ChargeNow.on(true); CarWriter.stop(c, "test", true); ChargeNow.on(true);
         check(!CarWriter.goesOn(c, Decoder.decode(new HevSource(), 1000)) && CarWriter.goesOn(c, Decoder.decode(new HevSource(), 62000)) && !CarWriter.stopped(c), "charging by itself for a minute: noticed");
         HevSource.sent.clear(); r = CarWriter.stop(c, "test", true);
-        check(HevSource.sent.toString().equals("[setTargetSOC 120/180]"), "the next stop by the limit: " + HevSource.sent);
+        check(HevSource.sent.toString().equals("[setTargetSOC 120/255]"), "the next stop by the limit: " + HevSource.sent);
         CarWriter.resume(c, "test");
         f.put("STD_CHA", 0); ChargeNow.on(false); CarWriter.goesOn(c, Decoder.decode(new HevSource(), 70000));
         check(!CarWriter.restarted, "unplugged: the car's own stop again next time");
 
+        // a limit under 50 % set by another app: read right, left alone, and put back by a full charge
+        f.put("TARGET_SOC_SLOW", 60); HevSource.sent.clear();
+        Snapshot lo = Decoder.decode(new HevSource(), 1);
+        check(lo.targetAc == 30, "a 30% limit reads as 30%, not 60%: " + lo.targetAc);
+        ChargePlan dcOnly = new ChargePlan(); dcOnly.dcLimit = 80;
+        CarWriter.send(c, new HevSource(), Changes.between(ChargePlan.fromCar(lo), dcOnly));
+        check(HevSource.sent.toString().equals("[setTargetSOC 255/160]") && f.get("TARGET_SOC_SLOW") == 60, "changing the DC limit leaves it alone: " + HevSource.sent);
+        f.put("TARGET_SOC_SLOW", 200); HevSource.sent.clear();
+        ChargePlan back = new ChargePlan(); back.acLimit = 30;
+        CarWriter.send(c, new HevSource(), Changes.between(ChargePlan.fromCar(Decoder.decode(new HevSource(), 1)), back));
+        check(f.get("TARGET_SOC_SLOW") == 60, "and it can be put back: " + HevSource.sent);
+        back.acLimit = 10; HevSource.sent.clear();
+        CarWriter.send(c, new HevSource(), Changes.between(ChargePlan.fromCar(Decoder.decode(new HevSource(), 1)), back));
+        check(HevSource.sent.isEmpty(), "10%: never sent");
+        f.put("TARGET_SOC_SLOW", 160); f.put("TARGET_SOC_QUICK", 180);
+
         // a fast charger, changes off, and the remote switch
         f.put("FAST_CHARGING", 1); f.put("CHG_STS", 1); f.put("DISPLAY_SOC", 150); HevSource.sent.clear();
         CarWriter.stop(c, "test", true);
-        check(HevSource.sent.toString().equals("[setTargetSOC 160/140]"), "DC: by its limit only: " + HevSource.sent);
+        check(HevSource.sent.toString().equals("[setTargetSOC 255/140]"), "DC: by its limit only: " + HevSource.sent);
         CarWriter.resume(c, "test");
         f.remove("FAST_CHARGING"); f.put("STD_CHA", 1); ChargeNow.on(true); HevSource.sent.clear();
         sp.edit().putBoolean("remoteStop", false).apply(); CarWriter.stop(c, "test");

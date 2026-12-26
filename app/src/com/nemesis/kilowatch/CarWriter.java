@@ -44,7 +44,7 @@ final class CarWriter {
         try {
             if ((ch.commands & Changes.LIMITS) != 0) {
                 int[] l = ch.limitsRaw();
-                if (!pct(to.acLimit) || !pct(to.dcLimit)) throw new IllegalArgumentException("limits must be 50–100%");
+                for (int x : l) if (x != Changes.KEEP && !pct(x / 2)) throw new IllegalArgumentException("limits must be " + LOWEST + "–100%");
                 call(c, car, "setTargetSOC", new Class<?>[] { int.class, int.class }, l[0], l[1]);
             }
             if ((ch.commands & Changes.CURRENT) != 0) {
@@ -339,7 +339,10 @@ final class CarWriter {
         return b.toString();
     }
 
-    private static boolean pct(int p) { return p >= 50 && p <= 100; }
+    /** 50 % is the lowest Kilowatch offers, as the car's screen does; lower only to put back one set by another app */
+    private static final int LOWEST = 20;
+
+    private static boolean pct(int p) { return p >= LOWEST && p <= 100; }
 
     private static void checkEcon(int[] e) {
         if (e == null || e.length != ChargePlan.ECON_LEN) throw new IllegalArgumentException("off-peak: the car's values are missing");
