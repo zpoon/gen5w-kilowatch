@@ -4129,10 +4129,15 @@ final class DashView extends View {
             // against the same reckoning (the battery level between charges), and not for a short hop: a level step says little there
             float[] us = Sessions.recent(all, capKwh(), 480);
             int q = us == null || !(d[1] > 0) || d[0] < 30 ? UNKNOWN : Math.round((d[1] / d[0] / (us[1] / us[0]) - 1) * 100);
-            String say = Format.dist(ls, d[0]) + " " + Format.unit(ls) + " at " + Format.efficiency(ls, d[0], d[1]);
-            p.setTextSize(26); p.setTypeface(regular);   // kWh/100 km is longer
-            line(least > 0 || p.measureText("Driven before") + p.measureText(say) > 390 ? "Before it" : "Driven before", say, y, tone(q));
-            if (q != UNKNOWN && Math.abs(q) >= 8) { p.setTextSize(26); p.setTypeface(regular); markEff(ls, 608 - p.measureText(say) - 24, y - 9, q); }
+            boolean off = q != UNKNOWN && Math.abs(q) >= 8;
+            String far = Format.dist(ls, d[0]) + " " + Format.unit(ls), eff = Format.efficiency(ls, d[0], d[1]), say = far + " at " + eff;
+            // the longest that fits: kWh/100 km is long, and text is larger between ccNC's bars
+            p.setTextSize(26); p.setTypeface(regular);
+            float room = 448 - 20 - (off ? 36 : 0) - p.measureText(say);
+            String name = p.measureText("Driven before") <= room ? "Driven before" : p.measureText("Before it") <= room ? "Before it" : far + " before it";
+            if (name.startsWith(far)) say = eff;
+            line(name, say, y, tone(q));
+            if (off) { p.setTextSize(26); p.setTypeface(regular); markEff(ls, 608 - p.measureText(say) - 24, y - 9, q); }
         }
         // back to where it was opened from: the Charging page's last session card, or History
         button("Back", 160, 622, 320, 686, false, true, new Runnable() { public void run() {
