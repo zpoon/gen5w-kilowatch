@@ -28,7 +28,7 @@ final class Share {
         SharedPreferences p = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
         x.allowed = CarWriter.allowed(c);
         int pend = SmartCharge.pending(p);
-        x.schedule = (pend & SmartCharge.SCHED) != 0 && !p.contains("smartHands");
+        x.schedule = (pend & SmartCharge.SCHED) != 0 && !p.contains("smartHands") && !p.contains("smartDropped");
         x.limit = (pend & SmartCharge.LIMIT) != 0;
         x.departure = (pend & SmartCharge.DEP) != 0;
         x.stopped = CarWriter.stopped(c);

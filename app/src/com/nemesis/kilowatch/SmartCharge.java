@@ -116,7 +116,7 @@ final class SmartCharge {
     /** the car's schedule or limit is ours now and not skipped: "Skip tonight" is offered */
     static boolean holding(Context c) {
         SharedPreferences p = prefs(c);
-        int pend = pending(p) & (p.contains("smartHands") ? LIMIT : SCHED | LIMIT);
+        int pend = pending(p) & (p.contains("smartHands") || p.contains("smartDropped") ? LIMIT : SCHED | LIMIT);
         return (active != null || pend != 0) && !p.contains("smartSkip");
     }
     /** a night of ours that ended this far under its limit pauses "Ready just in time" at that place */
@@ -184,7 +184,13 @@ final class SmartCharge {
 
         // someone else changed the schedule (the car's own screen, ccNC, Bluelink): it's theirs tonight
         if ((pend & SCHED) != 0 && !busy) handsOff(c, p, s);
-        if ((pend & SCHED) != 0 && !busy && notTaken(c, p, s)) pend = pending(p);
+        if ((pend & SCHED) != 0 && !busy) notTaken(c, p, s);
+        if ((pend & SCHED) != 0 && !busy && p.contains("smartDropped") && p.getBoolean("smartSeen", false) && !p.contains("smartHands") && s.time - restoreTried > 60000) {
+            restoreTried = s.time;   // it took the hours after all, once the owner was told it hadn't
+            CarWriter.log(c, "smart charging: the car took the dropped schedule late: its own goes back");
+            restore(c, s, SCHED);
+            return;
+        }
 
         // tonight's start no longer fits: the limit went up since it was planned (by hand, a preset,
         // "100% once"): the car's own schedule back, then the schedule planned again for the new limit
@@ -261,7 +267,7 @@ final class SmartCharge {
      * again at the next plug-in. True: dropped. Hours that are neither ours nor what it had are somebody else's: left alone.
      */
     private static boolean notTaken(final Context c, final SharedPreferences p, Snapshot s) {
-        if (p.getBoolean("smartSeen", false) || p.contains("smartHands") || !p.contains("smartSentAt")) return false;
+        if (p.getBoolean("smartSeen", false) || p.contains("smartHands") || p.contains("smartDropped") || !p.contains("smartSentAt")) return false;
         final ChargePlan sent = parsePrev(p.getString("smartSched", ""));
         final ChargePlan car = ChargePlan.fromCar(s);
         if (sent == null || !car.hasOffPeak()) return false;
@@ -272,8 +278,9 @@ final class SmartCharge {
         String now = (s.plugged ? "plugged in" : "not plugged in") + (s.charging ? ", charging" : "");
         if (n >= SENDS) {
             CarWriter.log(c, "smart charging: the car didn't take tonight's schedule, sent " + n + " times (" + now + "): dropped");
-            clear(p, SCHED);
-            p.edit().remove("smartTonight").apply();
+            // the owner's hours are kept until the unplug: the car can still take the last one, late
+            p.edit().putBoolean("smartDropped", true).remove("smartActive").remove("smartFor").remove("smartReplan").remove("smartTonight").apply();
+            active = null;
             tonight = null; tonightRead = true;
             status = "The car didn't take tonight's schedule, so it charges by its own. Plug in again to retry";
             Monitor.notice("Smart charging: the car didn't take tonight's schedule, so it charges by its own");
@@ -655,8 +662,14 @@ final class SmartCharge {
             public void run() {
                 try {
                     List<String> r = ch.none() ? null : CarWriter.send(c, new HevSource(), ch);
+                    int left = ch.none() ? 0 : todo & notBack(p, back);
+                    if (left != todo) clear(p, todo & ~left);
+                    if (left != 0) {   // ours is still in the car, or it doesn't say: what the owner had is kept, and sent again in a minute
+                        CarWriter.log(c, "smart charging: not back in the car yet (" + join(what, ", ") + "): trying again");
+                        status = "The car hasn't taken its own settings back yet. Trying again";
+                        return;
+                    }
                     CarWriter.log(c, "smart charging: put back " + (what.isEmpty() ? "nothing (changed since)" : join(what, ", ")));
-                    clear(p, todo);
                     status = what.isEmpty() ? "" : "Put back: " + join(what, ", ");
                     if (r != null && !r.isEmpty()) Monitor.notice("Smart charging: " + r.get(r.size() - 1));
                 } finally {
@@ -666,9 +679,24 @@ final class SmartCharge {
         }, "kilowatch-smart").start();
     }
 
+    /** the parts still ours in the car after they were put back, or that it doesn't report now */
+    private static int notBack(SharedPreferences p, ChargePlan back) {
+        HevSource car = new HevSource();
+        if (!car.connect()) return SCHED | LIMIT | DEP;
+        ChargePlan got = ChargePlan.fromCar(com.nemesis.kilowatch.core.Decoder.decode(car, System.currentTimeMillis()));
+        int left = 0, k = p.getInt("smartDepSlot", 0);
+        ChargePlan sent = parsePrev(p.getString("smartSched", ""));
+        if (!got.hasOffPeak() || sent != null && com.nemesis.kilowatch.core.Handover.ours(got, sent)
+            && (Changes.between(got, back).commands & Changes.OFFPEAK) != 0) left |= SCHED;
+        if (got.acLimit <= 0 || back.acLimit > 0 && got.acLimit != back.acLimit && got.acLimit == p.getInt("smartLimitSet", -1)) left |= LIMIT;
+        if (!got.hasDepartures() || k >= 0 && k < 2 && back.deps[k].set && !got.deps[k].same(back.deps[k])
+            && got.deps[k].on && got.deps[k].minutes == p.getInt("smartDepSet", -1)) left |= DEP;
+        return left;
+    }
+
     private static void clear(SharedPreferences p, int parts) {
         SharedPreferences.Editor e = p.edit();
-        if ((parts & SCHED) != 0) { e.remove("smartPrev").remove("smartActive").remove("smartFor").remove("smartAt").remove("smartSched").remove("smartSeen").remove("smartHands").remove("smartSends").remove("smartSentAt"); active = null; handsSince = 0; }
+        if ((parts & SCHED) != 0) { e.remove("smartPrev").remove("smartActive").remove("smartFor").remove("smartAt").remove("smartSched").remove("smartSeen").remove("smartHands").remove("smartSends").remove("smartSentAt").remove("smartDropped"); active = null; handsSince = 0; }
         if ((parts & LIMIT) != 0) e.remove("smartLimitPrev").remove("smartLimitSet");
         if ((parts & DEP) != 0) e.remove("smartDepPrev").remove("smartDepSlot").remove("smartDepSet");
         e.apply();

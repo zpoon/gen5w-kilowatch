@@ -5258,9 +5258,9 @@ final class DashView extends View {
         p.setColor(0xFF24313D); thin(805, 190, 806.5f, 566);
 
         // the price
-        float q = 840, z = 1500, w = (z - q - 30) / 4;
+        float q = 840, z = 1500, timed = x.estimated && payKind != PER_HOUR ? 0 : 1, w = (z - q - 20 - 10 * timed) / (3 + timed);   // charged while the head unit was off: no telling for how long
         String[] kinds = { "Per kWh", "Per hour", "Total paid", "Free" };
-        for (int i = 0; i < 4; i++) { final int k = i; chip(kinds[i], q + i * (w + 10), 176, q + i * (w + 10) + w, 240, payKind == i, new Runnable() { public void run() { payKind = k; } }); }
+        for (int i = 0, at = 0; i < 4; i++) { if (i == PER_HOUR && timed == 0) continue; final int k = i; float cl = q + at++ * (w + 10); chip(kinds[i], cl, 176, cl + w, 240, payKind == i, new Runnable() { public void run() { payKind = k; } }); }
         float cx = (q + z) / 2, cy = 330;
         if (payKind == FREE) {
             text("Free", cx, cy + 28, 84, GREEN, light, Paint.Align.CENTER);

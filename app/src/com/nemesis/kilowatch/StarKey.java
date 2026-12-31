@@ -154,11 +154,13 @@ public final class StarKey extends BroadcastReceiver {
 
     /** Kilowatch's screen, as its launcher tile opens it. onPlug: opened by itself, so it doesn't keep the screen on */
     static void open(Context c, boolean onPlug) {
+        Monitor.byItself = onPlug && !Monitor.fast;
         c.startActivity(screen(c).putExtra("onPlug", onPlug));
     }
 
     /** the Charging page, on shifting into Park at Home */
     static void openOnArrival(Context c) {
+        Monitor.byItself = !Monitor.fast;
         c.startActivity(screen(c).putExtra("onPlug", true).putExtra("arrival", true));
     }
 

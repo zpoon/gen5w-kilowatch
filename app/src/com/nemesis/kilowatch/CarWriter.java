@@ -305,6 +305,13 @@ final class CarWriter {
         Changes ch = Changes.between(now, Stop.resume(ac, dc));
         log(c, "resume by " + who + ": limits back to AC " + ac + "%, DC " + dc + "%");
         List<String> r = ch.none() ? new ArrayList<String>() : send(c, car, ch);
+        if (!ch.none() || now.acLimit != ac || now.dcLimit != dc) {   // forgotten only once the car shows them
+            now = ChargePlan.fromCar(Decoder.decode(car, System.currentTimeMillis()));
+            if (now.acLimit != ac || now.dcLimit != dc) {
+                log(c, "the limits from before the stop aren't back yet: kept");
+                return "The car hasn't taken AC " + ac + "%, DC " + dc + "% back yet. " + (bySelf ? "Trying again." : "Try Resume again.");
+            }
+        }
         p.edit().remove("stoppedAc").remove("stoppedDc").remove("stoppedToAc").remove("stoppedToDc").apply();
         return "Limits back to AC " + ac + "%, DC " + dc + "%. " + join(r) + (start ? " " + restart(c, car, who) : "");
     }

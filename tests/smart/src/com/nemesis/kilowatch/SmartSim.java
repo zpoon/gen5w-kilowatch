@@ -168,12 +168,35 @@ public class SmartSim {
             t += D; HevSource.g.put("getLastEconomicChargeTime", had.clone()); HevSource.sent.clear(); HevSource.ignore = 99;
             SmartCharge.step(c, snap(t, 45, true));
             for (int i = 2; i < 60; i++) { SmartCharge.step(c, snap(t + i * 5000, 45, true)); settle(); }
-            check(HevSource.sent.size() == 3 && SmartCharge.pending(sp) == 0 && SmartCharge.active == null && SmartCharge.tonight(c) == null
+            check(HevSource.sent.size() == 3 && SmartCharge.pending(sp) == 1 && !SmartCharge.holding(c) && SmartCharge.active == null && SmartCharge.tonight(c) == null
                 && SmartCharge.status.contains("didn't take"), "never taken: three times, then: " + SmartCharge.status + car);
             HevSource.ignore = 0; HevSource.sent.clear();
             SmartCharge.step(c, snap(t + H, 50, false)); settle(); SmartCharge.step(c, snap(t + H + 60000, 50, true)); SmartCharge.step(c, snap(t + H + 71000, 50, true)); settle();
             check(HevSource.sent.size() == 1 && econ()[8] == 3, "planned again at the next plug-in");
             SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+            t += D;
+
+            // dropped after three, and the car takes the last one late: the owner's go back at once, still plugged in
+            HevSource.g.put("getLastEconomicChargeTime", had.clone()); HevSource.sent.clear(); HevSource.ignore = 99;
+            SmartCharge.step(c, snap(t, 45, true));
+            for (int i = 2; i < 60; i++) { SmartCharge.step(c, snap(t + i * 5000, 45, true)); settle(); }
+            HevSource.ignore = 0; HevSource.sent.clear(); int[] late = had.clone(); System.arraycopy(HevSource.missed, 0, late, 0, HevSource.missed.length);
+            HevSource.g.put("getLastEconomicChargeTime", late);
+            for (int i = 60; i < 80; i++) { SmartCharge.step(c, snap(t + i * 5000, 45, true)); settle(); }
+            check(HevSource.sent.size() == 1 && econ()[8] == 0 && SmartCharge.pending(sp) == 0, "taken late, after giving up: the owner's go back: " + HevSource.sent + car);
+            SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+            t += D;
+
+            // at the unplug the car doesn't take its own back: nothing is forgotten, sent again a minute later
+            HevSource.g.put("getLastEconomicChargeTime", had.clone()); HevSource.sent.clear();
+            SmartCharge.step(c, snap(t, 45, true)); SmartCharge.step(c, snap(t + 10000, 45, true)); settle(); SmartCharge.step(c, snap(t + 20000, 45, true)); settle();
+            check(econ()[8] == 3, "kept: planned");
+            HevSource.ignore = 1; SmartCharge.step(c, snap(t + 9 * H, 80, false)); settle();
+            check(econ()[8] == 3 && SmartCharge.pending(sp) != 0 && sp.contains("smartPrev"), "not taken back: the owner's hours are kept" + car);
+            HevSource.off = true; SmartCharge.step(c, snap(t + 9 * H + 61000, 80, false)); settle(); HevSource.off = false;
+            check(SmartCharge.pending(sp) != 0, "the car's service isn't answering: kept too");
+            SmartCharge.step(c, snap(t + 9 * H + 122000, 80, false)); settle();
+            check(econ()[8] == 0 && SmartCharge.pending(sp) == 0, "and back a minute later" + car);
             t += D;
         }
 
@@ -462,6 +485,14 @@ public class SmartSim {
         boolean still = back.isAlive(); back.join(); CarWriter.readBack = was;
         check(still && ms < 500, "changes off: the screen isn't held up while the limits go back (" + ms + " ms)");
         check(f.get("TARGET_SOC_SLOW") == 160 && !FullChargeControl.left(c), "and they're back");
+
+        // resuming after a stop: the limits from before are forgotten only once the car shows them
+        sp.edit().putInt("stoppedAc", 80).putInt("stoppedDc", 90).putInt("stoppedToAc", 60).putInt("stoppedToDc", 90).apply();
+        f.put("TARGET_SOC_SLOW", 120); f.put("TARGET_SOC_QUICK", 180); HevSource.lost = 1;
+        String said = CarWriter.resume(c, "test", true);
+        check(CarWriter.stopLeft(c) && f.get("TARGET_SOC_SLOW") == 120 && said.startsWith("The car hasn't taken"), "resume: not taken, kept: " + said);
+        CarWriter.resume(c, "test", true);
+        check(!CarWriter.stopLeft(c) && f.get("TARGET_SOC_SLOW") == 160, "resume: taken the next time, then forgotten");
 
         // the car doesn't answer with its limits: nothing is forgotten, the switch waits
         FullChargeControl.state = new FullCharge();

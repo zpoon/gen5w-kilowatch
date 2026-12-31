@@ -1372,6 +1372,24 @@ public class CoreTest {
     }
 
     /** backups: what gets in, what comes back, and what happens to a log that isn't empty */
+    /** HMG-API's review of 0.2.3 */
+    static void review() {
+        Calm q = new Calm();
+        check(!q.step(false, 1, 0) && !q.step(true, 1, 1000) && !q.step(true, 1, 60000), "calm: not in the first minute");
+        check(q.step(true, 1, 61000) && !q.step(true, 0, 62000) && !q.step(true, 0, 100000) && !q.step(true, 1, 110000) && q.step(true, 1, 170000), "calm: a minute after each change of gear");
+        check(!q.step(false, 1, 171000) && !q.step(true, 1, 172000) && !new Calm().step(true, null, 5), "calm: again after the car was off");
+
+        Backup b = new Backup();
+        b.set("settings", "smartFloor", "30"); b.set("settings", "smartOn", 1); b.set("settings", "homeRate", 1); b.set("settings", "carColor", true); b.set("plans", "placeCount", "2"); b.set("plans", "place0", 5);
+        check(b.settings.isEmpty(), "backup: a setting of another type is left out: " + b.settings);
+        b.set("settings", "smartFloor", 30); b.set("settings", "costAsk", false); b.set("settings", "homeRate", 0.1f); b.set("settings", "carColor", "x"); b.set("settings", "wheelHold", 2); b.set("plans", "placeCount", 2); b.set("plans", "placeElse", "y");
+        check(b.settings.get("settings").size() == 5 && b.settings.get("plans").size() == 2, "backup: the right ones stay");
+
+        Chargers k = new Chargers(); k.set(1, 1, false, 2.5f, true, 1);
+        Sessions.Session x = new Sessions.Session(); x.start = 1000; x.end = 9 * 3600000L; x.kind = "ac"; x.estimated = true; CostAsk a = new CostAsk();
+        check(a.step(x, true, 1, 1, k, true, x.end) == CostAsk.ASK && Float.isNaN(a.hourly), "ask: an hourly price isn't used for a charge while the head unit was off");
+    }
+
     static void backup() {
         java.util.Random q = new java.util.Random(9);
         try {
@@ -2610,7 +2628,7 @@ public class CoreTest {
         check(set.contains("setVCMSCurrent") && !set.contains("setOBCCurrent"), "current: the command the car's EV app uses on these cars");
         added();
         readyBy();
-        backup();
+        backup(); review();
         limitUnits();
         odometer();
         odometerFix();
