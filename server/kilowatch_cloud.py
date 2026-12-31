@@ -448,6 +448,18 @@ def number(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def is_valid_whole_number(s):
+    """true for ASCII digits only, at most 15 of them, so the value fits a SQLite integer"""
+    return s.isascii() and s.isdigit() and len(s) < 16
+
+
+def account_car(account, car_id):
+    """the account's car with this id, or None for a malformed id or another account's car"""
+    if not is_valid_whole_number(car_id):
+        return None
+    return q1("SELECT * FROM cars WHERE id=? AND account=?", int(car_id), account["id"])
+
+
 def drives_card(car, s):
     """the last drives, as History > Drives in the car: distance, energy, and green or amber against the usual"""
     rows = [json.loads(r["data"]) for r in q("SELECT data FROM drives WHERE car=? ORDER BY start DESC LIMIT 10", car["id"])]
@@ -651,6 +663,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, [{"id": c["id"], "name": c["name"], "last_seen": c["last_seen"],
                                     "status": json.loads(c["status"])} for c in cars])
         parts = path.strip("/").split("/")
+        if len(parts) == 4 and parts[:2] == ["api", "cars"] and parts[3] in ("sessions", "drives"):
+            return self.car_history_json(parts[2], parts[3])
         if path == "/api/car/backups" or (len(parts) == 4 and path.startswith("/api/car/backup/") and parts[3].isdigit()):
             car = self.car()   # any car of the account: the one that made it may have been unlinked, or be new
             if not car:
@@ -666,6 +680,25 @@ class Handler(BaseHTTPRequestHandler):
             if b:
                 return self.file(bytes(b["data"]), "kilowatch-backup-%s.zip" % datetime.fromtimestamp(b["created"], timezone.utc).strftime("%Y%m%d"))
         self.send(404, page("Not found", "<div class=c>Not found.</div>"))
+
+    def car_history_json(self, car_id, table):
+        """sends a car's sessions or drives as stored, newest first, one page per ?before=<start>&limit=<n>"""
+        a = self.account()
+        if not a:
+            return self.json(401, {"error": "login"})
+        car = account_car(a, car_id)
+        if not car:
+            return self.json(404, {"error": "no such car"})
+        args = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        limit, before = args.get("limit", ["50"])[0], args.get("before", [None])[0]
+        if not is_valid_whole_number(limit) or not 1 <= int(limit) <= 200:
+            return self.json(400, {"error": "limit"})
+        if before is not None and not (is_valid_whole_number(before) and int(before) > 0):
+            return self.json(400, {"error": "before"})
+        n = int(limit)
+        rows = q("SELECT data FROM %s WHERE car=? AND start<? ORDER BY start DESC LIMIT ?" % table,
+                 car["id"], int(before) if before else 10 ** 15, n + 1)
+        return self.json(200, {table: [json.loads(r["data"]) for r in rows[:n]], "more": len(rows) > n})
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -699,7 +732,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect("/")
             parts = path.strip("/").split("/")
             if len(parts) == 3 and parts[0] == "car" and parts[1].isdigit():
-                car = q1("SELECT * FROM cars WHERE id=? AND account=?", int(parts[1]), a["id"])
+                car = account_car(a, parts[1])
                 if not car:
                     return self.redirect("/")
                 if parts[2] in ("stop", "resume"):

@@ -347,6 +347,41 @@ class Safe(unittest.TestCase):
         self.assertEqual(self.ask("GET", "/", headers=ck)[0], 200)
         self.assertEqual(self.ask("POST", "/login", {"username": "zed", "password": "another long password"})[0], 303)
 
+    def test_history(self):
+        """the API returns a car's sessions and drives newest first, one page at a time, and never another account's"""
+        ck, csrf = self.owner()
+        car = self.linked(ck, csrf)
+        for i in range(1, 6):
+            self.ask("POST", "/api/car/session", {"start": i * 1000, "kwh": i}, car)
+        self.ask("POST", "/api/car/drives", {"drives": [{"start": i * 1000, "km": i} for i in range(1, 4)]}, car)
+        cid = self.k.q1("SELECT id FROM cars")["id"]
+
+        def get(path, h=ck):
+            st, body, _ = self.ask("GET", path, headers=h)
+            return st, json.loads(body)
+        st, r = get("/api/cars/%d/sessions" % cid)
+        self.assertEqual((st, [s["start"] for s in r["sessions"]], r["more"]), (200, [5000, 4000, 3000, 2000, 1000], False))
+        self.assertEqual(r["sessions"][0], {"start": 5000, "kwh": 5}, "as the car sent it")
+        r = get("/api/cars/%d/sessions?limit=2" % cid)[1]
+        self.assertEqual(([s["start"] for s in r["sessions"]], r["more"]), ([5000, 4000], True))
+        r = get("/api/cars/%d/sessions?limit=2&before=4000" % cid)[1]
+        self.assertEqual(([s["start"] for s in r["sessions"]], r["more"]), ([3000, 2000], True))
+        r = get("/api/cars/%d/sessions?limit=2&before=2000" % cid)[1]
+        self.assertEqual(([s["start"] for s in r["sessions"]], r["more"]), ([1000], False))
+        self.assertEqual([d["km"] for d in get("/api/cars/%d/drives?limit=200" % cid)[1]["drives"]], [3, 2, 1])
+        for bad in ("limit=0", "limit=201", "limit=x", "before=0", "before=-5", "before=1.5",
+                    "limit=", "before=", "before", "before=%C2%B2", "before=" + "9" * 30):
+            self.assertEqual(get("/api/cars/%d/drives?%s" % (cid, bad))[0], 400, bad)
+        self.assertEqual(get("/api/cars/%d/sessions" % cid, {}), (401, {"error": "login"}))
+        # another account's car and a car that doesn't exist both get 404
+        self.k.q("INSERT INTO accounts (id, email, pw, created) VALUES (77,'o@x','x',0)")
+        self.k.q("INSERT INTO cars (id, account, name, token, created) VALUES (77,77,'other',?,0)", self.k.sha("other"))
+        self.k.q("INSERT INTO sessions (car, start, data) VALUES (77, 1, '{}')")
+        for path in ("/api/cars/77/sessions", "/api/cars/78/drives", "/api/cars/x/sessions"):
+            self.assertEqual(get(path)[0], 404, path)
+        # the page's Stop form uses the same lookup, so an id too long for SQLite redirects like an unknown car
+        self.assertEqual(self.ask("POST", "/car/%s/stop" % ("9" * 20), {"csrf": csrf}, ck)[0], 303)
+
     def test_page(self):
         ck, csrf = self.owner()
         st, page, h = self.ask("GET", "/", headers=ck)
