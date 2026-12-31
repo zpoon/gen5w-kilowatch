@@ -159,6 +159,13 @@ class SelfHosted(unittest.TestCase):
         api(base, "/api/car/ack", {"id": r["commands"][0]["id"], "ok": True, "message": "Limit lowered to 60%"}, tok)
         self.assertIn("Limit lowered to 60%", b.get("/"))
 
+        # which versions are running: the car's and the server's, not to someone who isn't signed in
+        api(base, "/api/car/status", {"state": "ac", "app_version": "0.2.3<i>"}, tok)
+        page = b.get("/")
+        self.assertIn("App version</span><span>0.2.3&lt;i&gt;<", page)
+        self.assertIn("Server version " + k.VERSION, page)
+        self.assertNotIn(k.VERSION, Browser(base).get("/login"))
+
         # not charging: no button, the car's own reason; stopped: Resume; charging again, or an app that doesn't say: Stop
         for sent, there, gone in (({"can_stop": False, "stop_note": "the car isn't <b>charging"}, "not now, the car isn&#x27;t &lt;b&gt;charging", "Stop charging</button>"),
                                   ({"can_stop": False}, "not now.", "Stop charging</button>"),

@@ -401,6 +401,8 @@ def car_card(car, csrf):
                      + (" · to " + fmt(s["smart_limit"], 0, "%") if isinstance(s.get("smart_limit"), (int, float)) else "")))
     if isinstance(s.get("next_trip_battery"), (int, float)) and s.get("next_trip_to"):
         rows.append((e(s["next_trip_to"]) + " and back", "about " + fmt(s["next_trip_battery"], 0, "%")))
+    if isinstance(s.get("app_version"), str) and s["app_version"]:
+        rows.append(("App version", e(s["app_version"])))
     pend = q("SELECT kind, state, result, created FROM commands WHERE car=? ORDER BY id DESC LIMIT 1", car["id"])
     out = ["<div class=c><div class=l>%s</div>" % e(car["name"]),
            "<div style='font-size:44px;font-weight:300'>%s</div>" % fmt(level(s.get("battery")), 0, "%"),
@@ -749,6 +751,7 @@ class Handler(BaseHTTPRequestHandler):
                    % (csrf, e(a["email"]), "Email" if HOSTED else "User name"))
         out.append("<form method=post action=/logout><input type=hidden name=csrf value='%s'>"
                    "<button class=sec>Sign out (%s)</button></form>" % (csrf, e(a["email"])))
+        out.append("<p class=m>Server version %s</p>" % VERSION)   # only signed in: not for whoever finds the sign-in page
         out.append("<script>" + SCRIPT + "</script>")
         self.send(200, page("Kilowatch", "".join(out)))
 
