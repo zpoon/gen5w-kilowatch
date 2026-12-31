@@ -240,6 +240,14 @@ public final class Preview {
         PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
         PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = PrecondControl.state.seenAt = 9 * 60000; PrecondControl.state.firstC = -1; PrecondControl.state.firstAt = 3 * 60000;
         shot(v, out, "12-conditioning"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "12-conditioning-hw"); android.graphics.Canvas.hardware = hw0; }
+        {   // the car hasn't confirmed the first start: asked again
+            com.nemesis.kilowatch.core.Snapshot warming = Monitor.latest;
+            Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
+                .set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 3), now);
+            PrecondControl.state.phase = com.nemesis.kilowatch.core.Precondition.Phase.STARTING; PrecondControl.state.attempt = 2;
+            shot(v, out, "12b-asking-again");
+            PrecondControl.state.phase = com.nemesis.kilowatch.core.Precondition.Phase.OFF; PrecondControl.state.attempt = 1; Monitor.latest = warming;
+        }
         if (System.getProperty("kw.anim") != null) {   // frames of the warming animation (tools/preview/run.sh anim)
             File fr = new File(out, "anim");
             fr.mkdirs();

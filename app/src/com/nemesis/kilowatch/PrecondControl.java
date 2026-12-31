@@ -96,7 +96,17 @@ final class PrecondControl {
         // replaces an earlier "why not" (e.g. changes switched off) that would otherwise stay up
         if (a == 's') Monitor.notice("Precondition: asked the car to warm the battery");
         if (a == 'x') Monitor.notice("Precondition: cancelled");
-        act(c, a, "owner");
+        act(c, a, a == 's' ? "owner, " + how(s) : "owner");
+    }
+
+    private static long asked;   // when the last start went out
+
+    /** what the car reads at that moment, for the log: a start it doesn't take has no other trace */
+    private static String how(Snapshot s) {
+        if (s == null) return "no reading";
+        return (s.battTempC == Integer.MIN_VALUE ? "battery temperature not read" : "battery " + s.battTempC + " \u00b0C") + (s.soc >= 0 ? " at " + s.soc + " %" : "")
+            + ", setting " + (s.conditioning ? "on" : "off") + ", indicator " + (s.condActive == 1 ? "on" : s.condActive == 0 ? "off" : "not read")
+            + (s.heaterW >= 0 ? ", heater " + Math.round(s.heaterW) + " W" : "") + ", head unit up " + android.os.SystemClock.elapsedRealtime() / 1000 + " s";
     }
 
     /** with every sample (Monitor) */
@@ -117,12 +127,17 @@ final class PrecondControl {
         char a = state.step(s, System.currentTimeMillis());
         if (state.perC != pace) p.edit().putFloat("warmPerC", state.perC).apply();
         if (state.phase != before && !state.note.isEmpty()) Monitor.notice(state.note);
-        act(c, a, "step");
+        if (before == Precondition.Phase.STARTING && state.phase == Precondition.Phase.ON)
+            CarWriter.log(c, "precondition: the car confirmed try " + state.attempt + " after " + (System.currentTimeMillis() - asked) / 1000 + " s, " + how(s));
+        else if (state.phase != before && !state.note.isEmpty()) CarWriter.log(c, "precondition: " + state.note + " " + how(s));
+        act(c, a, a == 's' ? "try " + state.attempt + " of " + state.tries + ", " + how(s) : "step");
     }
 
     private static void setup(Context c) {
         String product = product();
-        state.confirmMs = product.startsWith("CVEV") ? Precondition.CONFIRM_EV6_MS : Precondition.CONFIRM_MS;
+        boolean ev6 = product.startsWith("CVEV");
+        state.confirmMs = ev6 ? Precondition.CONFIRM_EV6_MS : Precondition.CONFIRM_MS;
+        state.tries = ev6 ? Precondition.TRIES_EV6 : Precondition.TRIES;
     }
 
     /** the head unit's ro.build.product ("CVEV.USA..." on an EV6), "" if it can't be read */
@@ -137,6 +152,7 @@ final class PrecondControl {
 
     private static void act(final Context c, final char what, final String why) {
         if (what == 0) return;
+        if (what == 's') asked = System.currentTimeMillis();
         if (what == 's') prefs(c).edit().putBoolean("precondOwned", true).commit();   // before anything is sent
         final Route r = new Route(c);
         worker.execute(new Runnable() {

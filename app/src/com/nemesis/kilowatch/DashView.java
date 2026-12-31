@@ -1773,7 +1773,7 @@ final class DashView extends View {
         if (held(s)) return new String[] { "Charging stopped", "Plugged in, until you resume" };
         String done = Format.doneAt(s);
         if (heating(s) && !s.charging && s.state != Snapshot.State.V2L) {
-            return new String[] { "Warming the battery", (s.battTempC == Integer.MIN_VALUE ? "" : "Battery " + Format.temp(s, s.battTempC) + " · ")
+            return new String[] { asking(s) ? "Waiting for the car" : "Warming the battery", (s.battTempC == Integer.MIN_VALUE ? "" : "Battery " + Format.temp(s, s.battTempC) + " · ")
                 + "ready for fast charging when it's warm" };
         }
         switch (s.state) {
@@ -1814,7 +1814,7 @@ final class DashView extends View {
         float f = Math.max(0, pc.progress(s));
         r.set(l, y, l + Math.max(h, (rr - l) * f), y + h);
         p.setColor(tint(AMBER, 0xB0)); c.drawRoundRect(r, h / 2, h / 2, p);
-        int m = pc.minutesLeft();
+        int m = asking(s) ? -1 : pc.minutesLeft();
         String eta = f >= 1 ? " · warm" : m > 0 ? " · about " + Format.duration(m) : "";
         text(fitW((m > 0 && f < 1 ? what.replace("Conditioning · ", "").replace("heating", "Heating") : what) + eta, rr - l, 24), l, 504, 24, AMBER, regular, Paint.Align.LEFT);
     }
@@ -1856,6 +1856,9 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
+    /** our start is out, and the car hasn't said yes: nothing is being warmed yet */
+    private static boolean asking(Snapshot s) { return !Precondition.running(s) && PrecondControl.state.phase == Precondition.Phase.STARTING; }
+
     /** the conditioning line under the battery ring; [1] non-null when something is running */
     private static String[] conditioningLine(Snapshot s) {
         String heat = !Float.isNaN(s.heaterW) && s.heaterW >= 100 ? "heating " + Format.num(s.heaterW / 1000f, 1) + " kW" : null;
@@ -1863,6 +1866,7 @@ final class DashView extends View {
         String run = heat != null ? heat : cool;
         if (s.condActive == 1) return new String[] { "Conditioning" + (run == null ? "" : " · " + run), "on" };
         if (run != null) return new String[] { "Battery " + run, "on" };
+        if (asking(s)) return new String[] { "Not warming yet", null };
         if (s.condActive == 0) return new String[] { s.conditioning ? "Conditioning ready" : "Conditioning off", null };
         return new String[] { "", null };
     }
