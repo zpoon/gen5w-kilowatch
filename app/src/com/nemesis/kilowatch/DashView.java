@@ -3662,7 +3662,7 @@ final class DashView extends View {
             text(Format.pct(x.soc0) + " \u2192 " + Format.pct(x.soc1) + "%", 1290 + E / 3, y, 26, TEXT, regular, Paint.Align.LEFT);
             text(Format.num(x.kwh, 1) + " kWh", 1560 + E / 2, y, 26, TEXT, regular, Paint.Align.RIGHT);
             int pc = priced(x);
-            String each = x.kwh > 0.05f ? perKwh(x) : "";
+            String each = x.kwh <= 0.05f ? "" : x.cost < 0.005f ? perKwh(x) : perKwh(x) + "/kWh";
             float ew = text(each, 1730 + E * 3 / 4, y, 26, tone(pc), regular, Paint.Align.RIGHT);
             if (pc != UNKNOWN && Math.abs(pc) >= 8) mark(1730 + E * 3 / 4 - ew - 22, y - 9, pc);
             text(Format.money(x.cost), 1856 + E, y, 26, TEXT, regular, Paint.Align.RIGHT);
@@ -4130,7 +4130,8 @@ final class DashView extends View {
             float[] us = Sessions.recent(all, capKwh(), 480);
             int q = us == null || !(d[1] > 0) || d[0] < 30 ? UNKNOWN : Math.round((d[1] / d[0] / (us[1] / us[0]) - 1) * 100);
             String say = Format.dist(ls, d[0]) + " " + Format.unit(ls) + " at " + Format.efficiency(ls, d[0], d[1]);
-            line(least > 0 ? "Before it" : "Driven before", say, y, tone(q));
+            p.setTextSize(26); p.setTypeface(regular);   // kWh/100 km is longer
+            line(least > 0 || p.measureText("Driven before") + p.measureText(say) > 390 ? "Before it" : "Driven before", say, y, tone(q));
             if (q != UNKNOWN && Math.abs(q) >= 8) { p.setTextSize(26); p.setTypeface(regular); markEff(ls, 608 - p.measureText(say) - 24, y - 9, q); }
         }
         // back to where it was opened from: the Charging page's last session card, or History
@@ -4200,7 +4201,7 @@ final class DashView extends View {
     private float price(List<Sessions.Session> h, boolean dc) {
         List<Sessions.Session> l = new ArrayList<Sessions.Session>();
         for (Sessions.Session x : h) if ("dc".equals(x.kind) == dc) l.add(x);
-        return l.size() < 3 ? Float.NaN : Drives.rate(l, 10 * capKwh());
+        return l.size() < 3 ? Float.NaN : Sessions.paid(l, 10 * capKwh());
     }
 
     /** a charge's price per kWh over (+) or under (-) what this kind of charging (fast, or not) lately costs, in % */
@@ -4209,10 +4210,10 @@ final class DashView extends View {
         if (h == null || !(x.kwh > 0.05f)) return UNKNOWN;
         if (h.size() != pricedN) { pricedN = h.size(); priceAc = price(h, false); priceDc = price(h, true); }
         float priceIs = "dc".equals(x.kind) ? priceDc : priceAc;
-        return priceIs > 0 ? Math.round((x.cost / x.kwh / priceIs - 1) * 100) : UNKNOWN;
+        return priceIs > 0 ? Math.round((x.each() / priceIs - 1) * 100) : UNKNOWN;
     }
 
-    private static String perKwh(Sessions.Session x) { return x.cost < 0.005f ? "Free" : Format.money(x.cost / x.kwh); }
+    private static String perKwh(Sessions.Session x) { return x.cost < 0.005f ? "Free" : Format.money(x.each()); }
 
     // ---------------------------------------------------------------- remote viewing, Home Assistant, settings
 
@@ -5284,7 +5285,7 @@ final class DashView extends View {
         }
         // what it comes to
         priced(x);   // looks up what this kind of charging usually costs
-        float usual = (dc ? priceDc : priceAc) / wall, y = 456;   // per kWh paid for, as the price is: History counts by what reached the battery
+        float usual = (dc ? priceDc : priceAc), y = 456;
         float is = payKind == PER_KWH ? payRate : got <= 0.05f ? Float.NaN : payKind == TOTAL ? payTotal / (got * wall) : payKind == PER_HOUR ? payHour * x.hours() / (got * wall) : Float.NaN;
         Snapshot s = Monitor.latest;
         if (payKind == PER_KWH) {
