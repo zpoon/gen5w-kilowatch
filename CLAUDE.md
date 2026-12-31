@@ -200,7 +200,7 @@ Adding something is also the time to look for what it makes unnecessary. A reque
   5 points apart, with no reading missing for over a minute; kept per session as kWh for a full battery (`wallFull`, column 18, so a changed pack
   size doesn't spoil it). Not measured (a short charge, or one while the head unit was off): the middle of the last eight, else 1.15 (two owners'
   charges in our logs: 84 and 87 % reached the battery; Ioniq5_CAN's 95 % is the converter alone). DC, and "away" faster than 12 kW: nothing added.
-  Sessions from before 0.1.2 keep their cost.
+  Sessions from before 0.1.2 keep their cost. The price per kWh shown is per kWh paid for (`Session.each`), so it's the rate typed in: it was per kWh that reached the battery, $0.13 for an owner's $0.11 (2026-12-31).
 - Battery level as a whole percent: `core/Level` (Jacob, 2026-12-27: 64 % here, 63 in the car). The car sends half percents and its screens and ccNC drop the half; never `Math.round` a level (the phone page and the server too). Logs, the status JSON and Home Assistant keep the half.
 - Car color (0.2.2; Nick, 2026-12-27; Settings > Changing settings > Car color, `carColor`, in backups): `core/CarPaint` puts one of ten colours on the grey picture where its mask
   (`app/assets/paint*.png`, from `tools/car_masks.py`: run it for a new car picture) says there's paint, once per change (`DashView.painted`). Each car has its maker's paints by name

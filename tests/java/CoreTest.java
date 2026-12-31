@@ -1372,6 +1372,15 @@ public class CoreTest {
     }
 
     /** backups: what gets in, what comes back, and what happens to a log that isn't empty */
+    /** an Ioniq 6 owner's charge, 2026-12-29: $0.11 typed, $0.13 shown */
+    static void priceShown() {
+        Sessions.Session x = new Sessions.Session(); x.kwh = 29.8f; x.wallKwh = 33.5f; x.cost = 33.5f * 0.11f;
+        check(Math.abs(x.each() - 0.11f) < 0.0001f, "price per kWh: the one typed in, losses or not");
+        Sessions.Session d = new Sessions.Session(); d.kwh = 40; d.cost = 20;
+        check(d.each() == 0.5f && Float.isNaN(new Sessions.Session().each()), "price per kWh: a fast charge; nothing charged");
+        check(Math.abs(Sessions.paid(java.util.Arrays.asList(d, x), 30) - 0.11f) < 0.0001f && Float.isNaN(Sessions.paid(new java.util.ArrayList<Sessions.Session>(), 30)), "price per kWh: the usual, from the last ones");
+    }
+
     static void backup() {
         java.util.Random q = new java.util.Random(9);
         try {
@@ -2610,7 +2619,7 @@ public class CoreTest {
         check(set.contains("setVCMSCurrent") && !set.contains("setOBCCurrent"), "current: the command the car's EV app uses on these cars");
         added();
         readyBy();
-        backup();
+        backup(); priceShown();
         limitUnits();
         odometer();
         odometerFix();
