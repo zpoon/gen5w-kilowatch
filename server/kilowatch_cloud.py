@@ -529,6 +529,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Kilowatch-Version", VERSION)
         for k, v in headers:
             self.send_header(k, v)
         self.end_headers()

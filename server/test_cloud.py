@@ -94,6 +94,16 @@ class SelfHosted(unittest.TestCase):
     def setUpClass(cls):
         cls.k, cls.srv, cls.base = start("self")
 
+    def test_version_header(self):
+        """every response says the server's version: pages, JSON and errors alike"""
+        for path in ("/healthz", "/login"):
+            with urllib.request.urlopen(self.base + path) as r:
+                self.assertEqual(r.headers["X-Kilowatch-Version"], self.k.VERSION, path)
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(self.base + "/api/cars")
+        self.assertEqual(e.exception.code, 401)
+        self.assertEqual(e.exception.headers["X-Kilowatch-Version"], self.k.VERSION)
+
     def test_flow(self):
         k, base = self.k, self.base
         b = Browser(base)
