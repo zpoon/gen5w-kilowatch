@@ -4492,6 +4492,7 @@ final class DashView extends View {
         keyItem("Steering wheel star key", StarKey.shown(true), StarKey.wheelPending, StarKey.WHEEL_STUCK_MS, StarKey.wheelSaid, StarKey.wheelSaidAt, mod, StarKey.hold(ctx, true), sub(2));
         heading("Pop-ups");
         check("When a charge ends", "Finished, or stopped short while still plugged in", sp.getBoolean("chargeEndPopup", true), flip("chargeEndPopup", true));
+        check("Ambient light while charging", ChargeGlow.line(ctx), ChargeGlow.on(ctx), flip(ChargeGlow.ON, false));
         final int below = sp.getInt("plugBelow", com.nemesis.kilowatch.core.PlugReminder.DEFAULT_BELOW);
         boolean rem = sp.getBoolean("plugReminder", false), spot = SmartCharge.anySpot(ctx);
         String missingSpot = "Not working yet: save a place's spot first (Plan, Edit, then the place)";

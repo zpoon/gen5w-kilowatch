@@ -3,9 +3,10 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/tests/out; rm -rf "$OUT"; mkdir -p "$OUT"
-javac -encoding UTF-8 --release 8 -Xlint:-options -d "$OUT" $(find "$ROOT/app/src/com/nemesis/kilowatch/core" -name '*.java') "$ROOT/tests/java/CoreTest.java" "$ROOT/tests/java/MqttTest.java" 2>&1
+javac -encoding UTF-8 --release 8 -Xlint:-options -d "$OUT" $(find "$ROOT/app/src/com/nemesis/kilowatch/core" -name '*.java') "$ROOT/tests/java/CoreTest.java" "$ROOT/tests/java/MqttTest.java" "$ROOT/tests/java/GlowTest.java" 2>&1
 # through a file, not a pipe: a pipe gives grep's result, and a failed test or build went by as a pass
 RC=0; java -cp "$OUT" CoreTest > "$OUT/log" 2>&1 || RC=$?
+java -cp "$OUT" GlowTest >> "$OUT/log" 2>&1 || RC=$?
 grep -v "^Picked up" "$OUT/log" || true
 # the car's top bar covered every page once the full-screen flag had been cleared (0.2.0-beta.262): it's never to be
 if grep -v '^ *\(//\|\*\)' "$ROOT/app/src/com/nemesis/kilowatch/MainActivity.java" | grep -q 'clearFlags(.*FULLSCREEN'; then echo "FAIL the full-screen flag is cleared: the car's top bar would cover the page"; RC=1; fi

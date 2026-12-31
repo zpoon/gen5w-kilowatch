@@ -204,6 +204,7 @@ public final class Monitor extends Service {
                 Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh));
             ride.update(s, com.nemesis.kilowatch.core.Energy.kwh(s.soc, Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh));   // the losses are in now
         }
+        ChargeGlow.step(this);
         SmartCharge.step(this, s);   // after the place's own settings
         try { ShareProvider.changed(this); } catch (RuntimeException ignored) { }   // an extra: never at the readings' cost
         status = "ok";

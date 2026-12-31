@@ -22,6 +22,7 @@ Adding something is also the time to look for what it makes unnecessary. A reque
   and for the charge port button only the body control service's `requestChargeLockDoor(false)` (open)
   in Park, and `requestChargeLockDoor(true)` (close) in Park, unplugged, with the door reading open (`ChargePort`, 2026-12-21); reviews in `notes/vehicle-commands.md`),
   since 2026-12-26 `requestImmediatelyCharging` (AC stop, its release, and start: `core/ChargeSwitch`'s three requests only, through `ChargeNow`), and `setV2XDischrgLimSocVal` (20-80 % in tens) and `setUtilModeSet(2)` (on only; READY and Park; two taps), both from Plan > V2L and Utility Mode only, never by a routine, a place or remotely (`core/CarPower`);
+  (the ambient light, `ChargeGlow`, is apart: its own three calls, `notes/charge-light.md`)
   only through `CarWriter`, only while "Let Kilowatch change charge settings" is on (default on
   since 2026-12-18, owner's call; an owner can switch it off), each sent on the owner's tap (or
   the owner's own automations: places on arrival, full charges, Smart charging), logged (`commands.log`) and read back. A new setter (
@@ -175,6 +176,8 @@ Adding something is also the time to look for what it makes unnecessary. A reque
   (`tonightOpen`, `tonightSheet`: each night as the battery level, waiting flat, an eased rise while charging, flat at the end level; the night 9 PM-6 AM shaded; figures: time less waiting charged, tonight's limit, warm-up; gradients kept in `sheetShaders`) from the Charging page's headline chip and Settings > Smart
   charging. Test: `tests/test_smart.sh` (a week of nights against a stand-in car,
   `tests/smart`; CI).
+- Charge light (branch `charge-light`, for 0.2.4; Nick, 2026-12-30; Settings > Keys and pop-ups > Ambient light while charging, `chargeLight`, off by default): the ambient light yellow while charging, green for the last 10 points, three blinks at the limit, then the owner's own.
+  `core/Glow` decides, `ChargeGlow` drives; review and rules in `notes/charge-light.md`: read it before any change. It gives way to every other light app, by watching, not by a list. Test: `GlowTest`. Not on a car.
 - Battery size (`core/PackSize`, 2026-12-22, an EV6 owner's report: 43.3 kWh shown, 35.4 on OBD): `BMS_EVENERGYCAPA`
   is the size when new (77.4 whatever the wear). Every kWh uses `Snapshot.capacityKwh`: the owner's own size
   (`packOwn`, Settings > Rates and battery), else new x the car's battery health (`HS_BMS_SOH`, the telematics CAN
