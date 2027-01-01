@@ -1026,7 +1026,7 @@ final class DashView extends View {
     void go(int tab) {
         page = tab;
         costOf = null; forgetChargers = false;
-        editing = false; placeSheet = 0; costEdit = false; remotePage = menuSub = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; powerOpen = false; planEdit = false; sessionFromCharging = false;
+        editing = false; placeSheet = 0; costEdit = false; remotePage = menuSub = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = monthBack = 0; presetIdx = -1; tonightOpen = false; powerOpen = false; planEdit = false; sessionFromCharging = false;
     }
 
     private void icon(int i, float x, float y, int color) {
@@ -3513,6 +3513,7 @@ final class DashView extends View {
 
     /** History's six-month chart: 0 energy charged, 1 driving efficiency, 2 battery care */
     static int chart;
+    int monthBack;   // the month its totals are for: 0 this one, up to 5 back (a tap on its bar)
     private float[][] careMonths;   // Care.monthly for the chart, refreshed every 30 s
     private long careAt;
 
@@ -3541,7 +3542,7 @@ final class DashView extends View {
         for (int i = 0; i < 6; i++) {
             float x = 170 + i * 74, top = 566 - 84 * m[i][0] / max;
             if (m[i][1] > 0) {
-                if (m[i][0] >= 0.5f) { r.set(x, top, x + 46, 566); p.setColor(i == 5 ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p); }
+                if (m[i][0] >= 0.5f) { r.set(x, top, x + 46, 566); p.setColor(i == 5 - monthBack ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p); }
                 text(Math.round(m[i][0]) + (least > 0 ? "" : " h"), x + 23, Math.min(top, 562) - (least > 0 ? 5 : 8), 24, TEXT, regular, Paint.Align.CENTER);
                 text(Math.round(com.nemesis.kilowatch.core.Care.average(m[i])) + "%", x + 23, least > 0 ? 621 : 618, 24, DIM, regular, Paint.Align.CENTER);
             }
@@ -3551,16 +3552,32 @@ final class DashView extends View {
             wrap("Fills in from now on: Kilowatch notes each plug-in and unplug, and counts the hours the battery sits above " + high + "%.", 160, 470, 448, 24, GREY);
             return;
         }
-        float[] t = m[5];
+        float[] t = m[5 - monthBack];
         text(Math.round(t[0]) + " of " + Math.round(t[1]) + " h above " + high + "%", 160, 652, 26, TEXT, regular, Paint.Align.LEFT);
-        text("plugged in, this month", 160, 680, 24, GREY, regular, Paint.Align.LEFT);
+        text("plugged in, " + (monthBack == 0 ? "this month" : "in " + names[5 - monthBack]), 160, 680, 24, GREY, regular, Paint.Align.LEFT);
+    }
+
+    /** a month tapped in the chart: its totals above, and the list from its last charge back */
+    private void month(int back) {
+        monthBack = back;
+        Calendar k = Calendar.getInstance();
+        k.add(Calendar.MONTH, -back);
+        int want = k.get(Calendar.YEAR) * 12 + k.get(Calendar.MONTH);
+        List<Sessions.Session> h = Monitor.sessions.history();
+        chargesFrom = 0;
+        for (int i = h.size() - 1; back > 0 && i >= 0; i--) {
+            k.setTimeInMillis(h.get(i).end);
+            if (k.get(Calendar.YEAR) * 12 + k.get(Calendar.MONTH) == want) { chargesFrom = h.size() - 1 - i; return; }
+        }
     }
 
     private void history() {
         List<Sessions.Session> h = Monitor.sessions == null ? null : Monitor.sessions.history();
         card(128, 24, 640, 696);
         Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.MONTH, -monthBack);
         int month = cal.get(Calendar.MONTH), year = cal.get(Calendar.YEAR);
+        String named = new java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.US).format(cal.getTime());
         float kwh = 0, cost = 0, home = 0, free = 0;
         if (h != null) for (Sessions.Session x : h) {
             cal.setTimeInMillis(x.end);
@@ -3571,7 +3588,7 @@ final class DashView extends View {
         }
         Calendar today = Calendar.getInstance();   // the calendar month so far
         int dom = today.get(Calendar.DAY_OF_MONTH);
-        label("This month \u00b7 " + new java.text.SimpleDateFormat("MMM", java.util.Locale.US).format(today.getTime()) + " 1" + (dom > 1 ? "\u2013" + dom : ""), 160, 70);
+        label(monthBack > 0 ? named : "This month \u00b7 " + new java.text.SimpleDateFormat("MMM", java.util.Locale.US).format(today.getTime()) + " 1" + (dom > 1 ? "\u2013" + dom : ""), 160, 70);
         float w = text(Format.num(kwh, 1), 160, 170, 72, TEXT, light, Paint.Align.LEFT);
         text("kWh", 160 + w + 8, 170, 32, DIM, regular, Paint.Align.LEFT);
         text(Format.money(cost), 160, 246, 56, TEXT, light, Paint.Align.LEFT);
@@ -3590,6 +3607,7 @@ final class DashView extends View {
             String[] names = new String[6];
             Calendar k = Calendar.getInstance();
             int lastMonth = k.get(Calendar.YEAR) * 12 + k.get(Calendar.MONTH);
+            for (int i = 0; i < 6; i++) { final int back = 5 - i; hit(156 + i * 74, 456, 230 + i * 74, 624, new Runnable() { public void run() { month(back); } }); }
             float[] m = new float[6];
             for (int i = 5; i >= 0; i--) {
                 names[i] = new java.text.SimpleDateFormat("MMM", java.util.Locale.US).format(k.getTime());
@@ -3623,7 +3641,7 @@ final class DashView extends View {
                 float x = 170 + i * 74, top = 566 - (eff ? 16 + 68 * (v[i] - lo) / Math.max(0.01f, max - lo) : 100 * v[i] / max);
                 if (v[i] > 0) {
                     any = true;
-                    r.set(x, top, x + 46, 566); p.setColor(eff && avg > 0 ? tint(Math.abs(monthTone(ls, v[i], avg)) < 8 ? CYAN : tone(monthTone(ls, v[i], avg)), i == 5 ? 0xFF : 0x99) : i == 5 ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p);
+                    r.set(x, top, x + 46, 566); p.setColor(eff && avg > 0 ? tint(Math.abs(monthTone(ls, v[i], avg)) < 8 ? CYAN : tone(monthTone(ls, v[i], avg)), i == 5 - monthBack ? 0xFF : 0x99) : i == 5 - monthBack ? CYAN : 0xFF2A4A57); c.drawRoundRect(r, 6, 6, p);
                     if (eff) text(Format.num(v[i], 1), x + 23, top - 8, 24, TEXT, regular, Paint.Align.CENTER);
                 }
                 text(names[i], x + 23, least > 0 ? 590 : 592, 24, DIM, regular, Paint.Align.CENTER);

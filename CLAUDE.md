@@ -311,6 +311,7 @@ Adding something is also the time to look for what it makes unnecessary. A reque
   drives" (two taps; `Drives.forget`, and `files/forget-drives` asks the package's root service, `svc/star-wheel.sh`, to delete it from `keep` and `keep.last` too). Exports get posted in public
   issues: `core/Redact` replaces names of places and presets ("Place 1", the same in every file) and addresses, and `drives.csv` goes along only when asked for, each time. `signals.csv`
   still shows when the car drove (odometer): say so where exports are described. A new file or log line with an owner's own text must go through `Redact` (`Export.NAMED`).
+- History's months (Nick, 2027-01-01): a tap on one in the chart puts its totals above (`monthBack`, `month`) and the charge list at its last charge; six months, as far as the chart goes. Preview `6d`.
 - Battery care (History, "Care" next to kWh and efficiency; `core/Care`): per month the hours
   plugged in above 90 % (`careHigh`: 80/85/90, the chip on the chart; worked out again from the logs) and the average level while plugged in, from `trips.csv` and the
   sessions in between (waiting at the plug-in level, charging as a steady rise, then resting at

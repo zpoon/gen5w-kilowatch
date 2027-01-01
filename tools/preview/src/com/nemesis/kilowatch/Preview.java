@@ -508,6 +508,9 @@ public final class Preview {
             if (all != null) fs.write(Sessions.LOG, fs.read(Sessions.LOG) + all);
             Monitor.sessions.reload();   // written from outside
             tap(v, 460, 404); shot(v, out, "6b-history-efficiency");
+            tap(v, 230, 404); tap(v, 417, 520); shot(v, out, "6d-history-month");   // two months back
+            say("a month tapped: its totals, and the list from there", v.monthBack == 2);
+            tap(v, 417 + 2 * 74, 520); say("and this month again", v.monthBack == 0);
             tap(v, 370, 404);
         }
         v.page = 3;
