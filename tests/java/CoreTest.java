@@ -1388,7 +1388,6 @@ public class CoreTest {
         check(z.regenWh == 420 && Float.isNaN(Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535), 0).regenWh), "regen: 65535 is no reading");
     }
 
-    /** backups: what gets in, what comes back, and what happens to a log that isn't empty */
     /** HMG-API's review of 0.2.3 */
     static void review() {
         Calm q = new Calm();
@@ -1407,6 +1406,16 @@ public class CoreTest {
         check(a.step(x, true, 1, 1, k, true, x.end) == CostAsk.ASK && Float.isNaN(a.hourly), "ask: an hourly price isn't used for a charge while the head unit was off");
     }
 
+    /** an Ioniq 6 owner's charge, 2026-12-29: $0.11 typed, $0.13 shown */
+    static void priceShown() {
+        Sessions.Session x = new Sessions.Session(); x.kwh = 29.8f; x.wallKwh = 33.5f; x.cost = 33.5f * 0.11f;
+        check(Math.abs(x.each() - 0.11f) < 0.0001f, "price per kWh: the one typed in, losses or not");
+        Sessions.Session d = new Sessions.Session(); d.kwh = 40; d.cost = 20;
+        check(d.each() == 0.5f && Float.isNaN(new Sessions.Session().each()), "price per kWh: a fast charge; nothing charged");
+        check(Math.abs(Sessions.paid(java.util.Arrays.asList(d, x), 30) - 0.11f) < 0.0001f && Float.isNaN(Sessions.paid(new java.util.ArrayList<Sessions.Session>(), 30)), "price per kWh: the usual, from the last ones");
+    }
+
+    /** backups: what gets in, what comes back, and what happens to a log that isn't empty */
     static void backup() {
         java.util.Random q = new java.util.Random(9);
         try {
@@ -2645,7 +2654,7 @@ public class CoreTest {
         check(set.contains("setVCMSCurrent") && !set.contains("setOBCCurrent"), "current: the command the car's EV app uses on these cars");
         added();
         readyBy();
-        backup(); review();
+        backup(); review(); priceShown();
         limitUnits();
         odometer();
         odometerFix();

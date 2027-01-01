@@ -480,6 +480,7 @@ public final class Preview {
         tapOn(v, "Plug-in reminder"); say("a switch's whole row works", v.getContext().getSharedPreferences("settings", 0).getBoolean("plugReminder", false) != remWas);
         tapOn(v, "Plug-in reminder"); v.section = 0; v.page = 2;
         tap(v, 1200, 150); shot(v, out, "7-session");
+        { Snapshot km = Monitor.latest; boolean mi = km.miles; km.miles = false; shot(v, out, "7-session-km"); km.miles = mi; }
         v.session = null; tap(v, 1200, 208); shot(v, out, "7b-session-time-of-use");
         v.session = null;
         // six months of earlier charges with the odometer and outside temperature: the efficiency chart

@@ -61,6 +61,10 @@ public final class Sessions {
         }
 
         /** the owner said what it cost */
+        /** what the cost is for: from the wall where that's known, else what reached the battery */
+        public float paidKwh() { return wallKwh > 0 ? wallKwh : kwh; }
+        /** the price of a kWh as it's paid, so the same as the rate typed in; NaN: nothing charged */
+        public float each() { return paidKwh() > 0.05f ? cost / paidKwh() : Float.NaN; }
         public boolean priced() { return !Float.isNaN(rate) || !Float.isNaN(total) || !Float.isNaN(hourly); }
 
         /** the owner gave a total or a price an hour */
@@ -653,6 +657,13 @@ public final class Sessions {
         if (open != null && open.start == start) return open;
         for (Session s : parse()) if (s.start == start) return s;   // one of its own: price() writes in it
         return null;
+    }
+
+    /** the average price paid for a kWh, over the last charges up to this much energy; NaN: nothing to go by */
+    public static float paid(List<Session> l, float upTo) {
+        float kwh = 0, cost = 0;
+        for (int i = l.size() - 1; i >= 0 && kwh < upTo; i--) if (l.get(i).kwh > 0 && !Float.isNaN(l.get(i).cost)) { kwh += l.get(i).paidKwh(); cost += l.get(i).cost; }
+        return kwh > 0 ? cost / kwh : Float.NaN;
     }
 
     /**
