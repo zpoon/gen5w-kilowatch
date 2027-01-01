@@ -190,6 +190,31 @@ final class Plans {
         return s;
     }
 
+    /** a preset or a place was chosen, whether or not the car had its settings already */
+    static void chosen(Context c, String name) {
+        boolean ours = false;
+        for (int i = 0; i < PRESETS; i++) ours |= preset(c, i).name.equals(name);
+        for (ChargePlan p : all(c)) ours |= p.name.equals(name);
+        if (ours) c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("lastPlan", name).apply();   // not a single setting's name
+    }
+
+    /**
+     * What a charge away from the places is logged under: the last one chosen while the car still has its settings, else the preset
+     * that fits them, else nothing. The limits changed in the car's own menu left it at the old one for good (an owner, 2027-01-01).
+     */
+    static String inUse(Context c, com.nemesis.kilowatch.core.Snapshot s) {
+        String last = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("lastPlan", "");
+        ChargePlan car = ChargePlan.fromCar(s);
+        if (last == null) last = "";
+        if (s.asleep || car.acLimit <= 0 || car.dcLimit <= 0 || CarWriter.stopLeft(c) || FullChargeControl.left(c) || SmartCharge.holding(c)) return last;   // not read, or ours for now
+        for (int i = 0; i < PRESETS; i++) if (preset(c, i).name.equals(last) && fits(car, preset(c, i))) return last;
+        for (ChargePlan p : all(c)) if (p.name.equals(last) && fits(car, p)) return last;
+        for (int i : shown(c)) if (fits(car, preset(c, i))) return preset(c, i).name;
+        return "";
+    }
+
+    private static boolean fits(ChargePlan car, ChargePlan p) { return com.nemesis.kilowatch.core.Changes.between(car, p).none(); }
+
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("plans", Context.MODE_PRIVATE);
     }

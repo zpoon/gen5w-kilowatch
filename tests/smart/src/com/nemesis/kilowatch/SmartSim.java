@@ -533,6 +533,28 @@ public class SmartSim {
         if (!Float.isNaN(kw)) e.putFloat("smartKw", kw); e.apply();
     }
 
+    /** what a charge away from the places is logged under (an owner, 2027-01-01) */
+    static void inUse(Context c) {
+        SharedPreferences st = c.getSharedPreferences("settings", 0);
+        String was = st.getString("lastPlan", "");
+        Plans.savePreset(c, Plans.ROAD_TRIP, Plans.defaultPreset(Plans.ROAD_TRIP));
+        Snapshot s = new Snapshot(); s.targetAc = 100; s.targetDc = 100; s.raw.put("VCMS_CHGINCURRMODSTA", 1);
+        Plans.chosen(c, "Road trip");
+        String a = Plans.inUse(c, s);
+        s.targetAc = 80;   // in the car's own menu
+        check(a.equals("Road trip") && Plans.inUse(c, s).equals("Daily"), "logged under: limits changed in the car's menu, the preset that fits: " + a + ", " + Plans.inUse(c, s));
+        Plans.chosen(c, "Anywhere else");
+        check(Plans.inUse(c, s).equals("Anywhere else"), "logged under: the one chosen last, where two fit");
+        Plans.chosen(c, "Battery Conditioning setting");
+        check(Plans.inUse(c, s).equals("Anywhere else"), "logged under: never a single setting's name");
+        s.targetAc = 70; s.targetDc = 90;
+        check(Plans.inUse(c, s).isEmpty(), "logged under: nothing when none fits");
+        s.targetAc = -1;
+        check(Plans.inUse(c, s).equals("Anywhere else"), "logged under: as it was while the car hasn't said its limits");
+        Plans.resetPreset(c, Plans.ROAD_TRIP);
+        st.edit().putString("lastPlan", was).apply();
+    }
+
     static void starKeys(Context c) {
         java.util.Map<String, String> p = android.os.SystemProperties.P;
         String wheel = "persist.sys.key.swrccustom";
@@ -667,7 +689,7 @@ public class SmartSim {
         s.driveW = 18000; s.climateW = 1500; s.electronicsW = 300; s.heaterW = 0; s.coolW = 0;
         w = x.call("ccnc.widget", "energy", null);
         check("20 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
-        String[] kw = { "8100", "9.9 kW", "", "8240", "10 kW", "", "118200", "120 kW", "", "-10240", "8.4 kW", "Recovering", "-61800", "60 kW", "Recovering" };
+        String[] kw = { "0", "1.8 kW", "", "8240", "10 kW", "", "118200", "120 kW", "", "-10240", "8 kW", "Recovering", "-61800", "60 kW", "Recovering" };
         for (int i = 0; i < kw.length; i += 3) {   // what a narrow tile on Home has room for
             s.driveW = Integer.parseInt(kw[i]);
             w = x.call("ccnc.widget", "energy", null);
@@ -950,6 +972,7 @@ public class SmartSim {
         starMod(c);
         starKeys(c);
         homePlace(c);
+        inUse(c);
         changesOff(c, sp, t + 40 * D);
         stopStart(c, sp);
         carPower(c, sp);

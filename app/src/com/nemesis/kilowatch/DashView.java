@@ -1117,8 +1117,10 @@ final class DashView extends View {
         hair(l, rr, y + under);
     }
 
-    private void hair(float l, float rr, float y) {
-        plain = true; p.setStyle(Paint.Style.FILL); p.setColor(com.nemesis.kilowatch.core.Skin.light() ? 0x33203040 : 0x33FFFFFF); plain = false;
+    private void hair(float l, float rr, float y) { hair(l, rr, y, 0x33); }
+
+    private void hair(float l, float rr, float y, int alpha) {
+        plain = true; p.setStyle(Paint.Style.FILL); p.setColor(alpha << 24 | (com.nemesis.kilowatch.core.Skin.light() ? 0x203040 : 0xFFFFFF)); plain = false;
         thin(l, y, rr, y + 1.5f);
     }
 
@@ -1930,7 +1932,6 @@ final class DashView extends View {
     private final Path[] trend = new Path[4];
     private final float[] trendLo = new float[4], trendHi = new float[4];
     private boolean trendSet;
-    private int chartPeak;
     private Path curve = new Path(), under = new Path();
     private Shader overShade, underShade;
     private static final int OUT = 0xFF48C4E8;   // energy out; back in is GREEN
@@ -1939,7 +1940,7 @@ final class DashView extends View {
     private int chartView = -1;
     private float usualLine = Float.NaN;      // on the efficiency chart, in its unit
     private float effTop;                     // that chart's top, which moves in steps, not with every reading
-    private float curveAvg, curveX, curveY, peakX, peakY, peakKw;
+    private float curveAvg, curveX, curveY, peakKw, gridStep = 1, gridLow, gridHigh;
     private final float[] dot = new float[2];
     private Snapshot flowOf, chartOf;         // the reading the paths were made for
     private float flowE = -1, chartE = -1;
@@ -1989,13 +1990,15 @@ final class DashView extends View {
         if (axis.step(now)) { read = true; flowing = true; }   // still gliding: the next frame soon, whatever else stands still
         float a = x1 + (roomy ? 452 : 436), b = x1 + (roomy ? 634 : 598), tl = x1 + (roomy ? 268 : 252), tr = a - 82;
         if (anew || chartE != key) trends(s, tl, tr, fresh);
-        if (read || chartE != key) { chartPaths(l, R - 8, top, bottom); chartE = key; }
+        float cl = l + GRID;
+        if (read || chartE != key) { chartPaths(cl, R - 8, top, bottom); chartE = key; }
 
         // left: what it uses now, over the car
         text("Total power", l, 112, 42, TEXT, medium, Paint.Align.LEFT);
         if (w != null) {
-            boolean gives = back && !Format.zero(s.usingW() / 1000f, 1);
-            float bw = text(Format.signed(s.usingW() / 1000f, 1), l - 6, 226, 120, gives ? GREEN : TEXT, light, Paint.Align.LEFT);
+            int d = com.nemesis.kilowatch.core.Power.decimals(s);
+            boolean gives = back && !Format.zero(s.usingW() / 1000f, d);
+            float bw = text(Format.signed(s.usingW() / 1000f, d), l - 6, 226, 120, gives ? GREEN : TEXT, light, Paint.Align.LEFT);
             text("kW", l + bw + 8, 226, 42, gives ? GREEN : DIM, regular, Paint.Align.LEFT);
         } else text("Shows while the car is on", l, 154, 28, DIM, regular, Paint.Align.LEFT);
         final float k = 0.84f, cx = l - 6, cy = roomy ? 238 : 258;   // the car as on the page of its own, moved and smaller
@@ -2084,20 +2087,31 @@ final class DashView extends View {
         for (int i = 0; i < 3; i++) { p.setStyle(Paint.Style.FILL); p.setColor(i == energyView ? CYAN : 0xFF5A6872); c.drawCircle((l + R) / 2 + 24 * (i - 1), low(491), i == energyView ? 6 : 5, p); }
         if (!chartAny) { text(energyView == 0 ? "Fills in while the car is on" : "Fills in as you drive", (l + R) / 2, low(578), 28, DIM, regular, Paint.Align.CENTER); return; }
         float zero = top + (bottom - top) * axis.get(0) / (axis.get(0) - axis.get(1));
-        hair(l, R - 8, zero);
-        text(energyView == 2 ? Float.isNaN(usualLine) ? "" : "Dotted line: your usual " + Format.num(usualLine, 1)
+        grid(l, cl, R - 8, zero, (zero - top) / axis.get(0));
+        text(energyView == 2 ? Float.isNaN(usualLine) ? "" : "Dotted line: your usual"
             : "Average " + Format.num(curveAvg, curveAvg < 10 ? 1 : 0) + " kW" + (peakKw >= 5 ? " \u00b7 peak " + Format.num(peakKw, 0) : ""), R, low(500), 28, DIM, regular, Paint.Align.RIGHT);
         if (energyView == 2 && !Float.isNaN(usualLine)) {
             // on whole pixels of the screen: between two of them it's drawn thicker or thinner, and it shimmered whenever it moved (an owner, 2026-12-30)
             float uy = zero - (zero - top) * usualLine / axis.get(0), thick = Math.max(1, Math.round(2 * scale));
             float ut = (Math.round(oy + uy * scale - thick / 2) - oy) / scale, ub = ut + thick / scale;
             p.setStyle(Paint.Style.FILL); p.setColor(DIM);
-            for (float ux = l; ux < R - 10; ux += 14) c.drawRect(ux, ut, ux + 5, ub, p);
+            for (float ux = cl; ux < R - 10; ux += 14) c.drawRect(ux, ut, ux + 5, ub, p);
         }
-        half(l, R, top - 10, zero, true);
-        if (axis.get(1) < 0) half(l, R, zero, bottom + 10, false);
+        half(cl, R, top - 10, zero, true);
+        if (axis.get(1) < 0) half(cl, R, zero, bottom + 10, false);
         end(curveX, curveY, 6, axis.get(2) < 0 ? GREEN : OUT);
-        if (energyView < 2 && peakKw >= 5 && peakX < R - 68) end(peakX, peakY, 4, OUT);
+    }
+
+    private static final float GRID = 64;   // the numbers' room, left of the chart
+
+    /** thin lines at round numbers, each with its number; they stay at their numbers while the scale glides */
+    private void grid(float l, float cl, float end, float zero, float perUnit) {
+        for (int i = (int) Math.ceil(gridLow / gridStep - 0.01f); i * gridStep <= gridHigh + 0.01f; i++) {
+            float y = zero - i * gridStep * perUnit;
+            if (y < low(520) - 6) break;   // the scale is still on its way there
+            hair(cl, end, y, i == 0 ? 0x33 : 0x1C);
+            text(Format.signed(i * gridStep, gridStep < 1 ? 1 : 0), cl - 14, y + 8.5f, 24, DIM, regular, Paint.Align.RIGHT);
+        }
     }
 
     /** the chart above its line (energy out) or below it (back in), each in its colour (Nick, 2026-12-28: a gradient along it meant nothing) */
@@ -2349,7 +2363,7 @@ final class DashView extends View {
     /** the chart's points. The last ten minutes only slide left, the past never changes; a drive's stretches get longer as it goes on */
     private void history(Snapshot s, long now, boolean fresh) {
         boolean had = chartAny;
-        float up = 0, down = 0, all = 0; int peak = -1, in = 0, n;
+        float up = 0, down = 0, all = 0; int in = 0, n;
         usualLine = Float.NaN;
         if (energyView == 0) {
             List<float[]> q = Monitor.power.points(s.time);
@@ -2369,7 +2383,6 @@ final class DashView extends View {
         for (int i = 0; i < n; i++) {
             if (chartX[i] > 1) continue;
             up = Math.max(up, chartKw[i]); down = Math.max(down, -chartKw[i]); all += chartKw[i]; in++;
-            if (i < n - 1 && (peak < 0 || chartKw[i] > chartKw[peak])) peak = i;   // not the one still being averaged
         }
         if (energyView == 2 && !Float.isNaN(usualLine)) up = Math.max(up, usualLine * 1.2f);
         float[] to = { effTop = com.nemesis.kilowatch.core.Power.top(fresh || !had ? 0 : effTop, up * 1.08f, s.miles ? 0.5f : 2), 0, chartKw[n - 1] };
@@ -2378,8 +2391,9 @@ final class DashView extends View {
             to[0] = scale[0]; to[1] = scale[1];
         }
         curveAvg = in == 0 ? 0 : all / in;
-        chartPeak = peak;
-        peakKw = peak < 0 ? 0 : chartKw[peak];
+        peakKw = energyView == 0 ? Monitor.power.peak(s.time) : energyView == 1 ? Monitor.ride.peak() : 0;
+        gridHigh = to[0]; gridLow = to[1];
+        gridStep = com.nemesis.kilowatch.core.Power.grid((96 + (roomy ? 0 : 34)) / (to[0] - to[1]), 30);
         axis.set(to, now, fresh || !had);
     }
 
@@ -2419,7 +2433,6 @@ final class DashView extends View {
         under = smooth(new Path(), xs, ys);
         under.lineTo(xs[n - 1], zero); under.lineTo(xs[0], zero); under.close();
         curveX = xs[n - 1]; curveY = ys[n - 1];
-        if (chartPeak >= 0) { peakX = xs[chartPeak]; peakY = ys[chartPeak]; }
         // each fades towards the line
         overShade = new LinearGradient(0, top, 0, zero + 1, tint(sk(OUT), energyView == 2 ? 0x48 : 0x80), tint(sk(OUT), 0x10), Shader.TileMode.CLAMP);
         underShade = new LinearGradient(0, zero, 0, bottom + 1, tint(sk(GREEN), 0x10), tint(sk(GREEN), 0x80), Shader.TileMode.CLAMP);
@@ -2561,6 +2574,7 @@ final class DashView extends View {
             return;
         }
         if (ch.none()) {
+            Plans.chosen(ctx, ch.result.name);
             List<String> l = one("The car already has these settings.");
             for (String sk : ch.skipped) l.add("Left out: " + sk + ".");
             show(name, l, 4000);
@@ -2569,8 +2583,7 @@ final class DashView extends View {
         run(name, new Task() { public List<String> run() {
             List<String> res = CarWriter.send(ctx, new HevSource(), ch);
             for (String sk : ch.skipped) res.add("Left out: " + sk + ".");
-            ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("lastPlan", ch.result.name).apply();
-            if (Monitor.sessions != null) Monitor.sessions.place = ch.result.name;
+            Plans.chosen(ctx, ch.result.name);
             return res;
         } });
     }

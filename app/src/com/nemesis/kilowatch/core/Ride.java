@@ -20,6 +20,7 @@ public final class Ride {
     private long t0, step = 15;
     private float odo0, mark = -1;
     private boolean low;
+    private float peak;
     /** the range at this rate, km, only while it's clearly less than the car says (a tenth); else NaN */
     public float atRate = Float.NaN;
 
@@ -29,9 +30,10 @@ public final class Ride {
         float m = s.driveWh[1] + s.driveWh[2];   // these only go up during a drive
         double[] last = p.isEmpty() ? null : p.get(p.size() - 1);
         if (last == null || m < mark - 1 || s.odoKm < odo0 + last[1] - 0.2 || s.time < t0 + (long) (last[0] * 1000)) {
-            p.clear(); t0 = s.time; odo0 = s.odoKm; step = 15; low = false; last = null;
+            p.clear(); t0 = s.time; odo0 = s.odoKm; step = 15; low = false; peak = 0; last = null;
         }
         mark = m;
+        if (s.usingW() > peak) peak = s.usingW();
         double four = 0;
         for (int i = 0; i < 4; i++) four += s.driveWh[i];
         double[] now = { (s.time - t0) / 1000.0, s.odoKm - odo0, four, Power.total(s.driveWh) };
@@ -65,6 +67,9 @@ public final class Ride {
         }
         return p.isEmpty() ? 0 : p.get(p.size() - 1)[c];
     }
+
+    /** the highest single reading, kW; kw() averages over longer */
+    public synchronized float peak() { return peak / 1000; }
 
     /** average kW from the start to now, in at most 60 equal stretches of a quarter minute or more; null under a minute */
     public synchronized float[] kw() {
