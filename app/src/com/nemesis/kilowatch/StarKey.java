@@ -18,7 +18,8 @@ import com.nemesis.kilowatch.core.Snapshot;
  *   reports it open and nothing is plugged in; only in Park, changes allowed (ChargePort.toggle).
  * As the HMG-API mod, both keys are set in the car's button settings only: HMG-API keeps, and after the mod is removed clears, just
  * its own names for them (hmgapi.star.kilowatch.*). The NEMESIS package sets its keys here on any head unit, with HMG-API on it or not.
- *   Open Kilowatch brings its screen up, on the page it was on; Open Energy goes to the Energy page.
+ *   Open Kilowatch brings its screen up, on the page it was on; Open Energy goes to the Energy page. Pressed again there, both go back
+ *   to what was on the screen before (leave).
  * What happened shows as the car's own toast, since Kilowatch's screen is usually not open.
  */
 public final class StarKey extends BroadcastReceiver {
@@ -67,10 +68,11 @@ public final class StarKey extends BroadcastReceiver {
         final String action = i.getAction();
         final boolean asked = i.hasExtra("on"), on = i.getBooleanExtra("on", true), quiet = i.getBooleanExtra("quiet", false), waits = isOrderedBroadcast();
         if (action == null) return;
+        final long now = android.os.SystemClock.elapsedRealtime();
         final PendingResult done = goAsync();
         new Thread(new Runnable() { public void run() {
             Answer a = null;
-            try { a = answer(app, action, asked, on); }
+            try { a = !asked && leave(action, now) ? new Answer(true, "") : answer(app, action, asked, on); }
             catch (Throwable t) { a = new Answer(false, "Kilowatch: couldn't do that (" + HevSource.root(t) + ")"); }
             finally {
                 try {
@@ -79,6 +81,19 @@ public final class StarKey extends BroadcastReceiver {
                 } finally { done.finish(); }
             }
         } }, "kilowatch-starkey").start();
+    }
+
+    /** a press this soon after the screen came up is the one that opened it, arriving twice */
+    private static final long BOUNCE = 500;
+
+    /** an "open" key pressed with what it opens already in front: what was on the screen before comes back, and Kilowatch stays as it is
+     *  for the next press. Not for a routine that says "on" */
+    static boolean leave(String action, long now) {
+        int what = of(action);
+        Runnable b = Monitor.back;
+        if (b == null || what != OPEN && !(what == ENERGY && Monitor.page == 4) || now - Monitor.frontAt < BOUNCE) return false;
+        b.run();
+        return true;
     }
 
     /** does what was asked, off the UI thread; null for an action that isn't ours. An empty sentence: nothing worth saying */

@@ -640,6 +640,7 @@ final class DashView extends View {
         pinX = -1;
         roomy = false;
         wayBack = null; inSheet = false;
+        Monitor.page = page;
         if (framed) {   // between ccNC's bars: the pages (128 to 1896 + E, 24 to 696 as drawn) without the rail
             float k = getHeight() / 720f, room = getWidth() - 2 * CcncBar.SIDE * k, high = getHeight() - (CcncBar.TOP + CcncBar.BOTTOM) * k;
             scale = Math.min(high / 672f, room / 1768f);

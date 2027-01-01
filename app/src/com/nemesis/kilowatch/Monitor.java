@@ -392,6 +392,9 @@ public final class Monitor extends Service {
     static volatile boolean byItself;
     /** set by the screen while it's in front */
     static volatile Runnable back;
+    /** since when it's in front (time since the head unit started), and the page on it */
+    static volatile long frontAt;
+    static volatile int page;
 
     static void saveWakes(Context c) {
         String v = wakes == null ? null : wakes.save();
