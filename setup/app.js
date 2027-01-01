@@ -299,7 +299,7 @@
 
   function placePage(p, i) {
     var other = i < 0;
-    var head = el('div', { 'class': 'head' }, other ? [el('h2', { text: p.name })] : [name(p, 'Name of this place'), button('Delete', function () {
+    var head = el('div', { 'class': 'head' }, other ? [el('h2', { text: p.name })] : [name(p, 'Name of this place'), i === 0 ? el('span', { 'class': 'note', text: 'Your home' }) : button('Delete', function () {
       if (!window.confirm('Delete ' + (p.name || 'this place') + '?')) return;
       s.places.splice(i, 1);
       at = s.places.length ? { kind: 'place', i: Math.max(0, i - 1) } : { kind: 'else' };

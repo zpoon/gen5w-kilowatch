@@ -508,6 +508,31 @@ public class SmartSim {
         FullChargeControl.state = new FullCharge(); f.put("TARGET_SOC_QUICK", 160); Monitor.place = "Home";
     }
 
+    /** the first place is Home whatever it's called: not deleted, only handed over */
+    static void homePlace(Context c) {
+        ChargePlan[] was = Plans.all(c);
+        SharedPreferences st = c.getSharedPreferences("settings", 0);
+        int at = st.getInt("fenceAt", -1); float kw = st.getFloat("smartKw", Float.NaN), rate = st.getFloat("homeRate", 0.17f);
+        int n = Plans.own(c);
+        Plans.delete(c, 0);
+        check(Plans.own(c) == n && Plans.place(c, 0).name.equals(was[0].name), "home: it can't be deleted, so the next place never becomes it unseen");
+        int k = Plans.add(c);
+        ChargePlan flat = Plans.place(c, k); flat.name = "Flat"; flat.rate = 0.21f; Plans.savePlace(c, k, flat);
+        st.edit().putInt("fenceAt", 0).putFloat("smartKw", 7).apply();
+        Plans.makeHome(c, k);
+        check(SmartCharge.home(c).equals("Flat") && Plans.place(c, 1).name.equals(was[0].name) && Plans.own(c) == n + 1 && Plans.place(c, n + 1).name.equals("Anywhere else"), "home: another place made home, the rest in order");
+        check(st.getInt("fenceAt", -1) == 1, "home: still parked at the old one: no arrival");
+        check(Math.abs(Plans.homeRate(c) - 0.21f) < 0.001f && !st.contains("smartKw"), "home: its price, and not the old one's charger");
+        Plans.makeHome(c, 1);
+        check(SmartCharge.home(c).equals(was[0].name) && Plans.place(c, 1).name.equals("Flat") && st.getInt("fenceAt", -1) == 0, "home: and back");
+        st.edit().putInt("fenceAt", n).apply();
+        Plans.delete(c, 1);
+        check(Plans.own(c) == n && st.getInt("fenceAt", -1) == n - 1, "home: another place deleted: where the car is keeps its number");
+        for (int i = 0; i < n; i++) Plans.savePlace(c, i, was[i]);
+        SharedPreferences.Editor e = st.edit().putInt("fenceAt", at).putFloat("homeRate", rate);
+        if (!Float.isNaN(kw)) e.putFloat("smartKw", kw); e.apply();
+    }
+
     static void starKeys(Context c) {
         java.util.Map<String, String> p = android.os.SystemProperties.P;
         String wheel = "persist.sys.key.swrccustom";
@@ -924,6 +949,7 @@ public class SmartSim {
         StarKey.Mod.is = StarKey.Mod.NO;
         starMod(c);
         starKeys(c);
+        homePlace(c);
         changesOff(c, sp, t + 40 * D);
         stopStart(c, sp);
         carPower(c, sp);

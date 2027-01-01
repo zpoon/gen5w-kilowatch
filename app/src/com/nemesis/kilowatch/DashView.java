@@ -1530,7 +1530,9 @@ final class DashView extends View {
             boolean auto = i == n - 1 ? com.nemesis.kilowatch.core.Geofence.awayArmed(all) : com.nemesis.kilowatch.core.Geofence.hasSpot(pl);
             float x = L + (i % cols) * (cw + gap), y = 418 + d + (i / cols) * (ch + 10);
             tile(x, y, x + cw, y + ch);
-            text(fitW(pl.name, cw - 44, 28), x + 20, y + (n <= 3 ? 48 : 35), 28, TEXT, medium, Paint.Align.LEFT);
+            boolean mine = Plans.isHome(ctx, i);
+            float nw = text(fitW(pl.name, cw - (mine ? 84 : 44), 28), x + 20, y + (n <= 3 ? 48 : 35), 28, TEXT, medium, Paint.Align.LEFT);
+            if (mine) house(x + 20 + nw + 24, y + (n <= 3 ? 38 : 25));
             final ChargePlan of = pl.pricedAt(System.currentTimeMillis());
             String rate = of.tou.on ? touTag(of) : Float.isNaN(of.rate) ? "" : " · " + rateText(of.rate);
             if (n > 3) rate = rate.replace("/kWh", "");   // no room, and the sum says it
@@ -2732,9 +2734,11 @@ final class DashView extends View {
             boolean on = i == placeIdx;
             // as the settings' sections: a bar at the one that's open
             if (on) { wash(r, 0); r.set(152, t + 10, 158, t + 46); p.setColor(CYAN); c.drawRoundRect(r, 3, 3, p); }
-            text(fit(pl.name, 20), 172, t + 37, 26, TEXT, regular, Paint.Align.LEFT);
+            float nw = text(fit(pl.name, 20), 172, t + 37, 26, TEXT, regular, Paint.Align.LEFT);
+            boolean mine = Plans.isHome(ctx, i);
+            if (mine) house(172 + nw + 22, t + 28);
             p.setTextSize(26); p.setTypeface(regular);
-            float left = 324 - p.measureText(fit(pl.name, 20));   // no room for both: the limit alone
+            float left = 324 - (mine ? 36 : 0) - p.measureText(fit(pl.name, 20));   // no room for both: the limit alone
             final ChargePlan of = pl.pricedAt(System.currentTimeMillis());
             String cost = (of.tou.on ? (of.tou.more.isEmpty() && of.tou.rate <= 0 ? "free hrs · " : of.tou.more.size() + 2 + " rates · ") : Float.isNaN(of.rate) ? "" : rateText(of.rate) + " · ") + pct(pl.acLimit);
             p.setTextSize(24);
@@ -2745,12 +2749,21 @@ final class DashView extends View {
 
         final ChargePlan e = edit;
         card(584, 24, 1896 + E, 696);
-        text(e.name, 616, 84, 34, TEXT, light, Paint.Align.LEFT);
+        final boolean mine = Plans.isHome(ctx, placeIdx);
+        float en = text(fitW(e.name, 560 + E, 34), 616, 84, 34, TEXT, light, Paint.Align.LEFT);
+        if (mine) {
+            house(616 + en + 30, 72);
+            if (!e.name.equals("Home")) text("Your home", 616 + en + 56, 84, 26, DIM, regular, Paint.Align.LEFT);
+        }
         button("Rename", 1724 + E, 42, 1864 + E, 102, false, true, new Runnable() { public void run() {
             ask("Name", e.name, InputType.TYPE_CLASS_TEXT, new Answer() { public void got(String v) { if (!v.isEmpty()) e.name = v; } });
         } });
         final boolean other = Plans.isElse(ctx, placeIdx);
-        if (!other) {
+        if (!other && !mine) {
+            if (deleteArmed != placeIdx) button("Set as home", 1352 + E, 42, 1552 + E, 102, false, true, new Runnable() { public void run() {
+                Plans.makeHome(ctx, placeIdx);
+                placeIdx = 0;   // what's typed and not saved yet stays
+            } });
             final boolean armed = deleteArmed == placeIdx;
             button(armed ? "Tap to delete" : "Delete", armed ? 1488 + E : 1568 + E, 42, 1708 + E, 102, false, true, new Runnable() { public void run() {
                 if (deleteArmed != placeIdx) { deleteArmed = placeIdx; return; }
@@ -3371,6 +3384,16 @@ final class DashView extends View {
         c.drawRoundRect(r, 16, 16, p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(tint(CYAN, 0x10)); c.drawRoundRect(r, 16, 16, p);
+    }
+
+    /** the mark of the place that's Home */
+    private void house(float x, float y) {
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setStrokeJoin(Paint.Join.ROUND); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(DIM);
+        path.reset();
+        path.moveTo(x - 12, y); path.lineTo(x, y - 11); path.lineTo(x + 12, y);
+        path.moveTo(x - 8, y - 3); path.lineTo(x - 8, y + 10); path.lineTo(x + 8, y + 10); path.lineTo(x + 8, y - 3);
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
     }
 
     /** a pencil in a ring, centred at x, y */
