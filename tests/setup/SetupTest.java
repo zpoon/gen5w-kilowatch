@@ -35,7 +35,7 @@ public class SetupTest {
                 if (n > 0) {
                     Map<String, Object> t = b.settings.get("settings");
                     ok(n + " settings " + t, Boolean.TRUE.equals(t.get("smartOn")) && Integer.valueOf(45).equals(t.get("smartFloor")) && Float.valueOf(9.6f).equals(t.get("smartKw"))
-                        && "home|x".equals(t.get("mqttHost")) && Boolean.FALSE.equals(t.get("costAsk")) && !t.containsKey("plugReminder"));
+                        && "home|x".equals(t.get("mqttHost")) && Boolean.FALSE.equals(t.get("costAsk")) && Boolean.TRUE.equals(t.get("keepConditioning")) && !t.containsKey("plugReminder"));
                     ok(n + " needs " + b.needs, b.needs.equals("0.2.3") && b.newerThan("0.2.2") && !b.newerThan("0.2.3-beta.360") && !b.newerThan("0.3.0") && !b.newerThan("?"));
                 } else ok("a plain one needs nothing new: " + b.needs, !b.newerThan("0.2.2"));
                 ok(n + " no history", b.count(Sessions.LOG) == 0);

@@ -299,7 +299,10 @@
 
   function placePage(p, i) {
     var other = i < 0;
-    var head = el('div', { 'class': 'head' }, other ? [el('h2', { text: p.name })] : [name(p, 'Name of this place'), i === 0 ? el('span', { 'class': 'note', text: 'Your home' }) : button('Delete', function () {
+    var head = el('div', { 'class': 'head' }, other ? [el('h2', { text: p.name })] : [name(p, 'Name of this place'), i === 0 ? el('span', { 'class': 'note', text: 'Your home' }) : button('Set as home', function () {
+      S.makeHome(s, i); at = { kind: 'place', i: 0 }; touch();
+      if (s.settings.smartKw) window.alert('Your home charger is set to ' + s.settings.smartKw + ' kW. If the one at ' + p.name + ' is different, change it under Settings.');
+    }, 'plain', { id: 'home' }), i === 0 ? null : button('Delete', function () {
       if (!window.confirm('Delete ' + (p.name || 'this place') + '?')) return;
       s.places.splice(i, 1);
       at = s.places.length ? { kind: 'place', i: Math.max(0, i - 1) } : { kind: 'else' };
@@ -351,6 +354,7 @@
     var g = function (k) { return S.setting(s, k); }, extras = [20, 30, 40], cold = [10, 0, 99], temps = [[-1, 'The car\u2019s']];
     for (var t = 2; t <= 36; t++) temps.push([t, (t + 56) + '\u00b0F / ' + ((30 + t - 2) / 2) + '\u00b0C']);
     return [el('div', { 'class': 'head' }, [el('h2', { text: 'Settings' })]), el('p', { 'class': 'note', style: 'margin-bottom:18px', text: 'What you leave alone here stays as it is in the car.' }),
+      part('Battery Conditioning', null, [flip('Keep the car\u2019s Battery Conditioning setting on', 'keepConditioning'), note('Bluelink or Kia Connect may turn it off. Kilowatch turns it back on at the next drive.')]),
       part('Smart charging', null, [
         flip('Ready just in time: finish shortly before you usually leave Home', 'smartOn'), g('smartOn') ? percent('Don\u2019t hold back below', 'smartFloor', 30, 80) : null,
         flip('Just enough for tomorrow: charge what that day usually takes, plus some spare', 'smartEnough'),
@@ -380,7 +384,7 @@
       var here = at.kind === to.kind && at.i === to.i;
       return button(text, function () { at = to; season = 0; draw(); window.scrollTo(0, 0); }, null, { 'aria-current': here ? 'page' : null, id: 'go-' + to.kind + (to.i === undefined ? '' : to.i) });
     };
-    n.replaceChildren.apply(n, s.places.map(function (p, i) { return item(p.name || 'No name', { kind: 'place', i: i }); }).concat([item('Anywhere else', { kind: 'else' }),
+    n.replaceChildren.apply(n, s.places.map(function (p, i) { return item((p.name || 'No name') + (i === 0 && p.name.trim() !== 'Home' ? ' (home)' : ''), { kind: 'place', i: i }); }).concat([item('Anywhere else', { kind: 'else' }),
       s.places.length < S.MAX_OWN ? button('+ Add place', function () {
         var p = S.place(s.places.length);
         if (s.places.length < 2) p.name = 'Place ' + (s.places.length + 1);
