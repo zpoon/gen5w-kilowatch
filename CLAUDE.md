@@ -53,7 +53,7 @@ Adding something is also the time to look for what it makes unnecessary. A reque
   serials. No manufacturer files in the repo. Image exceptions: `app/assets/car_top.png`
   (Ioniq 5, 2026-12-07) and `car_top_ev6.png` (EV6, 2026-12-26; shown when `ro.build.product` starts with `CVEV`, `DashView.carFile`; `car_top_ioniq6.png` for `CEEV`, with the charge port further forward), top-down renders
   the owner holds a license for; they aren't covered by the AGPL (`app/assets/NOTICE.md`). Another car's picture: 760 x 391, body spanning x 5-723 and y 28-318. No other manufacturer images.
-- Version: 0.2.3 released 2026-12-31. The next is 0.2.4, fixes only (Nick, 2027-01-01): #108, #110, #111, #115 and a new car's first backup, on `release-0.2.4`, to be tried on his car before he releases it. Features wait for the one after: #98, #81, #113, #116, Older/Newer when restoring.
+- Version: 0.2.3 released 2026-12-31. The next is 0.2.4, fixes only (Nick, 2027-01-01): #108, #110, #111, #115, a new car's first backup and the star key's second press (#121, his call), on `release-0.2.4`, to be tried on his car before he releases it. Features wait for the one after: #98, #81, #113, #116, Older/Newer when restoring.
   Bump once per release, not per change (`VERSION`, the manifest,
   `kilowatch/mod.json`, and the server's own in `server/kilowatch_cloud.py`: nodiaque's Unraid image is built from `main` only when that one changes, so a bump goes in with the last of a release's server changes; `server/test_cloud.py` checks it), with `WhatsNew`'s `ID` and `LINES`. Builds come from GitHub Actions
   (`.github/workflows/build.yml`, owner's call 2026-12-15), not from a session: every push to

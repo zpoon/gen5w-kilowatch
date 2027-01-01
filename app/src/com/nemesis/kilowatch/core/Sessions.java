@@ -60,11 +60,11 @@ public final class Sessions {
                 Float.isNaN(hourly) ? "" : String.format(Locale.US, "%.2f", hourly));
         }
 
-        /** the owner said what it cost */
         /** what the cost is for: from the wall where that's known, else what reached the battery */
         public float paidKwh() { return wallKwh > 0 ? wallKwh : kwh; }
         /** the price of a kWh as it's paid, so the same as the rate typed in; NaN: nothing charged */
         public float each() { return paidKwh() > 0.05f ? cost / paidKwh() : Float.NaN; }
+        /** the owner said what it cost */
         public boolean priced() { return !Float.isNaN(rate) || !Float.isNaN(total) || !Float.isNaN(hourly); }
 
         /** the owner gave a total or a price an hour */

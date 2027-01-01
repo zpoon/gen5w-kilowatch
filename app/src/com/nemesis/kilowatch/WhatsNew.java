@@ -11,14 +11,14 @@ import android.content.SharedPreferences;
 final class WhatsNew {
     private WhatsNew() { }
 
-    static final String ID = "0.2.4-1";
+    static final String ID = "0.2.4-2";
     /** the six that most owners notice: what it is, and a few words. No pictures: a new version is only new words. Everything is in the release notes, a scan away (Nick, 2026-12-30) */
     static final String[][] LINES = {
         { "Preconditioning", "Asks again if the car doesn't start" },
         { "Your own settings", "Kept until the car has them back" },
         { "Price per kWh", "Matches the price you typed" },
         { "Opened by itself?", "Steps aside when you drive off" },
-        { "New or reset car", "Your old backup stays on top" },
+        { "Star key", "Press it again to go back" },
         { "Your own server", "Update it too" },
     };
 
