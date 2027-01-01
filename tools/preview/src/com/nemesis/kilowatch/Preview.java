@@ -426,7 +426,15 @@ public final class Preview {
         }
         // Home's cost: $0.14/kWh, free 9 AM-5 PM every day (solar)
         w = Plans.place(ctx, 0); w.tou.on = true; w.tou.start = 9 * 60; w.tou.end = 17 * 60; w.tou.rate = 0; Plans.savePlace(ctx, 0, w);
-        tap(v, 300, 116 + 20);   // Home
+        {   // the first place is Home whatever it's called; another can take over
+            ChargePlan h = Plans.place(ctx, 0), q = Plans.place(ctx, 0); q.name = "Apartment"; Plans.savePlace(ctx, 0, q);
+            tap(v, 300, 116 + 62 + 20); tap(v, 300, 116 + 20); shot(v, out, "5u-home-other-name");
+            tap(v, 300, 116 + 62 + 20); shot(v, out, "5v-set-as-home");
+            String second = Plans.place(ctx, 1).name;
+            tapOn(v, "Set as home"); say("another place made home", Plans.place(ctx, 0).name.equals(second) && Plans.place(ctx, 1).name.equals("Apartment"));
+            Plans.makeHome(ctx, 1); Plans.savePlace(ctx, 0, h);
+        }
+        tap(v, 300, 116 + 62 + 20); tap(v, 300, 116 + 20);   // Home
         shot(v, out, "5c-home-cost");
         v.costEdit = true; shot(v, out, "5d-cost-sheet"); v.costEdit = false;
         {   // the hours typed for the cost, used to charge in
