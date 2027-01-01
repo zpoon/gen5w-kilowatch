@@ -50,7 +50,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 DB = os.environ.get("KW_DB", "kilowatch.db")
 MODE = os.environ.get("KW_MODE", "self")
 HOSTED = MODE == "hosted"

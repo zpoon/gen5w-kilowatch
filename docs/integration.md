@@ -96,7 +96,7 @@ c.sendOrderedBroadcast(i, null, new BroadcastReceiver() {
 }, handler, -1, null, null);
 ```
 
-An answer can take a few seconds: with `on`, `PRECONDITION` waits up to 7 s for a first reading, so a routine that runs as the car is switched on works. "Done" means Kilowatch took it on: the car can take two minutes to start warming, and `precondition` in the status then goes from `starting` to `on`.
+An answer can take a few seconds: with `on`, `PRECONDITION` waits up to 7 s for a first reading, so a routine that runs as the car is switched on works. "Done" means Kilowatch took it on: the car can take two minutes to start warming (Kilowatch asks again if it doesn't), and `precondition` in the status then goes from `starting` to `on`.
 
 ## Hearing that a charge ended
 

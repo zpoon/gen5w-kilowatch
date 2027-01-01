@@ -367,7 +367,24 @@ public class CoreTest {
         check(pc.step(cold, 900000) == 'x' && pc.phase == Precondition.Phase.OFF, "precondition: the car stops: off, stop sent");
         pc = new Precondition();
         pc.toggle(cold, st, 0);
-        check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
+        long two = Precondition.CONFIRM_MS + 1;
+        check(pc.step(cold, two) == 's' && pc.attempt == 2 && pc.status(cold, two).contains("try 2 of 3"), "precondition: no confirmation in 2 minutes: asked again, says so");
+        check(pc.step(cold, two + 5000) == 'k' && pc.step(cold, 2 * two) == 's' && pc.step(cold, 3 * two) == 'x' && pc.phase == Precondition.Phase.STOPPING && pc.note.contains("3 tries"),
+            "precondition: three tries, then cancel");
+        pc = new Precondition(); pc.toggle(cold, st, 0); pc.step(cold, two);
+        check(pc.step(warming, two + 70000) == 'k' && pc.phase == Precondition.Phase.ON, "precondition: the second try taken: on");
+        pc = new Precondition(); pc.toggle(cold, st, 0); pc.step(cold, two); pc.toggle(cold, st, two + 9000);
+        check(pc.phase == Precondition.Phase.STOPPING && pc.step(cold, 3 * two) == 0 && pc.phase == Precondition.Phase.OFF, "precondition: cancelled between tries: never asked again");
+        check(pc.toggle(cold, st, 4 * two) == 's' && pc.attempt == 1, "precondition: the next tap starts from the first try");
+        pc = new Precondition(); pc.toggle(cold, st, 0);
+        Snapshot grew = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 22), 0);
+        check(pc.step(grew, two) == 'x' && pc.note.contains("already warm"), "precondition: warm by the time it would ask again: cancel, says why");
+        Snapshot unset = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        pc = new Precondition(); pc.step(unset, 1000); pc.step(cold, 2000);
+        check(pc.toggle(cold, st, 3000) == 0 && pc.shownOn(cold) && pc.step(cold, 4000) == 0 && pc.step(cold, 7000) == 's' && pc.attempt == 1,
+            "precondition: the setting only just on: waits for it to settle, then asks");
+        pc = new Precondition(); pc.step(unset, 1000); pc.step(cold, 2000); pc.toggle(cold, st, 3000);
+        check(pc.toggle(cold, st, 4000) == 'x' && pc.step(cold, 9000) == 0, "precondition: cancelled while it waits: never asked");
         check(new Precondition().suggest(cold) && new Precondition().status(cold, 0).startsWith("Cold: warm it"), "precondition: suggested on a cold battery, car on");
         Snapshot mild = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 15), 0);
         check(!new Precondition().suggest(mild), "precondition: not suggested at 15 C");
@@ -385,7 +402,7 @@ public class CoreTest {
         check(pc.step(settingOff, 3000) == 'x' && pc.note.contains("turned off"), "precondition: the setting turned off: cancel");
         pc = new Precondition(); pc.confirmMs = Precondition.CONFIRM_EV6_MS;
         pc.toggle(cold, st, 0);
-        check(pc.step(cold, Precondition.CONFIRM_MS + 5000) == 'k' && pc.step(cold, Precondition.CONFIRM_EV6_MS + 1) == 'x', "precondition: an EV6 gets five minutes");
+        check(pc.step(cold, Precondition.CONFIRM_MS + 5000) == 'k' && pc.step(cold, Precondition.CONFIRM_EV6_MS + 1) == 's', "precondition: an EV6 gets five minutes a try");
         pc = new Precondition();
         pc.toggle(cold, st, 0);
         check(pc.toggle(warming, st, 9000) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: switched off by the owner: cancel");
