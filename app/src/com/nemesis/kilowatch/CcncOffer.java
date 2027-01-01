@@ -74,7 +74,7 @@ public final class CcncOffer extends CcncExtension {
         String climate = "Climate " + Format.num(now[1] / 1000f, 1) + " kW";
         // short: a tile on Home's app pages has room for about "120 kW", and ccNC cuts off the rest
         float kw = Math.abs(w) / 1000f;
-        return new Widget().value(Format.num(kw, kw < 9.95f ? 1 : 0) + " kW").lines(w < 0 ? "Recovering" : eff.isEmpty() ? "" : climate, eff.isEmpty() ? climate : eff);
+        return new Widget().value(Format.num(kw, kw < 9.95f ? Power.decimals(s) : 0) + " kW").lines(w < 0 ? "Recovering" : eff.isEmpty() ? "" : climate, eff.isEmpty() ? climate : eff);
     }
 
     private static boolean fullSet(Context c) { FullCharge f = FullChargeControl.get(c); return f.once || f.active(); }

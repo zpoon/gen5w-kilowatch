@@ -1664,6 +1664,23 @@ public class CoreTest {
         check(Power.top(0, 4.3f, 0.5f) == 4.5f && Power.top(4.5f, 4.45f, 0.5f) == 4.5f && Power.top(4.5f, 4.1f, 0.5f) == 4.5f && Power.top(4.5f, 3.9f, 0.5f) == 4.5f
             && Power.top(4.5f, 3.4f, 0.5f) == 3.5f && Power.top(4.5f, 4.6f, 0.5f) == 5, "energy page: the efficiency chart's top stays put for small changes");
         check(Power.scale(21, 39)[0] == 50 && Power.scale(21, 39)[1] == -50 && Power.scale(0, 0)[0] == 2 && Power.scale(0, 0)[1] == 0, "energy page: the chart's scale");
+        {   // a kick of one reading among many: the peak is that reading, not the average around it, for ten minutes
+            Power q = new Power(); long now = t0; Ride ride = new Ride();
+            for (int i = 0; i < 300; i++) {
+                now = t0 + i * 1000L;
+                Snapshot one = Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", i == 100 ? 100 : 10), now);
+                one.carOn = true; one.odoKm = 1000;
+                q.add(one); ride.update(one, 50);
+            }
+            float highest = 0; for (float[] o : q.points(now)) highest = Math.max(highest, o[5]);
+            check(q.peak(now) >= 100 && q.peak(now) < 103 && highest < 30 && ride.peak() == q.peak(now), "energy page: the peak is the highest reading: " + q.peak(now) + ", the line's " + highest);
+            check(q.peak(t0 + 100000L + Power.WINDOW_MS + 10000) < 20, "energy page: and forgotten after ten minutes");
+            Snapshot one = Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", 25), now); int fast = Power.decimals(one);
+            check(fast == 0 && Power.decimals(Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", 0), now)) == 1, "energy page: tenths only while the motors do nothing");
+            boolean fits = true;
+            for (float span : new float[] { 2, 4.5f, 10, 20, 40, 55, 100, 150, 700 }) { float g = Power.grid(96 / span, 30); fits &= g * 96 / span >= 30 && span / g >= 0.9f; }
+            check(fits && Power.grid(96 / 50f, 30) == 20 && Power.grid(96 / 100f, 30) == 50, "energy page: grid lines at round numbers, with room for each");
+        }
         {   // the chart's past stays as it was: only the point under way changes, and it all slides left
             Power q = new Power();
             java.util.Map<Long, Float> seen = new java.util.HashMap<Long, Float>();

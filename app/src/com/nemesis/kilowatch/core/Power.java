@@ -13,6 +13,7 @@ public final class Power {
 
     private final float[][] sum = new float[STEPS][4];
     private final int[] n = new int[STEPS];
+    private final float[] most = new float[STEPS];
     private final long[] slot = new long[STEPS];
 
     /** watts now, or null when the car doesn't give all four */
@@ -20,16 +21,28 @@ public final class Power {
         return s == null || Float.isNaN(s.usingW()) ? null : new float[] { s.driveW, s.climateW, s.electronicsW, s.batteryCareW() };
     }
 
+    /** decimals for all of it: none while the motors, which come in whole kW, have a part in it (an owner, 2027-01-01) */
+    public static int decimals(Snapshot s) { return Math.abs(s.driveW) >= 500 ? 0 : 1; }
+
     public void add(Snapshot s) {
         if (s.asleep) return;
         float[] w = now(s);
         if (w != null) {
             long at = s.time / STEP_MS;
             int i = (int) (at % STEPS);
-            if (slot[i] != at) { slot[i] = at; n[i] = 0; java.util.Arrays.fill(sum[i], 0); }
+            if (slot[i] != at) { slot[i] = at; n[i] = 0; most[i] = Float.NEGATIVE_INFINITY; java.util.Arrays.fill(sum[i], 0); }
             for (int k = 0; k < 4; k++) sum[i][k] += w[k];
             n[i]++;
+            most[i] = Math.max(most[i], s.usingW());
         }
+    }
+
+    /** the highest single reading of the last ten minutes, kW: the chart's points are averages, lower than a short burst */
+    public float peak(long now) {
+        float top = 0;
+        long last = now / STEP_MS;
+        for (int i = 0; i < STEPS; i++) if (n[i] > 0 && slot[i] <= last && slot[i] > last - WINDOW_MS / STEP_MS) top = Math.max(top, most[i]);
+        return top / 1000;
     }
 
     /** this drive's total in Wh, net of regen */
@@ -107,6 +120,13 @@ public final class Power {
             if (now - lowerSince > 60000 || now < lowerSince) { top = w[0]; bottom = w[1]; lowerSince = now; }
         }
         return new int[] { top, bottom };
+    }
+
+    /** what one grid line is from the next: the smallest of 1, 2, 5, 10, ... (0.5 at the least) that leaves room for a number at each */
+    public static float grid(float perUnit, float room) {
+        for (float ten = 0.1f; ten < 10000; ten *= 10)
+            for (int x : new int[] { 1, 2, 5 }) if (x * ten > 0.45f && x * ten * perUnit >= room) return x * ten;
+        return 10000;
     }
 
     /** a top in whole steps that holds up: higher at once, lower only when two steps too high, so it (and a line drawn on it) stays put */

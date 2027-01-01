@@ -181,6 +181,7 @@ public final class Monitor extends Service {
         }
         Sessions.Session a = null;
         if (clock) {
+            sessions.place = Plans.inUse(this, s);
             sessions.update(s);
             a = sessions.missed();   // charged while the head unit was off or asleep
             if (a != null) awaySession = a;
@@ -336,6 +337,7 @@ public final class Monitor extends Service {
         }
         final Changes ch = Changes.between(ChargePlan.fromCar(s), want);
         if (ch.none()) {
+            Plans.chosen(this, want.name);
             notice(here + " \u00b7 nothing to change");
             return;
         }
@@ -344,8 +346,7 @@ public final class Monitor extends Service {
             public void run() {
                 CarWriter.log(ctx, "geofence: " + here + ", sending " + want.name);
                 List<String> r = CarWriter.send(ctx, new HevSource(), ch);
-                p.edit().putString("lastPlan", want.name).apply();
-                if (sessions != null) sessions.place = want.name;
+                Plans.chosen(ctx, want.name);
                 // short when the car took all of it (the details are in commands.log), else what it said
                 notice(took(r) ? here + " · settings sent" : here + ": " + (r.isEmpty() ? "nothing came back" : join(r)));
             }
