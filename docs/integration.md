@@ -73,13 +73,13 @@ Send a broadcast to `com.nemesis.kilowatch`. Kilowatch makes the same checks as 
 | `com.nemesis.kilowatch.action.PRECONDITION` | Starts or cancels warming the battery |
 | `com.nemesis.kilowatch.action.FULL_CHARGE` | Charges to 100% once, then puts the limits back, or cancels that |
 | `com.nemesis.kilowatch.action.SKIP_TONIGHT` | Smart charging leaves tonight alone |
-| `com.nemesis.kilowatch.action.OPEN` | Opens Kilowatch |
-| `com.nemesis.kilowatch.action.OPEN_ENERGY` | Opens Kilowatch on the Energy page |
+| `com.nemesis.kilowatch.action.OPEN` | Opens Kilowatch. Already on screen, it goes back to what was there before |
+| `com.nemesis.kilowatch.action.OPEN_ENERGY` | The same, on the Energy page |
 | `com.nemesis.kilowatch.action.CHARGE_PORT` | Opens the charge port, or closes it (in Park; closes only unplugged) |
 
 | Extra (boolean) | |
 |---|---|
-| `on` | `PRECONDITION` and `FULL_CHARGE`: `true` only starts, `false` only cancels. `CHARGE_PORT`: `true` only opens, `false` only closes. Without it they toggle, so routines should always send it |
+| `on` | `PRECONDITION` and `FULL_CHARGE`: `true` only starts, `false` only cancels. `CHARGE_PORT`: `true` only opens, `false` only closes. `OPEN` and `OPEN_ENERGY`: with it they only open. Without it they toggle, so routines should always send it |
 | `quiet` | `true`: no pop-up from Kilowatch, for an app that shows the answer itself |
 
 **The answer.** Send it as an ordered broadcast to hear how it went. The result code is 1 for done or 0 for not done, as between ccNC's own apps, and the result data is a sentence to show, like "Switch the car on (READY) first." Asking for something that's already so counts as done. If the code comes back as you set it (-1 here), Kilowatch isn't installed or didn't answer.
@@ -96,7 +96,7 @@ c.sendOrderedBroadcast(i, null, new BroadcastReceiver() {
 }, handler, -1, null, null);
 ```
 
-An answer can take a few seconds: with `on`, `PRECONDITION` waits up to 7 s for a first reading, so a routine that runs as the car is switched on works. "Done" means Kilowatch took it on: the car can take two minutes to start warming, and `precondition` in the status then goes from `starting` to `on`.
+An answer can take a few seconds: with `on`, `PRECONDITION` waits up to 7 s for a first reading, so a routine that runs as the car is switched on works. "Done" means Kilowatch took it on: the car can take two minutes to start warming (Kilowatch asks again if it doesn't), and `precondition` in the status then goes from `starting` to `on`.
 
 ## Hearing that a charge ended
 

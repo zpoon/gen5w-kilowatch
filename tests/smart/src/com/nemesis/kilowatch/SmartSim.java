@@ -168,12 +168,35 @@ public class SmartSim {
             t += D; HevSource.g.put("getLastEconomicChargeTime", had.clone()); HevSource.sent.clear(); HevSource.ignore = 99;
             SmartCharge.step(c, snap(t, 45, true));
             for (int i = 2; i < 60; i++) { SmartCharge.step(c, snap(t + i * 5000, 45, true)); settle(); }
-            check(HevSource.sent.size() == 3 && SmartCharge.pending(sp) == 0 && SmartCharge.active == null && SmartCharge.tonight(c) == null
+            check(HevSource.sent.size() == 3 && SmartCharge.pending(sp) == 1 && !SmartCharge.holding(c) && SmartCharge.active == null && SmartCharge.tonight(c) == null
                 && SmartCharge.status.contains("didn't take"), "never taken: three times, then: " + SmartCharge.status + car);
             HevSource.ignore = 0; HevSource.sent.clear();
             SmartCharge.step(c, snap(t + H, 50, false)); settle(); SmartCharge.step(c, snap(t + H + 60000, 50, true)); SmartCharge.step(c, snap(t + H + 71000, 50, true)); settle();
             check(HevSource.sent.size() == 1 && econ()[8] == 3, "planned again at the next plug-in");
             SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+            t += D;
+
+            // dropped after three, and the car takes the last one late: the owner's go back at once, still plugged in
+            HevSource.g.put("getLastEconomicChargeTime", had.clone()); HevSource.sent.clear(); HevSource.ignore = 99;
+            SmartCharge.step(c, snap(t, 45, true));
+            for (int i = 2; i < 60; i++) { SmartCharge.step(c, snap(t + i * 5000, 45, true)); settle(); }
+            HevSource.ignore = 0; HevSource.sent.clear(); int[] late = had.clone(); System.arraycopy(HevSource.missed, 0, late, 0, HevSource.missed.length);
+            HevSource.g.put("getLastEconomicChargeTime", late);
+            for (int i = 60; i < 80; i++) { SmartCharge.step(c, snap(t + i * 5000, 45, true)); settle(); }
+            check(HevSource.sent.size() == 1 && econ()[8] == 0 && SmartCharge.pending(sp) == 0, "taken late, after giving up: the owner's go back: " + HevSource.sent + car);
+            SmartCharge.step(c, snap(t + 13 * H, 80, false)); settle();
+            t += D;
+
+            // at the unplug the car doesn't take its own back: nothing is forgotten, sent again a minute later
+            HevSource.g.put("getLastEconomicChargeTime", had.clone()); HevSource.sent.clear();
+            SmartCharge.step(c, snap(t, 45, true)); SmartCharge.step(c, snap(t + 10000, 45, true)); settle(); SmartCharge.step(c, snap(t + 20000, 45, true)); settle();
+            check(econ()[8] == 3, "kept: planned");
+            HevSource.ignore = 1; SmartCharge.step(c, snap(t + 9 * H, 80, false)); settle();
+            check(econ()[8] == 3 && SmartCharge.pending(sp) != 0 && sp.contains("smartPrev"), "not taken back: the owner's hours are kept" + car);
+            HevSource.off = true; SmartCharge.step(c, snap(t + 9 * H + 61000, 80, false)); settle(); HevSource.off = false;
+            check(SmartCharge.pending(sp) != 0, "the car's service isn't answering: kept too");
+            SmartCharge.step(c, snap(t + 9 * H + 122000, 80, false)); settle();
+            check(econ()[8] == 0 && SmartCharge.pending(sp) == 0, "and back a minute later" + car);
             t += D;
         }
 
@@ -463,6 +486,14 @@ public class SmartSim {
         check(still && ms < 500, "changes off: the screen isn't held up while the limits go back (" + ms + " ms)");
         check(f.get("TARGET_SOC_SLOW") == 160 && !FullChargeControl.left(c), "and they're back");
 
+        // resuming after a stop: the limits from before are forgotten only once the car shows them
+        sp.edit().putInt("stoppedAc", 80).putInt("stoppedDc", 90).putInt("stoppedToAc", 60).putInt("stoppedToDc", 90).apply();
+        f.put("TARGET_SOC_SLOW", 120); f.put("TARGET_SOC_QUICK", 180); HevSource.lost = 1;
+        String said = CarWriter.resume(c, "test", true);
+        check(CarWriter.stopLeft(c) && f.get("TARGET_SOC_SLOW") == 120 && said.startsWith("The car hasn't taken"), "resume: not taken, kept: " + said);
+        CarWriter.resume(c, "test", true);
+        check(!CarWriter.stopLeft(c) && f.get("TARGET_SOC_SLOW") == 160, "resume: taken the next time, then forgotten");
+
         // the car doesn't answer with its limits: nothing is forgotten, the switch waits
         FullChargeControl.state = new FullCharge();
         f.put("TARGET_SOC_SLOW", 160); Monitor.latest = snap(t, 65, true); FullChargeControl.once(c); settle();
@@ -475,6 +506,53 @@ public class SmartSim {
         check(f.get("TARGET_SOC_SLOW") == 160 && !CarWriter.allowed(c), "and a minute later it's done");
         sp.edit().putBoolean("allowChanges", true).apply();
         FullChargeControl.state = new FullCharge(); f.put("TARGET_SOC_QUICK", 160); Monitor.place = "Home";
+    }
+
+    /** the first place is Home whatever it's called: not deleted, only handed over */
+    static void homePlace(Context c) {
+        ChargePlan[] was = Plans.all(c);
+        SharedPreferences st = c.getSharedPreferences("settings", 0);
+        int at = st.getInt("fenceAt", -1); float kw = st.getFloat("smartKw", Float.NaN), rate = st.getFloat("homeRate", 0.17f);
+        int n = Plans.own(c);
+        Plans.delete(c, 0);
+        check(Plans.own(c) == n && Plans.place(c, 0).name.equals(was[0].name), "home: it can't be deleted, so the next place never becomes it unseen");
+        int k = Plans.add(c);
+        ChargePlan flat = Plans.place(c, k); flat.name = "Flat"; flat.rate = 0.21f; Plans.savePlace(c, k, flat);
+        st.edit().putInt("fenceAt", 0).putFloat("smartKw", 7).apply();
+        Plans.makeHome(c, k);
+        check(SmartCharge.home(c).equals("Flat") && Plans.place(c, 1).name.equals(was[0].name) && Plans.own(c) == n + 1 && Plans.place(c, n + 1).name.equals("Anywhere else"), "home: another place made home, the rest in order");
+        check(st.getInt("fenceAt", -1) == 1, "home: still parked at the old one: no arrival");
+        check(Math.abs(Plans.homeRate(c) - 0.21f) < 0.001f && !st.contains("smartKw"), "home: its price, and not the old one's charger");
+        Plans.makeHome(c, 1);
+        check(SmartCharge.home(c).equals(was[0].name) && Plans.place(c, 1).name.equals("Flat") && st.getInt("fenceAt", -1) == 0, "home: and back");
+        st.edit().putInt("fenceAt", n).apply();
+        Plans.delete(c, 1);
+        check(Plans.own(c) == n && st.getInt("fenceAt", -1) == n - 1, "home: another place deleted: where the car is keeps its number");
+        for (int i = 0; i < n; i++) Plans.savePlace(c, i, was[i]);
+        SharedPreferences.Editor e = st.edit().putInt("fenceAt", at).putFloat("homeRate", rate);
+        if (!Float.isNaN(kw)) e.putFloat("smartKw", kw); e.apply();
+    }
+
+    /** what a charge away from the places is logged under (an owner, 2027-01-01) */
+    static void inUse(Context c) {
+        SharedPreferences st = c.getSharedPreferences("settings", 0);
+        String was = st.getString("lastPlan", "");
+        Plans.savePreset(c, Plans.ROAD_TRIP, Plans.defaultPreset(Plans.ROAD_TRIP));
+        Snapshot s = new Snapshot(); s.targetAc = 100; s.targetDc = 100; s.raw.put("VCMS_CHGINCURRMODSTA", 1);
+        Plans.chosen(c, "Road trip");
+        String a = Plans.inUse(c, s);
+        s.targetAc = 80;   // in the car's own menu
+        check(a.equals("Road trip") && Plans.inUse(c, s).equals("Daily"), "logged under: limits changed in the car's menu, the preset that fits: " + a + ", " + Plans.inUse(c, s));
+        Plans.chosen(c, "Anywhere else");
+        check(Plans.inUse(c, s).equals("Anywhere else"), "logged under: the one chosen last, where two fit");
+        Plans.chosen(c, "Battery Conditioning setting");
+        check(Plans.inUse(c, s).equals("Anywhere else"), "logged under: never a single setting's name");
+        s.targetAc = 70; s.targetDc = 90;
+        check(Plans.inUse(c, s).isEmpty(), "logged under: nothing when none fits");
+        s.targetAc = -1;
+        check(Plans.inUse(c, s).equals("Anywhere else"), "logged under: as it was while the car hasn't said its limits");
+        Plans.resetPreset(c, Plans.ROAD_TRIP);
+        st.edit().putString("lastPlan", was).apply();
     }
 
     static void starKeys(Context c) {
@@ -495,6 +573,19 @@ public class SmartSim {
         }
         check(every && StarKey.of("com.nemesis.kilowatch.action.OPEN_ENERGY") == StarKey.ENERGY, "star keys: every choice, on both keys and held");
         StarKey.setHold(c, true, StarKey.OFF); StarKey.setWheel(c, StarKey.OFF); StarKey.setHeadUnit(c, StarKey.PORT);   // as before
+        final int[] left = { 0 };
+        Runnable was = Monitor.back;
+        Monitor.back = null;
+        check(!StarKey.leave(StarKey.ACTION_OPEN, 10000), "star keys: Kilowatch not on screen, a press opens it");
+        Monitor.back = new Runnable() { public void run() { left[0]++; } };
+        Monitor.frontAt = 10000; Monitor.page = 1;
+        check(!StarKey.leave(StarKey.ACTION_OPEN, 10100) && left[0] == 0, "star keys: the same press twice doesn't close it again");
+        check(StarKey.leave(StarKey.ACTION_OPEN, 12000) && left[0] == 1, "star keys: pressed again, back to what was there before");
+        check(!StarKey.leave(StarKey.ACTION_ENERGY, 12000), "star keys: Open Energy from another page goes to Energy");
+        Monitor.page = 4;
+        check(StarKey.leave(StarKey.ACTION_ENERGY, 12000) && left[0] == 2, "star keys: and from Energy, back");
+        check(!StarKey.leave(StarKey.ACTION, 12000) && !StarKey.leave(StarKey.ACTION_PORT, 12000) && left[0] == 2, "star keys: the others do what they always do");
+        Monitor.back = was;
         com.hkmc.mode.IModeManager.Stub.asInterface(null).setKey(5, "com.hkmc.intent.action.MAP_SHORTCUT");
         StarKey.setWheel(c, StarKey.PORT); StarKey.setWheel(c, StarKey.PRECONDITION); StarKey.setWheel(c, StarKey.OFF);
         check("com.hkmc.intent.action.MAP_SHORTCUT".equals(p.get(wheel)), "star keys: off, back to the car's own choice");
@@ -598,7 +689,7 @@ public class SmartSim {
         s.driveW = 18000; s.climateW = 1500; s.electronicsW = 300; s.heaterW = 0; s.coolW = 0;
         w = x.call("ccnc.widget", "energy", null);
         check("20 kW".equals(w.getString("value")) && "Climate 1.5 kW".equals(w.getString("line2")), "ccNC: energy: " + w.m);
-        String[] kw = { "8100", "9.9 kW", "", "8240", "10 kW", "", "118200", "120 kW", "", "-10240", "8.4 kW", "Recovering", "-61800", "60 kW", "Recovering" };
+        String[] kw = { "0", "1.8 kW", "", "8240", "10 kW", "", "118200", "120 kW", "", "-10240", "8 kW", "Recovering", "-61800", "60 kW", "Recovering" };
         for (int i = 0; i < kw.length; i += 3) {   // what a narrow tile on Home has room for
             s.driveW = Integer.parseInt(kw[i]);
             w = x.call("ccnc.widget", "energy", null);
@@ -880,6 +971,8 @@ public class SmartSim {
         StarKey.Mod.is = StarKey.Mod.NO;
         starMod(c);
         starKeys(c);
+        homePlace(c);
+        inUse(c);
         changesOff(c, sp, t + 40 * D);
         stopStart(c, sp);
         carPower(c, sp);

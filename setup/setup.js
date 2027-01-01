@@ -160,7 +160,7 @@
   var SETTINGS = {
     smartOn: ['B', false], smartFloor: ['I', 30], smartEnough: ['B', false], smartExtra: ['I', 20], smartWarm: ['B', false], smartWarmBelow: ['I', 10], smartWarmTemp: ['I', -1], smartKw: ['F', null],
     chargeEndPopup: ['B', true], plugReminder: ['B', false], plugBelow: ['I', 50], openAtHome: ['B', false], openOnPlug: ['B', false], costAsk: ['B', true],
-    packOwn: ['F', null], driveLog: ['B', true],
+    keepConditioning: ['B', false], packOwn: ['F', null], driveLog: ['B', true],
     mqttHost: ['S', ''], mqttPort: ['I', 1883], mqttUser: ['S', ''], mqttTopic: ['S', 'kilowatch'], mqttEvery: ['I', 60]
   };
 
@@ -208,6 +208,11 @@
     return s;
   }
 
+  /** another place as Home: the first one, as in the app (Plans.makeHome) */
+  function makeHome(s, i) {
+    s.places.unshift(s.places.splice(i, 1)[0]);
+  }
+
   /** the setup as a backup's files: [[name, bytes]] */
   function write(s, now) {
     var enc = new TextEncoder(), home = s.places[0], l = [];
@@ -232,6 +237,7 @@
     if (all.some(function (p) { return p.winter.on; })) what.push('winter prices');
     if (all.some(function (p) { return p.hours.on && p.hours.holidays || p.winter.on && p.winter.hours.on && p.winter.hours.holidays; })) what.push('holidays');
     if (setting(s, 'openAtHome')) what.push('opening at home');
+    if (setting(s, 'keepConditioning')) what.push('keeping Battery Conditioning on');
     if (s.settings.costAsk === false) what.push('not asking what a charge costs');
     return { version: what.length ? '0.2.3' : '0.2.0', what: what };
   }
@@ -363,6 +369,6 @@
 
   root.Setup = { MAX_OWN: MAX_OWN, MAX_TIMES: MAX_TIMES, CANADA: CANADA, DAYS: DAYS, MONTHS: MONTHS, LONG: LONG, US: US, CA: CA, US_USUAL: US_USUAL, CA_USUAL: CA_USUAL,
     fresh: fresh, plan: plan, place: place, preset: preset, departure: departure, time: time, hours: hours, priceAt: priceAt, cheapest: cheapest,
-    SETTINGS: SETTINGS, setting: setting, needs: needs, older: older, point: point, hasSpot: hasSpot, meters: meters, overlaps: overlaps,
+    SETTINGS: SETTINGS, setting: setting, needs: needs, makeHome: makeHome, older: older, point: point, hasSpot: hasSpot, meters: meters, overlaps: overlaps,
     encodePlan: encodePlan, decodePlan: decodePlan, read: read, write: write, zip: zip, unzip: unzip, fileName: fileName, clock: clock, typed: typed, money: money };
 })(typeof module === 'object' && module.exports ? module.exports : window);

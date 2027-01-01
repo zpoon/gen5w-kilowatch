@@ -103,6 +103,8 @@ public class BackupSim {
         java.nio.file.Files.write(new File(usb, Backups.FOLDER + "/kilowatch-20990101-000000.zip").toPath(), "PK nothing".getBytes());
         Backups.found = null;
         Backups.fromUsb(c); until("done", IDLE); check(Backups.found != null && Backups.found.count(Drives.LOG) == 95, "the newest is damaged: the one before it");
+        f = Backups.found; Backups.step(-1); until("done", IDLE); check(Backups.found == f && Backups.stuck != null && Backups.stuck.startsWith("Couldn't open a newer one: not a Kilowatch backup"), "newer, but damaged: " + Backups.stuck);
+        check(!Backups.more(1) && Backups.several(), "none older");
         l[0].delete(); Backups.found = null;
         Backups.fromUsb(c); until("done", IDLE); check(Backups.found == null && Backups.said.startsWith("That didn't work: not a Kilowatch backup"), "only a damaged one: " + Backups.said);
 
@@ -115,14 +117,32 @@ public class BackupSim {
         check(sql(db, "SELECT data FROM drives ORDER BY start DESC LIMIT 1").contains("vs_usual"), "compared with the usual");
         String page = sql(db, "SELECT status FROM cars");
         check(page.contains("\"month_cost\"") && !page.contains("41.25"), "the status, with no position");
-        byte[] got = Cloud.newestBackup(c);
+        byte[] got = Cloud.backup(c, Cloud.backups(c).get(0));
         Backup sv = Backup.read(got);
         check(sv.count(Drives.LOG) == 95 && sv.places() == 3 && !sv.settings.toString().contains("41.25"), "the server's backup has no position");
         // an old car's, on a new one
         Cloud.unlink(c); Thread.sleep(500); fresh();
+        set().edit().putBoolean("odoKm", true).putInt("smartFloor", 30).apply();
+        String kept = sql(db, "SELECT count(*) FROM backups");
         link(base, db);
+        new Cloud(c).extras(base, set().getString("cloudToken", "")); Thread.sleep(500);
+        check(Backups.make(c) != null && sql(db, "SELECT count(*) FROM backups").equals(kept), "nothing logged yet: its empty backup doesn't get in front of the old one");
         Backups.fromServer(c); until("done", IDLE); check(Backups.found != null && Backups.foundOn.equals("your server"), "a newly linked car finds it: " + Backups.said);
         did = Backups.put(c, Backups.found, true); check(did.startsWith("Added 95 charges and 95 drives"), did);
+        new Cloud(c).extras(base, set().getString("cloudToken", ""));
+        check(Integer.parseInt(sql(db, "SELECT count(*) FROM backups")) > Integer.parseInt(kept), "and its own go from then on");
+        // reset, and a drive logged before restoring: its own backup is the newest, the old one is still there to choose
+        Cloud.unlink(c); Thread.sleep(500); fresh(); drive(1);
+        set().edit().putBoolean("odoKm", true).apply();
+        link(base, db);
+        until("its own backup went", new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return p.getLong("cloudBackupAt", 0) > 0; } });
+        Backups.fromServer(c); until("done", IDLE);
+        check(Backups.found != null && Backups.found.count(Drives.LOG) == 1 && !Backups.more(-1) && Backups.more(1), "the newest is offered first");
+        Backups.step(1); until("done", IDLE); check(Backups.found.count(Drives.LOG) == 95 && Backups.more(-1), "Older: the one from before the reset");
+        Backups.step(-1); until("done", IDLE); check(Backups.found.count(Drives.LOG) == 1, "and Newer, back again");
+        Backups.step(1); Backups.found = null; until("done", IDLE); check(Backups.found == null, "cancelled while one is opening: it stays away");
+        Backups.fromServer(c); until("done", IDLE); Backups.step(1); until("done", IDLE);
+        did = Backups.put(c, Backups.found, true); check(did.startsWith("Added 94 charges and 94 drives"), did);
         // deleting drives reaches the server
         Monitor.drives.forget();
         set().edit().putBoolean("cloudForget", true).putLong("cloudBackupAt", 0).apply();

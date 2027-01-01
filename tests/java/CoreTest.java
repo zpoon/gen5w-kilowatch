@@ -367,7 +367,24 @@ public class CoreTest {
         check(pc.step(cold, 900000) == 'x' && pc.phase == Precondition.Phase.OFF, "precondition: the car stops: off, stop sent");
         pc = new Precondition();
         pc.toggle(cold, st, 0);
-        check(pc.step(cold, Precondition.CONFIRM_MS + 1) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: no confirmation in 2 minutes: cancel");
+        long two = Precondition.CONFIRM_MS + 1;
+        check(pc.step(cold, two) == 's' && pc.attempt == 2 && pc.status(cold, two).contains("try 2 of 3"), "precondition: no confirmation in 2 minutes: asked again, says so");
+        check(pc.step(cold, two + 5000) == 'k' && pc.step(cold, 2 * two) == 's' && pc.step(cold, 3 * two) == 'x' && pc.phase == Precondition.Phase.STOPPING && pc.note.contains("3 tries"),
+            "precondition: three tries, then cancel");
+        pc = new Precondition(); pc.toggle(cold, st, 0); pc.step(cold, two);
+        check(pc.step(warming, two + 70000) == 'k' && pc.phase == Precondition.Phase.ON, "precondition: the second try taken: on");
+        pc = new Precondition(); pc.toggle(cold, st, 0); pc.step(cold, two); pc.toggle(cold, st, two + 9000);
+        check(pc.phase == Precondition.Phase.STOPPING && pc.step(cold, 3 * two) == 0 && pc.phase == Precondition.Phase.OFF, "precondition: cancelled between tries: never asked again");
+        check(pc.toggle(cold, st, 4 * two) == 's' && pc.attempt == 1, "precondition: the next tap starts from the first try");
+        pc = new Precondition(); pc.toggle(cold, st, 0);
+        Snapshot grew = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 22), 0);
+        check(pc.step(grew, two) == 'x' && pc.note.contains("already warm"), "precondition: warm by the time it would ask again: cancel, says why");
+        Snapshot unset = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 1).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 2), 0);
+        pc = new Precondition(); pc.step(unset, 1000); pc.step(cold, 2000);
+        check(pc.toggle(cold, st, 3000) == 0 && pc.shownOn(cold) && pc.step(cold, 4000) == 0 && pc.step(cold, 7000) == 's' && pc.attempt == 1,
+            "precondition: the setting only just on: waits for it to settle, then asks");
+        pc = new Precondition(); pc.step(unset, 1000); pc.step(cold, 2000); pc.toggle(cold, st, 3000);
+        check(pc.toggle(cold, st, 4000) == 'x' && pc.step(cold, 9000) == 0, "precondition: cancelled while it waits: never asked");
         check(new Precondition().suggest(cold) && new Precondition().status(cold, 0).startsWith("Cold: warm it"), "precondition: suggested on a cold battery, car on");
         Snapshot mild = Decoder.decode(driving().set("EV_BATTERYCONDITIONING", 2).set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 15), 0);
         check(!new Precondition().suggest(mild), "precondition: not suggested at 15 C");
@@ -385,7 +402,7 @@ public class CoreTest {
         check(pc.step(settingOff, 3000) == 'x' && pc.note.contains("turned off"), "precondition: the setting turned off: cancel");
         pc = new Precondition(); pc.confirmMs = Precondition.CONFIRM_EV6_MS;
         pc.toggle(cold, st, 0);
-        check(pc.step(cold, Precondition.CONFIRM_MS + 5000) == 'k' && pc.step(cold, Precondition.CONFIRM_EV6_MS + 1) == 'x', "precondition: an EV6 gets five minutes");
+        check(pc.step(cold, Precondition.CONFIRM_MS + 5000) == 'k' && pc.step(cold, Precondition.CONFIRM_EV6_MS + 1) == 's', "precondition: an EV6 gets five minutes a try");
         pc = new Precondition();
         pc.toggle(cold, st, 0);
         check(pc.toggle(warming, st, 9000) == 'x' && pc.phase == Precondition.Phase.STOPPING, "precondition: switched off by the owner: cancel");
@@ -1371,6 +1388,33 @@ public class CoreTest {
         check(z.regenWh == 420 && Float.isNaN(Decoder.decode(driving().set("HEV_CANDB_GEN", 2).set("MCU_MG1GENPOWER_WH", 65535), 0).regenWh), "regen: 65535 is no reading");
     }
 
+    /** HMG-API's review of 0.2.3 */
+    static void review() {
+        Calm q = new Calm();
+        check(!q.step(false, 1, 0) && !q.step(true, 1, 1000) && !q.step(true, 1, 60000), "calm: not in the first minute");
+        check(q.step(true, 1, 61000) && !q.step(true, 0, 62000) && !q.step(true, 0, 100000) && !q.step(true, 1, 110000) && q.step(true, 1, 170000), "calm: a minute after each change of gear");
+        check(!q.step(false, 1, 171000) && !q.step(true, 1, 172000) && !new Calm().step(true, null, 5), "calm: again after the car was off");
+
+        Backup b = new Backup();
+        b.set("settings", "smartFloor", "30"); b.set("settings", "smartOn", 1); b.set("settings", "homeRate", 1); b.set("settings", "carColor", true); b.set("plans", "placeCount", "2"); b.set("plans", "place0", 5);
+        check(b.settings.isEmpty(), "backup: a setting of another type is left out: " + b.settings);
+        b.set("settings", "smartFloor", 30); b.set("settings", "costAsk", false); b.set("settings", "homeRate", 0.1f); b.set("settings", "carColor", "x"); b.set("settings", "wheelHold", 2); b.set("plans", "placeCount", 2); b.set("plans", "placeElse", "y");
+        check(b.settings.get("settings").size() == 5 && b.settings.get("plans").size() == 2, "backup: the right ones stay");
+
+        Chargers k = new Chargers(); k.set(1, 1, false, 2.5f, true, 1);
+        Sessions.Session x = new Sessions.Session(); x.start = 1000; x.end = 9 * 3600000L; x.kind = "ac"; x.estimated = true; CostAsk a = new CostAsk();
+        check(a.step(x, true, 1, 1, k, true, x.end) == CostAsk.ASK && Float.isNaN(a.hourly), "ask: an hourly price isn't used for a charge while the head unit was off");
+    }
+
+    /** an Ioniq 6 owner's charge, 2026-12-29: $0.11 typed, $0.13 shown */
+    static void priceShown() {
+        Sessions.Session x = new Sessions.Session(); x.kwh = 29.8f; x.wallKwh = 33.5f; x.cost = 33.5f * 0.11f;
+        check(Math.abs(x.each() - 0.11f) < 0.0001f, "price per kWh: the one typed in, losses or not");
+        Sessions.Session d = new Sessions.Session(); d.kwh = 40; d.cost = 20;
+        check(d.each() == 0.5f && Float.isNaN(new Sessions.Session().each()), "price per kWh: a fast charge; nothing charged");
+        check(Math.abs(Sessions.paid(java.util.Arrays.asList(d, x), 30) - 0.11f) < 0.0001f && Float.isNaN(Sessions.paid(new java.util.ArrayList<Sessions.Session>(), 30)), "price per kWh: the usual, from the last ones");
+    }
+
     /** backups: what gets in, what comes back, and what happens to a log that isn't empty */
     static void backup() {
         java.util.Random q = new java.util.Random(9);
@@ -1620,6 +1664,23 @@ public class CoreTest {
         check(Power.top(0, 4.3f, 0.5f) == 4.5f && Power.top(4.5f, 4.45f, 0.5f) == 4.5f && Power.top(4.5f, 4.1f, 0.5f) == 4.5f && Power.top(4.5f, 3.9f, 0.5f) == 4.5f
             && Power.top(4.5f, 3.4f, 0.5f) == 3.5f && Power.top(4.5f, 4.6f, 0.5f) == 5, "energy page: the efficiency chart's top stays put for small changes");
         check(Power.scale(21, 39)[0] == 50 && Power.scale(21, 39)[1] == -50 && Power.scale(0, 0)[0] == 2 && Power.scale(0, 0)[1] == 0, "energy page: the chart's scale");
+        {   // a kick of one reading among many: the peak is that reading, not the average around it, for ten minutes
+            Power q = new Power(); long now = t0; Ride ride = new Ride();
+            for (int i = 0; i < 300; i++) {
+                now = t0 + i * 1000L;
+                Snapshot one = Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", i == 100 ? 100 : 10), now);
+                one.carOn = true; one.odoKm = 1000;
+                q.add(one); ride.update(one, 50);
+            }
+            float highest = 0; for (float[] o : q.points(now)) highest = Math.max(highest, o[5]);
+            check(q.peak(now) >= 100 && q.peak(now) < 103 && highest < 30 && ride.peak() == q.peak(now), "energy page: the peak is the highest reading: " + q.peak(now) + ", the line's " + highest);
+            check(q.peak(t0 + 100000L + Power.WINDOW_MS + 10000) < 20, "energy page: and forgotten after ten minutes");
+            Snapshot one = Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", 25), now); int fast = Power.decimals(one);
+            check(fast == 0 && Power.decimals(Decoder.decode(d.set("MCU_MG2PWRAVNKWVAL", 0), now)) == 1, "energy page: tenths only while the motors do nothing");
+            boolean fits = true;
+            for (float span : new float[] { 2, 4.5f, 10, 20, 40, 55, 100, 150, 700 }) { float g = Power.grid(96 / span, 30); fits &= g * 96 / span >= 30 && span / g >= 0.9f; }
+            check(fits && Power.grid(96 / 50f, 30) == 20 && Power.grid(96 / 100f, 30) == 50, "energy page: grid lines at round numbers, with room for each");
+        }
         {   // the chart's past stays as it was: only the point under way changes, and it all slides left
             Power q = new Power();
             java.util.Map<Long, Float> seen = new java.util.HashMap<Long, Float>();
@@ -2610,7 +2671,7 @@ public class CoreTest {
         check(set.contains("setVCMSCurrent") && !set.contains("setOBCCurrent"), "current: the command the car's EV app uses on these cars");
         added();
         readyBy();
-        backup();
+        backup(); review(); priceShown();
         limitUnits();
         odometer();
         odometerFix();

@@ -43,6 +43,7 @@ public final class CostAsk {
         if (x.priced()) return NOTHING;
         rate = known.rate(la, lo, x.fast());
         hourly = known.hourly(la, lo, x.fast());
+        if (x.estimated) hourly = Float.NaN;   // how long it charged while the head unit was off isn't known, only how long that was
         if (!Float.isNaN(rate) || !Float.isNaN(hourly)) return KNOWN;
         if (!on) return NOTHING;
         asking = x.start;

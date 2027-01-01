@@ -240,6 +240,14 @@ public final class Preview {
         PrecondControl.state.startC = -2; PrecondControl.state.lastC = 3;   // warmed from -2 C to 3 C in 9 minutes
         PrecondControl.state.startAt = 0; PrecondControl.state.lastAt = PrecondControl.state.seenAt = 9 * 60000; PrecondControl.state.firstC = -1; PrecondControl.state.firstAt = 3 * 60000;
         shot(v, out, "12-conditioning"); { boolean hw0 = android.graphics.Canvas.hardware; android.graphics.Canvas.hardware = true; shot(v, out, "12-conditioning-hw"); android.graphics.Canvas.hardware = hw0; }
+        {   // the car hasn't confirmed the first start: asked again
+            com.nemesis.kilowatch.core.Snapshot warming = Monitor.latest;
+            Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("CHARGING_INTEGRATED_REM_TIME", 0).set("STD_CHA", 0).set("EV_RDY", 1).set("EV_BATTERYCONDITIONING", 2)
+                .set("BCM_BATTCONDINDSTA", 0).set("XEV_MIN_BATT_TEMP", 3), now);
+            PrecondControl.state.phase = com.nemesis.kilowatch.core.Precondition.Phase.STARTING; PrecondControl.state.attempt = 2;
+            shot(v, out, "12b-asking-again");
+            PrecondControl.state.phase = com.nemesis.kilowatch.core.Precondition.Phase.OFF; PrecondControl.state.attempt = 1; Monitor.latest = warming;
+        }
         if (System.getProperty("kw.anim") != null) {   // frames of the warming animation (tools/preview/run.sh anim)
             File fr = new File(out, "anim");
             fr.mkdirs();
@@ -350,7 +358,7 @@ public final class Preview {
             .set("MICOM_GEAR_P", 0).set("BCM_CDM_STATE", 1), now);
         shot(v, out, "14c-charge-port-open-not-in-park");
         say("release notes: this version's, or the list for a test build", WhatsNew.link("0.2.3").endsWith("/releases/tag/v0.2.3") && WhatsNew.link("0.2.3-beta.365").endsWith("/releases") && WhatsNew.link("?").endsWith("/releases"));
-        v.newsVersion = "0.2.3-beta.367"; v.newsDue = true; shot(v, out, "15b-whats-new-beta"); v.newsQr = null; v.newsVersion = "0.2.3"; shot(v, out, "15-whats-new"); v.newsDue = false; v.newsVersion = null; v.newsQr = null;
+        v.newsVersion = "0.2.4-beta.400"; v.newsDue = true; shot(v, out, "15b-whats-new-beta"); v.newsQr = null; v.newsVersion = "0.2.4"; shot(v, out, "15-whats-new"); v.newsDue = false; v.newsVersion = null; v.newsQr = null;
         Monitor.latest = Decoder.decode(ac(), now);
         Monitor.notice = keep;
         v.page = 1; shot(v, out, "2-plan");
@@ -418,7 +426,15 @@ public final class Preview {
         }
         // Home's cost: $0.14/kWh, free 9 AM-5 PM every day (solar)
         w = Plans.place(ctx, 0); w.tou.on = true; w.tou.start = 9 * 60; w.tou.end = 17 * 60; w.tou.rate = 0; Plans.savePlace(ctx, 0, w);
-        tap(v, 300, 116 + 20);   // Home
+        {   // the first place is Home whatever it's called; another can take over
+            ChargePlan h = Plans.place(ctx, 0), q = Plans.place(ctx, 0); q.name = "Apartment"; Plans.savePlace(ctx, 0, q);
+            tap(v, 300, 116 + 62 + 20); tap(v, 300, 116 + 20); shot(v, out, "5u-home-other-name");
+            tap(v, 300, 116 + 62 + 20); shot(v, out, "5v-set-as-home");
+            String second = Plans.place(ctx, 1).name;
+            tapOn(v, "Set as home"); say("another place made home", Plans.place(ctx, 0).name.equals(second) && Plans.place(ctx, 1).name.equals("Apartment"));
+            Plans.makeHome(ctx, 1); Plans.savePlace(ctx, 0, h);
+        }
+        tap(v, 300, 116 + 62 + 20); tap(v, 300, 116 + 20);   // Home
         shot(v, out, "5c-home-cost");
         v.costEdit = true; shot(v, out, "5d-cost-sheet"); v.costEdit = false;
         {   // the hours typed for the cost, used to charge in
@@ -472,6 +488,7 @@ public final class Preview {
         tapOn(v, "Plug-in reminder"); say("a switch's whole row works", v.getContext().getSharedPreferences("settings", 0).getBoolean("plugReminder", false) != remWas);
         tapOn(v, "Plug-in reminder"); v.section = 0; v.page = 2;
         tap(v, 1200, 150); shot(v, out, "7-session");
+        { Snapshot km = Monitor.latest; boolean mi = km.miles; km.miles = false; shot(v, out, "7-session-km"); km.miles = mi; }
         v.session = null; tap(v, 1200, 208); shot(v, out, "7b-session-time-of-use");
         v.session = null;
         // six months of earlier charges with the odometer and outside temperature: the efficiency chart
@@ -499,6 +516,9 @@ public final class Preview {
             if (all != null) fs.write(Sessions.LOG, fs.read(Sessions.LOG) + all);
             Monitor.sessions.reload();   // written from outside
             tap(v, 460, 404); shot(v, out, "6b-history-efficiency");
+            tap(v, 230, 404); tap(v, 417, 520); shot(v, out, "6d-history-month");   // two months back
+            say("a month tapped: its totals, and the list from there", v.monthBack == 2);
+            tap(v, 417 + 2 * 74, 520); say("and this month again", v.monthBack == 0);
             tap(v, 370, 404);
         }
         v.page = 3;
@@ -761,6 +781,12 @@ public final class Preview {
                 Backups.said = "Added 12 charges and 41 drives. Places and settings are back."; shot(v, out, "23b-backup-server");
                 Cloud.backupState = "Your server is an older version: update it for drives and backups."; shot(v, out, "23c-backup-old-server"); Cloud.backupState = "";
                 Backups.foundOn = "USB drive"; Backups.found = Backups.make(ctx); shot(v, out, "23d-restore"); Backups.found.needs = "9.9.9"; ctx.packages = new android.content.pm.PackageManager(); shot(v, out, "23e-restore-newer"); ctx.packages = null; Backups.found.needs = ""; v.height = 637; shot(v, out, "tb-restore"); v.height = 720;
+                final byte[] zip; try { zip = Backups.found.zip(); } catch (java.io.IOException e) { throw new RuntimeException(e); }
+                Backups.foundOn = "your server"; Backups.shelf = new Backups.Shelf() { public int size() { return 3; } public byte[] get(int i) { return zip; } };
+                shot(v, out, "23f-restore-several"); v.height = 637; shot(v, out, "tb-restore-several"); v.height = 720;
+                { com.nemesis.kilowatch.core.Backup one = Backups.found; tap(v, 1392, 200); for (int i = 0; i < 100 && Backups.found == one; i++) try { Thread.sleep(20); } catch (InterruptedException e) { }
+                    say("Older opens another", Backups.found != one); }
+                Backups.stuck = "Couldn't open an older one: your server answered with error 500."; shot(v, out, "23g-restore-stuck"); Backups.stuck = null; Backups.shelf = null;
                 tap(v, 559, 534); say("Cancel leaves everything", Backups.found == null);
                 sp.edit().putString("cloudToken", tk).putBoolean("odoKm", ok).remove("cloudBackupAt").apply(); Backups.said = null; }
             v.section = 6;

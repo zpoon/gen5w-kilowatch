@@ -31,7 +31,7 @@ function plan(name) {
         s.places = Array.from({ length: rnd(S.MAX_OWN + 1) }, (_, i) => plan(['Home', 'Mom\u2019s | caf\u00e9', 'Work\\n', 'Gym'][i] || 'Place ' + (i + 1)));
         s.places.forEach(p => { if (rnd(2)) { p.lat = (rnd(180) - 90 + 0.123456).toFixed(6); p.lon = (rnd(360) - 180 + 0.654321).toFixed(6); p.radius = 50 + 50 * rnd(20); } });
         s.elsewhere = plan('Anywhere else'); s.publicRate = 0.56; s.presets[2].ac = 70;
-        s.settings = { smartOn: true, smartFloor: 45, smartKw: 9.6, mqttHost: 'home|x', mqttPort: 1883, costAsk: false };
+        s.settings = { smartOn: true, smartFloor: 45, smartKw: 9.6, mqttHost: 'home|x', mqttPort: 1883, costAsk: false, keepConditioning: true };
       }
       const now = new Date(2026, 11, 30, 9, 0, 0), files = S.write(s, now);
       fs.writeFileSync(path.join(dir, n + '.zip'), flat(S.zip(files, now)));
@@ -60,6 +60,9 @@ function plan(name) {
     const both = Object.assign(S.fresh(), { places: [one, two] });
     if (Math.abs(S.meters({ lat: 40.7128, lon: -74.006 }, { lat: 40.7155, lon: -74.006 }) - 300.2) > 1 || S.overlaps(both, one).length) { console.log('FAIL 300 m apart'); process.exit(1); }
     two.radius = 200; if (S.overlaps(both, one)[0] !== two) { console.log('FAIL overlapping places'); process.exit(1); }
+    const h = S.fresh(); h.places.push(S.place(2));
+    S.makeHome(h, 2);
+    if (h.places.map(p => p.name).join() !== 'Place 3,Home,Work') { console.log('FAIL set as home'); process.exit(1); }
     if (S.needs(S.fresh()).version !== '0.2.0' || S.older('0.2.3-beta.9', '0.2.3') || !S.older('0.2.2', '0.2.3') || S.older('0.10.0', '0.2.3')) { console.log('FAIL versions'); process.exit(1); }
     console.log('ok   positions from coordinates and map links, overlaps and versions');
     console.log('ok   the page refuses other files, and reads prices as the app does');

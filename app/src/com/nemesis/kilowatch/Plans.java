@@ -11,6 +11,9 @@ import com.nemesis.kilowatch.core.ChargePlan;
  * added and deleted on the places page), then "Anywhere else" always last, the one sent on
  * plug-in away from every saved spot (Geofence). Each place can have its own charging cost.
  *
+ * The first place is Home, whatever it's called: Smart charging holds back there, other AC places without a price go by its, and it can open
+ * Kilowatch on arrival. So it can't be deleted, which made the next place Home unseen; another can be made Home (makeHome).
+ *
  * Saved as "place<i>" for the owner's places (count in "placeCount") and "placeElse".
  * Before several places, "Anywhere else" was "place2" with a fixed count of 2: moved once.
  */
@@ -107,22 +110,46 @@ final class Plans {
         int n = own(c);
         if (n >= MAX_OWN) return -1;
         ChargePlan p = new ChargePlan();
-        p.name = "Place " + (n + 1);
+        p.name = n == 0 ? "Home" : "Place " + (n + 1);
         p.acLimit = 80; p.dcLimit = 100; p.current = 0;
         prefs(c).edit().putString("place" + n, p.encode()).putInt("placeCount", n + 1).apply();
         listVersion++;
         return n;
     }
 
-    /** deletes one of the owner's places ("Anywhere else" stays) */
+    /** the place that's Home */
+    static boolean isHome(Context c, int i) { return i == 0 && own(c) > 0; }
+
+    /** makes another of the owner's places Home: it becomes the first, the rest keep their order */
+    static void makeHome(Context c, int i) {
+        if (i <= 0 || i >= own(c)) return;
+        ChargePlan h = place(c, i);
+        SharedPreferences.Editor e = prefs(c).edit();
+        for (int k = i; k > 0; k--) e.putString("place" + k, place(c, k - 1).encode());
+        e.putString("place0", h.encode()).apply();
+        SharedPreferences s = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        s.edit().remove("smartKw").apply();   // the other one's charger
+        int at = s.getInt("fenceAt", -1);
+        moved(c, at == i ? 0 : at >= 0 && at < i ? at + 1 : at);
+        savePlace(c, 0, h);   // its price, for everything that goes by it
+        CarWriter.log(c, "places: another one is home now");
+    }
+
+    /** the list changed, the car didn't: where it is now is at this number, so it's no arrival, which would send that place's settings */
+    private static void moved(Context c, int at) {
+        c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("fenceAt", at).apply();
+        listVersion++;
+    }
+
+    /** deletes one of the owner's places (Home and "Anywhere else" stay) */
     static void delete(Context c, int i) {
         int n = own(c);
-        if (i < 0 || i >= n) return;
+        if (i <= 0 || i >= n) return;
         SharedPreferences.Editor e = prefs(c).edit();
         for (int k = i; k < n - 1; k++) e.putString("place" + k, place(c, k + 1).encode());
         e.remove("place" + (n - 1)).putInt("placeCount", n - 1).apply();
-        c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("fenceAt", -1).apply();
-        listVersion++;
+        int at = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("fenceAt", -1);
+        moved(c, at == i ? -1 : at > i ? at - 1 : at);
     }
 
     /** DC at 100 % except Battery care, here and in the places below: a fast charge that stops at a lower limit while still plugged in can cost idle fees (owner, 2026-12-23) */
@@ -162,6 +189,31 @@ final class Plans {
         e.commit();
         return s;
     }
+
+    /** a preset or a place was chosen, whether or not the car had its settings already */
+    static void chosen(Context c, String name) {
+        boolean ours = false;
+        for (int i = 0; i < PRESETS; i++) ours |= preset(c, i).name.equals(name);
+        for (ChargePlan p : all(c)) ours |= p.name.equals(name);
+        if (ours) c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("lastPlan", name).apply();   // not a single setting's name
+    }
+
+    /**
+     * What a charge away from the places is logged under: the last one chosen while the car still has its settings, else the preset
+     * that fits them, else nothing. The limits changed in the car's own menu left it at the old one for good (an owner, 2027-01-01).
+     */
+    static String inUse(Context c, com.nemesis.kilowatch.core.Snapshot s) {
+        String last = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("lastPlan", "");
+        ChargePlan car = ChargePlan.fromCar(s);
+        if (last == null) last = "";
+        if (s.asleep || car.acLimit <= 0 || car.dcLimit <= 0 || CarWriter.stopLeft(c) || FullChargeControl.left(c) || SmartCharge.holding(c)) return last;   // not read, or ours for now
+        for (int i = 0; i < PRESETS; i++) if (preset(c, i).name.equals(last) && fits(car, preset(c, i))) return last;
+        for (ChargePlan p : all(c)) if (p.name.equals(last) && fits(car, p)) return last;
+        for (int i : shown(c)) if (fits(car, preset(c, i))) return preset(c, i).name;
+        return "";
+    }
+
+    private static boolean fits(ChargePlan car, ChargePlan p) { return com.nemesis.kilowatch.core.Changes.between(car, p).none(); }
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("plans", Context.MODE_PRIVATE);

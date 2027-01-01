@@ -10,8 +10,8 @@ package com.nemesis.kilowatch.core;
  * paytondev's Launchpad sends them (Starter, in the app: PrecondControl). Starts only with the
  * car READY and not in utility mode, Battery conditioning on, the indicator off, the battery
  * under WARM_C and not under MIN_SOC; kept
- * alive every KEEP_MS; cancelled when the owner switches it off, when the indicator hasn't
- * come on within confirmMs, when the car stops conditioning, is switched off (not READY) or
+ * alive every KEEP_MS; asked again when the indicator hasn't come on within confirmMs (tries times in all: the car can
+ * refuse one and take the next); cancelled when the owner switches it off, when the last try isn't confirmed either, when the car stops conditioning, is switched off (not READY) or
  * the setting is turned off.
  */
 public final class Precondition {
@@ -28,15 +28,23 @@ public final class Precondition {
     public static final int WARM_C = 21;
     /** at or below about this the car won't heat it (Ioniq5_CAN's manual: "higher than 20 %"); at 20 the car decides */
     public static final float MIN_SOC = 20;
-    /** a request the car hasn't confirmed by then is given up (the indicator didn't come on) */
+    /** how long a try gets (the indicator comes on after 60 to 90 s): not less, as asking again could interrupt a start the car has taken */
     public static final long CONFIRM_MS = 2 * 60000L;
-    /** the EV6 takes longer to confirm (Launchpad: five minutes) */
+    /** the EV6 takes longer to confirm (Launchpad: five minutes), so it gets fewer tries */
     public static final long CONFIRM_EV6_MS = 5 * 60000L;
     /** how often the request is refreshed while it runs (the route distance and time) */
     public static final long KEEP_MS = 5000;
 
+    public static final int TRIES = 3, TRIES_EV6 = 2;
+    /** the car refuses a start for a few seconds after its setting is turned on (L1Z3's WiCAN firmware waits 3 s) */
+    static final long SETTLE_MS = 5000;
+
     public long confirmMs = CONFIRM_MS;
-    private long lastKeep;
+    public int tries = TRIES;
+    /** which try is under way, from 1; 0: the first is waiting for the setting to settle */
+    public int attempt = 1;
+    private long lastKeep, settingAt;
+    private boolean settingOff;
 
     /** while warming: the battery temperature it started at, and the latest change (whole C) */
     public int startC = Integer.MIN_VALUE, lastC = Integer.MIN_VALUE;
@@ -66,6 +74,11 @@ public final class Precondition {
         if (!s.conditioning) return "Turn the Battery Conditioning setting on in Plan first.";
         if (s.condActive < 0) return "The car isn't reporting its conditioning status.";
         if (s.condActive == 1) return null;   // already running: the switch just shows it
+        return cant(s);
+    }
+
+    /** why the car itself wouldn't heat it now, or null */
+    private static String cant(Snapshot s) {
         if (s.battTempC != Integer.MIN_VALUE && s.battTempC >= WARM_C) return "The battery is already warm; the car won't heat it.";
         if (s.soc < MIN_SOC) return "The battery is below 20%; the car won't heat it.";   // no reading (NaN): the car decides
         if (s.utility) return "The car won't heat the battery in utility mode.";
@@ -91,6 +104,7 @@ public final class Precondition {
     /** one step with a new reading; returns what to send next: 's'tart, 'k'eep alive, 'x' stop, or 0 */
     public char step(Snapshot s, long now) {
         track(s, now);
+        setting(s, now);
         boolean on = running(s);
         if ((phase == Phase.STARTING || phase == Phase.ON) && s != null) {
             if (!s.carOn) { set(Phase.STOPPING, now, "The car was switched off: conditioning cancelled."); return 'x'; }
@@ -99,8 +113,14 @@ public final class Precondition {
         switch (phase) {
             case STARTING:
                 if (on) { set(Phase.ON, now, ""); return keep(now); }
+                if (attempt == 0) {
+                    if (settling(now)) return 0;
+                    return send(now, 1);
+                }
                 if (now - since > confirmMs) {
-                    set(Phase.STOPPING, now, "The car didn't start conditioning within " + confirmMs / 60000 + " minutes.");
+                    String why = s == null ? null : cant(s);   // it can have warmed up, or run low, in the meantime
+                    if (why == null && attempt < tries) return send(now, attempt + 1);
+                    set(Phase.STOPPING, now, why != null ? why : "The car didn't start warming the battery after " + attempt + " tries.");
                     return 'x';
                 }
                 return keep(now);
@@ -122,9 +142,25 @@ public final class Precondition {
         if (why != null) { note = why; return 0; }
         if (running(s)) { note = "The car is already conditioning."; return 0; }
         set(Phase.STARTING, now, "");
-        lastKeep = now;
+        setting(s, now);
+        if (settling(now)) { attempt = 0; return 0; }
+        return send(now, 1);
+    }
+
+    private char send(long now, int n) {
+        attempt = n;
+        since = lastKeep = now;
         return 's';
     }
+
+    /** when the car's setting was seen going on */
+    private void setting(Snapshot s, long now) {
+        if (s == null) return;
+        if (!s.conditioning) settingOff = true;
+        else if (settingOff) { settingOff = false; settingAt = now; }
+    }
+
+    private boolean settling(long now) { return settingAt > 0 && now >= settingAt && now - settingAt < SETTLE_MS; }
 
     /** 'k' at most every KEEP_MS (the screen samples every second) */
     private char keep(long now) {
@@ -198,7 +234,7 @@ public final class Precondition {
     public String status(Snapshot s, long now) {
         boolean on = running(s);
         switch (phase) {
-            case STARTING: return "Starting… up to 2 minutes";
+            case STARTING: return attempt > 1 ? "Asking again… try " + attempt + " of " + tries : "Starting… up to " + confirmMs / 60000 + " minutes";
             case STOPPING: return "Stopping…";
             case ON: return "Warming the battery · " + minutes(now - since);
             default:

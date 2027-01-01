@@ -119,6 +119,16 @@ Use the NEMESIS package or the HMG-API mod, not both.
 
 **Updating:** install over the old version. Your history, places and settings are kept. If an earlier update lost your history, run the [rescue stick](tools/rescue-stick) *before* updating again.
 
+### Set it up on a computer
+
+Typing prices and hours is easier with a keyboard. The **[setup page](https://zpoon.github.io/gen5w-kilowatch/setup/)** fills in your places, limits, prices, hours, departures and settings, and saves them to a file for the car.
+
+1. Already using Kilowatch? Back up to USB first (Settings > Backup) and open that file on the page, so you start from what you have.
+2. Save the file to the USB drive.
+3. In the car, open Settings > Backup, restore from the USB drive and choose *History and settings*. Your places and settings become the file's.
+
+What you type stays in your browser. Only the map, if you open it, gets its pictures and searches from OpenStreetMap. The file holds your places' positions, so keep it private.
+
 ### Uninstalling
 
 **First, let Kilowatch put your car's settings back.** Smart charging, *100% once* and a stopped charge can change your limits or off-peak hours for a while, and only Kilowatch knows what they were.
