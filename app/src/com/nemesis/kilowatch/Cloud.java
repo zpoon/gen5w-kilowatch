@@ -248,14 +248,20 @@ final class Cloud implements Runnable {
         }
     }
 
-    /** the newest backup on the server, from any car of the account; null: none. On a worker thread */
-    static byte[] newestBackup(Context c) throws IOException {
+    /** the backups on the server, newest first, from any car of the account: their numbers there. On a worker thread */
+    static List<String> backups(Context c) throws IOException {
         String url = server(c), token = prefs(c).getString("cloudToken", "");
         byte[] list;
         try { list = request("GET", url + "/api/car/backups", null, null, token); }
         catch (HttpError e) { if (e.code == 404) throw new IOException("your server is an older version: update it first"); throw e; }
-        String id = num(new String(list, "UTF-8"), "id");
-        return id == null ? null : request("GET", url + "/api/car/backup/" + id, null, null, token);
+        List<String> ids = new ArrayList<String>();
+        Matcher m = Pattern.compile("\"id\"\\s*:\\s*(\\d+)").matcher(new String(list, "UTF-8"));
+        while (m.find()) ids.add(m.group(1));
+        return ids;
+    }
+
+    static byte[] backup(Context c, String id) throws IOException {
+        return request("GET", server(c) + "/api/car/backup/" + id, null, null, prefs(c).getString("cloudToken", ""));
     }
 
     // ------------------------------------------------------------ JSON, just what's needed

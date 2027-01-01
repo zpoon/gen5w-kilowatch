@@ -662,7 +662,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(401, {"error": "car not linked"})
             if path == "/api/car/backups":
                 return self.json(200, {"backups": [{"id": b["id"], "created": b["created"], "name": b["name"]} for b in q(
-                    "SELECT id, created, name FROM backups WHERE account=? ORDER BY created DESC, id DESC LIMIT 20", car["account"])]})
+                    "SELECT id, created, name FROM backups WHERE account=? ORDER BY created DESC, id DESC LIMIT 60", car["account"])]})
             b = q1("SELECT * FROM backups WHERE id=? AND account=?", int(parts[3]), car["account"])
             return self.file(bytes(b["data"]), "kilowatch-backup.zip") if b else self.json(404, {"error": "no such backup"})
         if len(parts) == 2 and parts[0] == "backup" and parts[1].isdigit():

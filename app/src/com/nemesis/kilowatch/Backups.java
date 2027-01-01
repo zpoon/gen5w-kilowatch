@@ -83,11 +83,12 @@ final class Backups {
                 }
             }
             if (all.isEmpty()) return drive ? "No backup on the USB drive." : "No USB drive found (FAT32 or exFAT).";
-            IOException why = null;
-            for (File f : all.descendingMap().values()) {   // a damaged one: the one before it
-                try { offer(Backup.read(bytes(f)), "USB drive"); return ""; } catch (IOException e) { if (why == null) why = e; }
-            }
-            throw why;
+            final java.util.List<File> files = new java.util.ArrayList<File>(all.descendingMap().values());
+            offer(new Shelf() {
+                public int size() { return files.size(); }
+                public byte[] get(int i) throws IOException { return bytes(files.get(i)); }
+            }, "USB drive");
+            return "";
         } });
     }
 
@@ -110,16 +111,65 @@ final class Backups {
 
     static void fromServer(final Context c) {
         work("Asking your server\u2026", new Job() { public String run() throws Exception {
-            byte[] z = Cloud.newestBackup(c);
-            if (z == null) return "No backup on your server yet.";
-            offer(Backup.read(z), "your server");
+            final java.util.List<String> ids = Cloud.backups(c);
+            if (ids.isEmpty()) return "No backup on your server yet.";
+            offer(new Shelf() {
+                public int size() { return ids.size(); }
+                public byte[] get(int i) throws IOException {
+                    try { return Cloud.backup(c, ids.get(i)); }
+                    catch (Cloud.HttpError e) { throw e; }   // not that one: another may do
+                    catch (IOException e) { throw new Away(e); }
+                }
+            }, "your server");
             return "";
         } });
     }
 
     // ---------------------------------------------------------------- restoring
 
-    private static void offer(Backup b, String on) { foundOn = on; found = b; }
+    /** the backups there are, newest first; each is only fetched when it's looked at */
+    interface Shelf { int size(); byte[] get(int i) throws IOException; }
+
+    /** the server can't be reached: no use trying the next one */
+    private static final class Away extends IOException { Away(IOException e) { super(HevSource.root(e)); } }
+
+    static volatile Shelf shelf;
+    private static volatile int at;         // the one in found
+    static volatile String stuck;           // why Older or Newer brought nothing
+
+    private static void offer(Shelf s, String on) throws IOException {
+        Backup b = open(s, 0, 1);
+        shelf = s; foundOn = on; stuck = null; found = b;
+    }
+
+    /** the one at i, or if it's damaged the next that way */
+    private static Backup open(Shelf s, int i, int by) throws IOException {
+        IOException why = null;
+        for (; i >= 0 && i < s.size(); i += by) {
+            try { Backup b = Backup.read(s.get(i)); at = i; return b; }
+            catch (Away e) { throw e; }
+            catch (IOException e) { if (why == null) why = e; }
+        }
+        throw why;
+    }
+
+    /** more than one to choose from */
+    static boolean several() { return shelf != null && shelf.size() > 1; }
+
+    /** by: 1 an older one, -1 a newer */
+    static boolean more(int by) { Shelf s = shelf; return !busy && s != null && at + by >= 0 && at + by < s.size(); }
+
+    static void step(final int by) {
+        final Backup was = found;
+        final Shelf s = shelf;
+        if (was == null || !more(by)) return;
+        stuck = null;
+        work("", new Job() { public String run() {
+            try { Backup b = open(s, at + by, by); if (found == was) found = b; }   // unless cancelled meanwhile
+            catch (IOException e) { stuck = "Couldn't open " + (by > 0 ? "an older" : "a newer") + " one: " + (e instanceof Cloud.HttpError ? "your server answered with error " + ((Cloud.HttpError) e).code : e.getMessage()) + "."; }
+            return "";
+        } });
+    }
 
     /** on the main thread, where the logs are written: nothing else is writing them then */
     static void restore(final Context c, final boolean settings) {

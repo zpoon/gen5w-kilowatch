@@ -5075,18 +5075,24 @@ final class DashView extends View {
         card(420, 130, 1500, 590);
         sign(com.nemesis.kilowatch.core.Say.ASK, 496, 206, 28);
         text("Restore this backup?", 548, 198, 36, TEXT, light, Paint.Align.LEFT);
-        text("From " + Backups.foundOn + ", made " + Format.day(b.made) + ", " + Format.clock(b.made), 548, 242, 26, DIM, regular, Paint.Align.LEFT);
+        final boolean opening = Backups.busy;
+        if (Backups.several()) {
+            button("Newer", 1172, 168, 1308, 232, false, Backups.more(-1), new Runnable() { public void run() { Backups.step(-1); } });
+            button("Older", 1324, 168, 1460, 232, false, Backups.more(1), new Runnable() { public void run() { Backups.step(1); } });
+        }
+        text(opening ? "Opening\u2026" : "From " + Backups.foundOn + ", made " + Format.day(b.made) + ", " + Format.clock(b.made), 548, 242, 26, DIM, regular, Paint.Align.LEFT);
         String[][] w = { { String.valueOf(b.count(Sessions.LOG)), "charges" }, { String.valueOf(b.count(Drives.LOG)), "drives" }, { String.valueOf(b.places()), "places" } };
         for (int i = 0; i < 3; i++) {
             float x = 468 + i * 240;
             text(w[i][0], x, 324, 48, TEXT, light, Paint.Align.LEFT);
             text(w[i][1], x, 358, 26, DIM, regular, Paint.Align.LEFT);
         }
-        if (b.newerThan(Cloud.version(ctx))) wrap("Some of its settings need Kilowatch " + b.needs + ". Update first, or restore the rest now.", 468, 412, 990, 26, AMBER);
+        if (Backups.stuck != null) wrap(Backups.stuck, 468, 412, 990, 26, AMBER);
+        else if (b.newerThan(Cloud.version(ctx))) wrap("Some of its settings need Kilowatch " + b.needs + ". Update first, or restore the rest now.", 468, 412, 990, 26, AMBER);
         else wrap("History: adds the charges and drives this car doesn't have. With settings: your places, presets, prices and choices become the backup's.", 468, 412, 990, 26, DIM);
         button("Cancel", 468, 502, 650, 566, false, true, new Runnable() { public void run() { Backups.found = null; Backups.said = null; } });
-        button("History only", 880, 502, 1110, 566, false, true, new Runnable() { public void run() { Backups.restore(ctx, false); } });
-        button("History and settings", 1126, 502, 1460, 566, true, true, new Runnable() { public void run() { Backups.restore(ctx, true); } });
+        button("History only", 880, 502, 1110, 566, false, !opening, new Runnable() { public void run() { Backups.restore(ctx, false); } });
+        button("History and settings", 1126, 502, 1460, 566, true, !opening, new Runnable() { public void run() { Backups.restore(ctx, true); } });
     }
 
     private boolean exportDrives;
