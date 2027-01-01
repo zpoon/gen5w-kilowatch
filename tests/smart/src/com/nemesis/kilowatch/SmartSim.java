@@ -526,6 +526,19 @@ public class SmartSim {
         }
         check(every && StarKey.of("com.nemesis.kilowatch.action.OPEN_ENERGY") == StarKey.ENERGY, "star keys: every choice, on both keys and held");
         StarKey.setHold(c, true, StarKey.OFF); StarKey.setWheel(c, StarKey.OFF); StarKey.setHeadUnit(c, StarKey.PORT);   // as before
+        final int[] left = { 0 };
+        Runnable was = Monitor.back;
+        Monitor.back = null;
+        check(!StarKey.leave(StarKey.ACTION_OPEN, 10000), "star keys: Kilowatch not on screen, a press opens it");
+        Monitor.back = new Runnable() { public void run() { left[0]++; } };
+        Monitor.frontAt = 10000; Monitor.page = 1;
+        check(!StarKey.leave(StarKey.ACTION_OPEN, 10100) && left[0] == 0, "star keys: the same press twice doesn't close it again");
+        check(StarKey.leave(StarKey.ACTION_OPEN, 12000) && left[0] == 1, "star keys: pressed again, back to what was there before");
+        check(!StarKey.leave(StarKey.ACTION_ENERGY, 12000), "star keys: Open Energy from another page goes to Energy");
+        Monitor.page = 4;
+        check(StarKey.leave(StarKey.ACTION_ENERGY, 12000) && left[0] == 2, "star keys: and from Energy, back");
+        check(!StarKey.leave(StarKey.ACTION, 12000) && !StarKey.leave(StarKey.ACTION_PORT, 12000) && left[0] == 2, "star keys: the others do what they always do");
+        Monitor.back = was;
         com.hkmc.mode.IModeManager.Stub.asInterface(null).setKey(5, "com.hkmc.intent.action.MAP_SHORTCUT");
         StarKey.setWheel(c, StarKey.PORT); StarKey.setWheel(c, StarKey.PRECONDITION); StarKey.setWheel(c, StarKey.OFF);
         check("com.hkmc.intent.action.MAP_SHORTCUT".equals(p.get(wheel)), "star keys: off, back to the car's own choice");

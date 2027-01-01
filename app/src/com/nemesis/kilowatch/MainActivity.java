@@ -68,7 +68,7 @@ public final class MainActivity extends Activity {
     private static boolean byItself(Intent i) { return i != null && i.getBooleanExtra("onPlug", false); }
 
     private boolean kept;
-    /** opened by itself, untouched, and the car is out of Park: back to what was on the screen before, e.g. navigation */
+    /** back to what was on the screen before, e.g. navigation: opened by itself, untouched, and the car is out of Park; or its star key pressed again */
     private final Runnable back = new Runnable() { public void run() {
         runOnUiThread(new Runnable() { public void run() { if (front) moveTaskToBack(true); } });
     } };
@@ -84,6 +84,8 @@ public final class MainActivity extends Activity {
         super.onResume();
         Monitor.fast = true;
         front = true;
+        Monitor.frontAt = android.os.SystemClock.elapsedRealtime();
+        Monitor.page = view.page;
         Monitor.back = back;
         view.removeCallbacks(again);
         again.run();
