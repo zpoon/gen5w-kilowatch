@@ -145,7 +145,7 @@ sudo cp -r data data-backup
 docker compose start
 ```
 
-**The car's backups:** about once a day, when something changed, the car sends a backup of its charges, drives, places and settings. The server keeps the last 14, and one for each of the 12 months before. To put the newest one back, on this car or a newly linked one: **Settings > Backup > Restore** in the car. The page also has downloads, which work from a USB drive too: put the file at the top of the drive. To stop sending drives and backups, switch off *Send drives and backups by itself* there.
+**The car's backups:** about once a day, when something changed, the car sends a backup of its charges, drives, places and settings. A newly linked car sends its first once it has logged a charge or a drive. The server keeps the last 14, and one for each of the 12 months before. To put the newest one back, on this car or a newly linked one: **Settings > Backup > Restore** in the car. The page also has downloads, which work from a USB drive too: put the file at the top of the drive. To stop sending drives and backups, switch off *Send drives and backups by itself* there.
 
 Back up the `data` folder as well: the car's backups are in it.
 

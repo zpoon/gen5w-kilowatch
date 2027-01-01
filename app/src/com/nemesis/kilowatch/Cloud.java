@@ -194,6 +194,8 @@ final class Cloud implements Runnable {
             if (backsUp(app)) drives(url, token);
             long now = System.currentTimeMillis(), at = p.getLong("cloudBackupAt", 0);
             if (!backupNow && now - at < 20 * 3600000L && now >= at) return;
+            // newly linked with nothing logged yet (a new or reset car): its empty backup would be the newest, the one Restore takes
+            if (!backupNow && at == 0 && !logged()) return;
             // once an hour until one went: not everything read again, or megabytes sent again, with every check-in
             long up = android.os.SystemClock.elapsedRealtime();
             if (!backupNow && backupNext > 0 && up < backupNext) return;
@@ -216,6 +218,10 @@ final class Cloud implements Runnable {
             backupNow = false;
             backupState = "Couldn't send it: " + HevSource.root(e);
         }
+    }
+
+    private static boolean logged() {
+        return Monitor.sessions != null && !Monitor.sessions.history().isEmpty() || Monitor.drives != null && !Monitor.drives.history().isEmpty();
     }
 
     /** the drives it doesn't have, 40 at a time */

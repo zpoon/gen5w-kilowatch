@@ -120,9 +120,15 @@ public class BackupSim {
         check(sv.count(Drives.LOG) == 95 && sv.places() == 3 && !sv.settings.toString().contains("41.25"), "the server's backup has no position");
         // an old car's, on a new one
         Cloud.unlink(c); Thread.sleep(500); fresh();
+        set().edit().putBoolean("odoKm", true).putInt("smartFloor", 30).apply();
+        String kept = sql(db, "SELECT count(*) FROM backups");
         link(base, db);
+        new Cloud(c).extras(base, set().getString("cloudToken", "")); Thread.sleep(500);
+        check(Backups.make(c) != null && sql(db, "SELECT count(*) FROM backups").equals(kept), "nothing logged yet: its empty backup doesn't get in front of the old one");
         Backups.fromServer(c); until("done", IDLE); check(Backups.found != null && Backups.foundOn.equals("your server"), "a newly linked car finds it: " + Backups.said);
         did = Backups.put(c, Backups.found, true); check(did.startsWith("Added 95 charges and 95 drives"), did);
+        new Cloud(c).extras(base, set().getString("cloudToken", ""));
+        check(Integer.parseInt(sql(db, "SELECT count(*) FROM backups")) > Integer.parseInt(kept), "and its own go from then on");
         // deleting drives reaches the server
         Monitor.drives.forget();
         set().edit().putBoolean("cloudForget", true).putLong("cloudBackupAt", 0).apply();
