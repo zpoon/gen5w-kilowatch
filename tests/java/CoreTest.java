@@ -811,6 +811,22 @@ public class CoreTest {
     }
 
     static void habits() {
+        Snapshot snap = new Snapshot();
+        check(DepartureSchedule.next(ChargePlan.fromCar(snap), MON, UTC) == DepartureSchedule.UNAVAILABLE,
+            "a missing schedule is not an empty schedule");
+        int[] raw = new int[28];
+        snap.groups.put("getLastDepartTimeNClimateSet", raw);
+        raw[2] = 1;
+        check(DepartureSchedule.next(ChargePlan.fromCar(snap), MON, UTC) == DepartureSchedule.NONE,
+            "a disabled slot has no departure");
+        raw[9] = 1;
+        check(DepartureSchedule.next(ChargePlan.fromCar(snap), jt(-1, 0, 0), UTC) == MON,
+            "Sunday to Monday midnight, inclusive 24-hour boundary");
+        check(DepartureSchedule.next(ChargePlan.fromCar(snap), jt(-2, 23, 59), UTC) == DepartureSchedule.NONE,
+            "Monday midnight is beyond the horizon on Saturday");
+        raw[1] = 7;
+        check(DepartureSchedule.next(ChargePlan.fromCar(snap), jt(-1, 20, 0), UTC) == DepartureSchedule.UNAVAILABLE,
+            "invalid minutes cannot trigger the no-departure action");
         java.util.List<Habits.Event> ev = nights(3, 7 * 60 + 40, 9 * 60 + 30);
         long now = jt(21, 19, 0);   // Monday evening, week 4
         Habits.Departures d = Habits.departures(ev, "Home", now, UTC);
@@ -845,6 +861,8 @@ public class CoreTest {
             x.kind = "ac"; x.where = "Home"; x.start = jt(k, 19, 0); x.end = jt(k, 22, 0); x.kwh = 21 + k * 0.3f; x.soc0 = 40; x.soc1 = 40 + x.kwh / 77.4f * 100;
             h.add(x);
         }
+        check(Float.isNaN(Habits.rateKw(h.subList(0, 1), "Home", 77.4f))
+            && Habits.rateKw(h.subList(0, 1), "Home", 77.4f, true) > 6.9f, "only Departure Schedule uses one qualifying session");
         check(Math.abs(Habits.rateKw(h, "Home", 77.4f) - 7.1f) < 0.01f, "habits: charging speed at Home: " + Habits.rateKw(h, "Home", 77.4f));
         check(Float.isNaN(Habits.rateKw(h, "Work", 77.4f)), "habits: no speed for a place with no sessions");
     }
@@ -852,26 +870,55 @@ public class CoreTest {
     static void justInTime() {
         long now = jt(0, 19, 0);
         long dep = jt(1, 7, 40);
-        // 40 -> 80 % of 77.4 kWh = 30.96 kWh at 7.2 kW x 1.15 = 4.95 h; ready 7:10 - 4:57 - 10 min wake = 2:03 -> 2:00
+        // 40 -> 80 % of 77.4 kWh = 30.96 kWh at 7.2 kW = 4.3 h; ready 7:10 - 4:18 = 2:52 -> 2:50
         JustInTime.Plan p = JustInTime.plan(now, 40, 80, 77.4f, 7.2f, dep, 30, null, false, UTC);
-        check(p != null && p.startMin == 2 * 60 && p.endMin == 9 * 60 + 40 && p.ready == jt(1, 7, 10),
-            "just in time: starts 2:00, window to 9:40, ready 7:10: " + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
+        check(p != null && p.startMin == 2 * 60 + 50 && p.endMin == 9 * 60 + 40 && p.ready == jt(1, 7, 10),
+            "just in time: starts 2:50, window to 9:40, ready 7:10: " + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
+        for (int margin = 5; margin <= 60; margin += 5) {
+            JustInTime.Plan trial = JustInTime.plan(now, 38, 65, 77.4f, 10.3f, dep, margin, null, false, UTC);
+            long wait = Tonight.build("Home", now, 38, 80, 65, 77.4f, 10.3f, dep, null, trial, UTC).waitingFull()[1];
+            check(wait >= 5 * 60000L && Math.abs(wait - margin * 60000L) <= (margin == 5 ? 10 : 5) * 60000L,
+                "ready margin tracks total time at target: " + margin);
+        }
         check(JustInTime.plan(now, 79.5f, 80, 77.4f, 7.2f, dep, 30, null, false, UTC) == null, "just in time: already at the limit, nothing");
-        check(JustInTime.plan(jt(1, 2, 0), 40, 80, 77.4f, 7.2f, dep, 30, null, false, UTC) == null, "just in time: needs to start now, nothing");
+        check(JustInTime.plan(jt(1, 2, 30), 40, 80, 77.4f, 7.2f, dep, 30, null, false, UTC) == null, "just in time: needs to start now, nothing");
         check(JustInTime.plan(now, 40, 80, 77.4f, Float.NaN, dep, 30, null, false, UTC) == null, "just in time: speed not learned, nothing");
         // the owner's own off-peak hours 23:00-6:00 (only): it starts later inside them and is done by their end,
-        // 6:00, not by 7:10 (the car stops at 6:00): 1.24 h + 10 min before 6:00 = 4:36 -> 4:30
+        // 6:00, not by 7:10 (the car stops at 6:00): 4:55 -> 4:50
         p = JustInTime.plan(now, 70, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC);
-        check(p != null && p.startMin == 4 * 60 + 30 && p.endMin == 6 * 60 && p.ready == jt(1, 6, 0),
+        check(p != null && p.startMin == 4 * 60 + 50 && p.endMin == 6 * 60 && p.ready == jt(1, 6, 0),
             "just in time: inside the owner's window, done by its end: "
             + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
-        // 40 -> 80 % there: 4.95 h before 6:00 - 10 min = 0:53 -> 0:50 (before the fix: 2:00, cut off at 6:00 near 70 %)
+        // 40 -> 80 % there: 4.3 h before 6:00 = 1:42 -> 1:40
         p = JustInTime.plan(now, 40, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC);
-        check(p != null && p.startMin == 50 && p.endMin == 6 * 60, "just in time: a long charge still fits the owner's end: "
+        check(p != null && p.startMin == 100 && p.endMin == 6 * 60, "just in time: a long charge still fits the owner's end: "
             + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
+        p = JustInTime.plan(jt(1, 0, 5), 40, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC);
+        check(p != null && p.startMin == 100 && p.endMin == 360, "minimum reached inside overnight hours keeps the hard end");
+        Tonight stopped = Tonight.build("Home", now, 30, 80, 80, 77.4f, 7.2f, dep,
+            new int[] { 23 * 60, 6 * 60 }, null, UTC);
+        stopped.projectStop(40, 77.4f, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC);
+        check(stopped.minimumAt > jt(1, 0, 0) && stopped.start == p.start && stopped.end <= p.end,
+            "Stop and Wait preview follows the owner's first leg and cutoff");
+        Tonight late = Tonight.build("Home", jt(1, 5, 0), 30, 80, 80, 77.4f, 7.2f, dep, null, null, UTC);
+        late.projectStop(40, 77.4f, 30, null, false, UTC);
+        check(late.minimumAt == 0 && late.start == late.at, "no projected pause when already short on time");
+        p = JustInTime.plan(jt(0, 8, 5), 40, 80, 77.4f, 7.2f, dep, 30, null, false, UTC);
+        check(p != null && p.end == jt(1, 8, 0) && p.start > jt(1, 0, 0),
+            "recurring delayed window excludes current time for a departure nearly a day away");
+        long monday = jt(7,7,0);
+        long sat = DepartureSchedule.firstCheck(jt(4,18,0), monday, UTC);
+        long sun = DepartureSchedule.nextCheck(sat, UTC);
+        check(sat == jt(5,9,0) && sun == jt(6,8,50) && DepartureSchedule.finalCheck(sat, monday, UTC) == sun
+            && DepartureSchedule.firstCheck(jt(5,9,3), monday, UTC) == sun,
+            "Hold and Wait: Saturday 09:00, then Sunday 08:50 without reopening Saturday");
+        JustInTime.Plan finalLeg = JustInTime.plan(sun, 35, 80, 75, 7.5f, monday, 30, null, false, UTC);
+        check(finalLeg != null && finalLeg.start == jt(7,2,0) && finalLeg.endMin == 530,
+            "Sunday handoff: Monday 02:00 start excludes Sunday 08:50");
         // with "prefer off-peak" (not only) the car may go on after the end, at a dearer rate: planned to be done by it all the same
         p = JustInTime.plan(now, 70, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, false, UTC);
-        check(p != null && p.startMin == 4 * 60 + 30 && p.endMin == 9 * 60 + 40 && p.ready == jt(1, 6, 0), "just in time: prefer off-peak: done in the cheap hours, and free to go on if it runs late");
+        check(p != null && p.startMin == 5 * 60 && p.endMin == 9 * 60 + 40 && p.ready == jt(1, 6, 0), "just in time: prefer off-peak: done in the cheap hours, free to go on if it runs late: "
+            + (p == null ? JustInTime.why : Habits.clock(p.startMin) + "-" + Habits.clock(p.endMin)));
         check(JustInTime.plan(now, 5, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, false, UTC) == null, "just in time: prefer off-peak, too much for the cheap hours: the car starts with them");
         check(JustInTime.plan(now, 5, 80, 77.4f, 7.2f, dep, 30, new int[] { 23 * 60, 6 * 60 }, true, UTC) == null,
             "just in time: never earlier than the owner's off-peak start");
@@ -1108,6 +1155,109 @@ public class CoreTest {
         Snapshot out = Decoder.decode(driving(), 200000);
         e.step(out); out.time += 2 * ChargeEnd.SETTLE;
         check(e.step(out) == null, "charge end: nothing after unplugging");
+        Snapshot near = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC",157), 10000);
+        e.step(on); e.step(near); near.time += ChargeEnd.SETTLE;
+        check(e.step(near).startsWith("Charge complete") && e.complete, "1.5 points below the cached limit counts as complete");
+        e.step(on); e.step(near, true); near.time += ChargeEnd.SETTLE;
+        check(e.step(near, true).contains("paused") && !e.complete, "planned pause overrides completion tolerance");
+        Snapshot shortOfLimit = Decoder.decode(notCharging(ac()).set("DISPLAY_SOC",156), 10000);
+        e.step(on); e.step(shortOfLimit); shortOfLimit.time += ChargeEnd.SETTLE;
+        check(e.step(shortOfLimit).startsWith("Charging stopped") && !e.complete, "two points below limit is stopped");
+        Snapshot low = Decoder.decode(ac().set("TARGET_SOC_SLOW",120), 0);
+        Snapshot paused = Decoder.decode(notCharging(ac()).set("OBC_CHG_FINISHED",1), 10000);
+        check(paused.state == Snapshot.State.STOPPED && !paused.atTarget(), "finished flag at 52% with 80% target is not complete");
+        e.step(low);
+        e.step(paused);
+        paused.time += ChargeEnd.SETTLE;
+        String current = e.step(paused);
+        check(current != null && current.contains("limit 60%") && e.limit == 60, "charge event retains the last limit seen while charging");
+        e.step(low);
+        e.step(paused, true);
+        paused.time += ChargeEnd.SETTLE;
+        check(e.step(paused,true).contains("paused at 52%"), "planned wait is a pause");
+        Snapshot newLimit = Decoder.decode(notCharging(ac()).set("TARGET_SOC_SLOW",120).set("OBC_CHG_FINISHED",1),0);
+        check(!ChargeEnd.current(paused, newLimit) && !ChargeEnd.current(paused, on), "limit change or resume invalidates notice");
+        check(ChargeEnd.current(paused, paused), "unchanged event stays visible");
+        Snapshot unknown = Decoder.decode(notCharging(ac()).set("TARGET_SOC_SLOW",0).set("OBC_CHG_FINISHED",1),0);
+        check(unknown.state != Snapshot.State.DONE, "unknown target cannot confirm completion");
+        check(Decoder.decode(notCharging(ac()).set("DISPLAY_SOC",159),0).state != Snapshot.State.DONE,
+            "half a point below target is not complete");
+        check(ChargePlan.sessionTimes(new int[] {7,31,63,7,31,63}) == null
+            && ChargePlan.sessionTimes(new int[] {0,0,0,0,0,0}) == null
+            && ChargePlan.sessionTimes(new int[] {0,9}) == null, "invalid and empty effective hours ignored");
+        check(Arrays.equals(ChargePlan.sessionTimes(new int[] {6,23,0,0,7,50}),new int[] {1430,420}),
+            "overnight session spans distinct days, minutes at 5 and 2");
+        check(Arrays.equals(ChargePlan.sessionTimes(new int[]{1,4,40,1,6,50,123,0,1}),new int[]{290,400}),
+            "Monday session 04:50 to 06:40");
+        check(ChargePlan.sessionTimes(new int[]{7,3,10,2,7,10}) == null
+            && ChargePlan.sessionTimes(new int[]{1,31,63,1,31,63}) == null
+            && ChargePlan.sessionTimes(null) == null, "reject invalid session fields");
+        Tonight planned = new Tonight();
+        planned.target = 60;
+        planned.limit = 80;
+        planned.kw = 10;
+        planned.start = paused.time + 60000;
+        paused.capacityKwh = 75;
+        Tonight updated = planned.forDisplay(paused);
+        check(updated.target == 80 && Math.abs(updated.end - planned.start - 126 * 60000L) < 1000 && planned.target == 60,
+            "display uses current limit and SOC without changing the saved plan: " + updated.soc + " to " + updated.target + " in " + (updated.end - planned.start));
+        JustInTime.Plan window = new JustInTime.Plan();
+        window.start = paused.time + 60000;
+        window.startMin = 550;
+        window.endMin = 560;
+        paused.groups.put("getLastEconomicChargeTime", new int[] {9,1,9,2,0,0,0,0,3,0,0,0});
+        PlanStatus status = new PlanStatus(paused, planned, window);
+        check(status.limitChanged && status.waiting && status.hours == PlanStatus.Hours.SAVED,
+            "matching saved hours do not require a projected session");
+        paused.groups.put("getRealSchedInfo", new int[]{7,31,63,7,31,63,111,0,0});
+        check(new PlanStatus(paused, planned, window).hours == PlanStatus.Hours.SAVED,
+            "unset live timer leaves matching departure hours saved");
+        Tonight hold = new Tonight();
+        Calendar wake = Calendar.getInstance();
+        wake.set(2026, Calendar.DECEMBER, 28, 9, 10, 0);
+        hold.holdUntil = wake.getTimeInMillis();
+        long originalTime = paused.time;
+        paused.time = hold.holdUntil - 3600000L;
+        status = new PlanStatus(paused, hold, null);
+        check(status.hold && status.waiting && status.hours == PlanStatus.Hours.SAVED && !status.offPeakWait,
+            "Smart Charging shows Hold and Wait with shared hours and no projected timer");
+        paused.groups.put("getRealSchedInfo", new int[] {1,9,18,1,9,10});
+        status = new PlanStatus(paused, hold, null);
+        check(status.hold && status.waiting && status.hours == PlanStatus.Hours.SAVED,
+            "a shorter projection keeps Hold and Wait visible");
+        paused.charging = true;
+        status = new PlanStatus(paused, hold, null);
+        check(!status.waiting && status.earlyCharge, "active charging takes precedence over Hold and Wait");
+        paused.charging = false;
+        paused.groups.get("getLastEconomicChargeTime")[1] = 0;
+        status = new PlanStatus(paused, hold, null);
+        check(!status.waiting && status.hours == PlanStatus.Hours.DIFFERENT, "edited hours invalidate the hold");
+        paused.groups.get("getLastEconomicChargeTime")[1] = 1;
+        paused.time = originalTime;
+        paused.groups.put("getRealSchedInfo", new int[] {0,9,20,0,9,10,87,0,1});
+        status = new PlanStatus(paused, planned, window);
+        check(status.limitChanged && status.waiting && status.hours == PlanStatus.Hours.CONFIRMED,
+            "confirmed pause remains visible alongside an edited target");
+        check(!status.offPeakWait, "a Smart Charging pause takes priority over its internal window");
+        paused.groups.put("getRealSchedInfo", new int[] {0,9,20,0,8,10});
+        status = new PlanStatus(paused, planned, window);
+        check(status.waiting && !status.configuredChanged && status.hours == PlanStatus.Hours.SAVED,
+            "a different projected finish leaves the saved plan intact");
+        java.util.Calendar clock = java.util.Calendar.getInstance();
+        clock.setTimeInMillis(paused.time);
+        int nowMin = clock.get(java.util.Calendar.HOUR_OF_DAY) * 60 + clock.get(java.util.Calendar.MINUTE);
+        int opens = (nowMin + 60) % 1440, closes = (nowMin + 120) % 1440;
+        paused.groups.put("getRealSchedInfo", new int[]{0,opens/60,closes%60,0,closes/60,opens%60});
+        check(new PlanStatus(paused, planned, window).waiting, "saved plan takes priority over the projected session");
+        check(new PlanStatus(paused, null, null).offPeakWait, "standalone car schedule waits outside off-peak hours");
+        paused.groups.get("getLastEconomicChargeTime")[8] = ChargePlan.MODE_PRIORITY;
+        check(!new PlanStatus(paused, planned, window).offPeakWait, "priority alone cannot explain a pause");
+        paused.groups.remove("getRealSchedInfo");
+        paused.groups.put("getLastEconomicChargeTime", new int[] {9,1,9,2,9,1,9,2,3});
+        check(new PlanStatus(paused, planned, window).hours == PlanStatus.Hours.SAVED,
+            "saved hours distinguished from effective confirmation");
+        paused.time = window.start;
+        check(!new PlanStatus(paused, planned, window).waiting, "past start no longer shown as planned wait");
     }
 
     static void odometerFix() {
@@ -2533,7 +2683,7 @@ public class CoreTest {
         check(s.state == Snapshot.State.AC, "real log, Level 2: AC");
         check(Math.abs(s.powerKw - 6.6f) < 0.01, "real log: OBC_ACPWRDIS 66 -> 6.6 kW");
         check(s.minutesLeft == 45 && !s.carOn, "real log: 45 min left, car not ready while charging");
-        check(s.alarmCode == 0, "real log: VCMS_CHGALARM_STA 8 while charging is not a fault");
+        check(s.alarmCode == 0 && s.state == Snapshot.State.AC, "real log: VCMS_CHGALARM_STA 8 while charging is not a fault");
 
         s = Decoder.decode(ac(), 0);
         check(s.soc == 52f && s.targetAc == 80 && s.targetDc == 90, "limits in half steps");
@@ -2544,8 +2694,10 @@ public class CoreTest {
         check(s.state == Snapshot.State.DONE, "plugged, not charging, at the limit -> DONE");
         s = Decoder.decode(notCharging(ac()), 0);
         check(s.state == Snapshot.State.WAITING, "plugged, not charging, below the limit -> WAITING");
+        s = Decoder.decode(notCharging(ac()).set("VCMS_CHGSTOP_STA", 3), 0);
+        check(s.state == Snapshot.State.WAITING && s.raw.get("VCMS_CHGSTOP_STA") == 3, "unverified stop status stays in diagnostics");
         s = Decoder.decode(notCharging(ac()).set("VCMS_CHGSTOP_STA", 1), 0);
-        check(s.state == Snapshot.State.WAITING, "the car offering its Stop button isn't a stopped charge (#81)");
+        check(s.state == Snapshot.State.WAITING, "Stop button availability is not a stop reason");
         s = Decoder.decode(notCharging(ac()).set("ALRAM_QUCKCHAR_FAIL", 3), 0);
         check(s.state == Snapshot.State.STOPPED && s.alarmCode == 3, "a failed fast charge below the limit -> STOPPED");
         s = Decoder.decode(driving().set("EV_RDY", 0).set("VCMS_V2L_EST_DISCHG_RMNTIME", 300).set("VCMS_CHGALARM_STA", 9), 0);

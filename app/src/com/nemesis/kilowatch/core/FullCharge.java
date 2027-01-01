@@ -63,7 +63,9 @@ public final class FullCharge {
     /** the battery is full, as the car shows it */
     public static boolean full(Snapshot s) {
         if (s == null || Float.isNaN(s.soc)) return false;
-        return s.soc >= 99.5f || (s.state == Snapshot.State.DONE && s.targetAc == 100 && s.soc >= 98f);
+        // Preserve the maintenance cycle's near-full end condition independently of the UI.
+        return s.soc >= 99.5f || (s.plugged && !s.charging && s.state != Snapshot.State.V2L
+            && s.targetAc == 100 && s.soc >= 98f && Integer.valueOf(1).equals(s.raw.get("OBC_CHG_FINISHED")));
     }
 
     /** when the monthly one is next due (0: due now); -1 when it's off */

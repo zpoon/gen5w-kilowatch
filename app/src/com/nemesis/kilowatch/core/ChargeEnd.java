@@ -19,7 +19,9 @@ public final class ChargeEnd {
     private int target = -1;
 
     /** with every reading; the pop-up's text once a charge has ended, else null */
-    public String step(Snapshot s) {
+    public String step(Snapshot s) { return step(s, false); }
+
+    public String step(Snapshot s, boolean plannedPause) {
         if (s.charging) {
             was = true; since = 0; fast = s.fast;
             int t = s.fast ? s.targetDc : s.targetAc;
@@ -34,9 +36,22 @@ public final class ChargeEnd {
         was = false;
         soc = Level.whole(s.soc);
         limit = target;
+        // An intentional pause can be within the normal completion tolerance.
+        if (!fast && plannedPause && !s.atTarget()) {
+            complete = false;
+            return "Charging paused at " + soc + "% · Smart Charging";
+        }
         complete = target > 0 && s.soc >= target - 1.5f;
         if (complete) return (fast ? "Fast charge" : "Charge") + " complete: " + soc + "%.";
         return (fast ? "Fast charging" : "Charging") + " stopped at " + soc + "%" + (target > 0 ? " (limit " + target + "%)" : "")
             + ". Still plugged in.";
+    }
+
+    /** A charge event only describes the readings that generated it. */
+    public static boolean current(Snapshot event, Snapshot now) {
+        return now != null && !now.asleep && event.plugged == now.plugged
+            && event.state == now.state && event.charging == now.charging && event.fast == now.fast
+            && event.targetAc == now.targetAc && event.targetDc == now.targetDc
+            && Math.round(event.soc) == Math.round(now.soc);
     }
 }

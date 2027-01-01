@@ -45,10 +45,13 @@ public final class Monitor extends Service {
     static volatile double lat = Double.NaN, lon = Double.NaN;
     static volatile float accuracy = Float.NaN;
     static volatile long fixTime;
+    static volatile boolean sendingPlace;
     static volatile String place = "";      // the saved place the car is at, if any
     static volatile android.content.Context app;   // the application, for status readers without one
     static volatile String notice;          // what an automatic send did, for the Charging page
     static volatile long noticeTime;
+    private static Snapshot chargeNotice;
+    private static boolean noticeWaiting;
     static com.nemesis.kilowatch.core.Power power = new com.nemesis.kilowatch.core.Power();   // for the Energy page
     static com.nemesis.kilowatch.core.PackMeasure pack;   // the battery's size by the owner's drives, for Settings > Rates and battery
     static com.nemesis.kilowatch.core.Ride ride = new com.nemesis.kilowatch.core.Ride();      // and the drive under way there
@@ -337,8 +340,12 @@ public final class Monitor extends Service {
             return;
         }
         final Context ctx = this;
+        sendingPlace = true;
         new Thread(new Runnable() {
             public void run() {
+                try { sendPlace(); } finally { sendingPlace = false; }
+            }
+            private void sendPlace() {
                 CarWriter.log(ctx, "geofence: " + here + ", sending " + want.name);
                 List<String> r = CarWriter.send(ctx, new HevSource(), ch);
                 p.edit().putString("lastPlan", want.name).apply();
@@ -435,7 +442,8 @@ public final class Monitor extends Service {
     /** for the screen to show as a pop-up (StarKey.say): { kind, text } */
     static volatile Object[] said;
 
-    static void notice(String text) {
+    static synchronized void notice(String text) {
+        chargeNotice = null;
         notice = text;
         noticeTime = System.currentTimeMillis();
     }
@@ -575,14 +583,40 @@ public final class Monitor extends Service {
      * complete, or stopped short of the limit. Not after a stop asked for from Kilowatch, which
      * says so itself; off with Settings > Keys and pop-ups.
      */
+    static void chargingNotice(Context c, String msg) {
+        Snapshot s = latest;
+        if (s == null) notice(msg);
+        else {
+            com.nemesis.kilowatch.core.PlanStatus plan = SmartCharge.live(c, s);
+            chargeNotice(msg, s, plan.waiting || plan.offPeakWait);
+        }
+    }
+
+    static synchronized void chargeNotice(String msg, Snapshot s, boolean waiting) {
+        notice(msg);
+        chargeNotice = s;
+        noticeWaiting = waiting;
+    }
+
+    static synchronized void expireChargeNotice(Snapshot s, boolean waiting) {
+        if (chargeNotice != null && (noticeWaiting != waiting
+                || !com.nemesis.kilowatch.core.ChargeEnd.current(chargeNotice, s))) {
+            chargeNotice = null;
+            notice = null;
+        }
+    }
+
     private void chargeEnded(Snapshot s) {
-        String msg = chargeEnd.step(s);
+        com.nemesis.kilowatch.core.PlanStatus plan = SmartCharge.live(this, s);
+        boolean waiting = plan.waiting || plan.offPeakWait;
+        expireChargeNotice(s, waiting);
+        String msg = chargeEnd.step(s, plan.waiting);
         if (msg == null) return;
         boolean stopped = CarWriter.stopped(this);
         try { StarKey.chargeEnded(this, chargeEnd, stopped); CcncOffer.ended(this, chargeEnd, stopped); } catch (RuntimeException ignored) { }   // an extra: never at the readings' cost
-        if (stopped) return;
+        if (stopped || plan.offPeakWait) return;
         if (!getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("chargeEndPopup", true)) return;
-        notice(msg);
+        chargeNotice(msg, s, waiting);
         // a toast lasts about 3.5 s; sent twice in a row it stays up about 7 s
         StarKey.say(this, chargeEnd.complete ? com.nemesis.kilowatch.core.Say.DONE : com.nemesis.kilowatch.core.Say.NOTICE, "Kilowatch: " + msg, 2);
     }

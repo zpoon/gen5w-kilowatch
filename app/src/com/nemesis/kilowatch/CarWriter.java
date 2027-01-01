@@ -88,7 +88,10 @@ final class CarWriter {
                 : "Sent charging current " + ChargePlan.CURRENT[to.current] + "; the car shows " + (got.current < 0 ? "nothing yet" : ChargePlan.CURRENT[got.current]));
         }
         if ((ch.commands & Changes.OFFPEAK) != 0) {
-            out.add(Changes.offPeakSaid(to, got));
+            // The car can retain the requested hours even when off-peak charging is disabled.
+            if (got.offPeakMode == to.offPeakMode) out.add(Changes.offPeakSaid(to, got));
+            else out.add("Sent off-peak hours; the car shows " + ChargePlan.modeName(got.offPeakMode)
+                + ", weekdays " + Changes.window(got.weekday) + ", weekends " + Changes.window(got.weekend));
         }
         if ((ch.commands & Changes.CONDITIONING) != 0) {
             out.add(got.conditioning == to.conditioning ? "Battery Conditioning setting " + (to.conditioning == 1 ? "on" : "off")

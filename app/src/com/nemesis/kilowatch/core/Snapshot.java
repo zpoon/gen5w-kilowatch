@@ -68,6 +68,11 @@ public final class Snapshot {
     public final Map<String, Integer> raw = new LinkedHashMap<String, Integer>();
     public final Map<String, int[]> groups = new LinkedHashMap<String, int[]>();
 
+    public boolean atTarget() {
+        int target = fast ? targetDc : targetAc;
+        return target > 0 && soc >= target;
+    }
+
     public float targetForState() {
         if (state == State.V2L) return v2lStopSoc;
         return fast ? targetDc : targetAc;

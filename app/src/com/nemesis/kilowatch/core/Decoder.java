@@ -163,9 +163,8 @@ public final class Decoder {
         if (v2l) return Snapshot.State.V2L;
         if (s.plugged) {
             if (s.charging) return s.fast ? Snapshot.State.DC : Snapshot.State.AC;
-            float target = s.fast ? s.targetDc : s.targetAc;
-            if (finished || (!Float.isNaN(s.soc) && target > 0 && s.soc >= target - 0.5f)) return Snapshot.State.DONE;
-            if (s.alarmCode > 0) return Snapshot.State.STOPPED;
+            if (s.atTarget()) return Snapshot.State.DONE;
+            if (finished || s.alarmCode > 0) return Snapshot.State.STOPPED;
             return Snapshot.State.WAITING;
         }
         // "using power while parked": not while the car is ready to drive (the log's driving part). TO CHECK

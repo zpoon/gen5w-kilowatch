@@ -20,10 +20,6 @@ import java.util.TimeZone;
 public final class JustInTime {
     private JustInTime() { }
 
-    /** charging slows near the limit and the charger loses a little: time needed x this */
-    static final float SLACK = 1.15f;
-    /** the car takes a few minutes to wake and start */
-    static final long WAKE_MS = 10 * 60000L;
     /** not worth holding the car back for less than this */
     static final long MIN_WAIT_MS = 30 * 60000L;
     /** the window ends this long after the departure, so a late departure still finds it full */
@@ -52,12 +48,14 @@ public final class JustInTime {
         if (Float.isNaN(rateKw) || rateKw <= 0) { why = "this place's charging speed isn't learned yet"; return null; }
         float kwh = Math.max(0, limit - soc) / 100f * capKwh;
         if (kwh < 1) { why = "already at the limit"; return null; }
-        float hours = kwh / rateKw * SLACK;
+        float hours = kwh / rateKw;
         long ready = departure - bufferMin * 60000L;
         long end = ceil10(departure + AFTER_MS, tz);
         long oStart = -1;
         if (ownerWindow != null && ownerWindow[0] >= 0 && ownerWindow[1] >= 0) {
             oStart = occurrence(ownerWindow[0], now, departure, tz);   // the window's start before this departure
+            // The floor can be reached after the owner's overnight window opened.
+            if (oStart < 0 && Tonight.inside(ownerWindow, minuteOfDay(now, tz))) oStart = now;
             if (oStart < 0) { why = "your off-peak hours don't start before you leave"; return null; }
             // done by the end of the owner's hours: with "only during off-peak" the car stops there, and with "prioritize"
             // it would go on at a dearer rate (until 0.2.3 it was planned that way)
@@ -67,9 +65,28 @@ public final class JustInTime {
                 if (oEnd < ready) ready = oEnd;
             }
         }
-        long start = floor10(ready - (long) (hours * 3600000L) - WAKE_MS, tz);
+        // Match Tonight's duration. Pick the closest slot, leaving at least five
+        // minutes before departure and never crossing an owner's hard cutoff.
+        long duration = (long) (hours * 3600000L);
+        long ideal = ready - duration;
+        long start = floor10(ideal, tz);
+        long later = ceil10(ideal, tz);
+        if (later - ideal < ideal - start && later + duration <= Math.min(end, departure - 5 * 60000L))
+            start = later;
         if (oStart >= 0 && start < oStart) { why = "your off-peak hours already start as late as they can"; return null; }
         if (start - now < MIN_WAIT_MS) { why = "it needs to start charging now to be ready"; return null; }
+        // Both windows repeat daily. A departure almost 24 hours out can
+        // otherwise put "now" inside the tail of yesterday's copy, so the
+        // car keeps charging even after accepting the delayed start.
+        Calendar previous = Calendar.getInstance(tz);
+        previous.setTimeInMillis(end);
+        previous.add(Calendar.DATE, -1);
+        if (previous.getTimeInMillis() > now) {
+            previous.setTimeInMillis(floor10(now, tz));
+            previous.add(Calendar.DATE, 1);
+            end = previous.getTimeInMillis();
+            if (end < start + duration) { why = "no separate charging window fits"; return null; }
+        }
         Plan p = new Plan();
         p.start = start; p.end = end; p.departure = departure; p.ready = ready; p.kwh = kwh; p.hours = hours;
         p.startMin = minuteOfDay(start, tz);

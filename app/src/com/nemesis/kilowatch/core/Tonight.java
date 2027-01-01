@@ -24,6 +24,33 @@ public final class Tonight {
     public long usualStart = -1, usualEnd = -1;
     public long start = -1, end = -1;      // -1: no charge needed tonight
     public boolean jit, warm, defrost;
+    // Before the minimum, start/end describe the second leg only. A hold
+    // has no confirmed final leg until the head unit has replaced the window.
+    public int minimum;
+    public long minimumAt, holdUntil;
+
+    public static Tonight hold(String where, long now, float soc, int target, long departure, TimeZone tz) {
+        Tonight t = new Tonight();
+        t.where = where;
+        t.at = now;
+        t.soc = soc;
+        t.target = t.limit = target;
+        t.departure = departure;
+        t.holdUntil = DepartureSchedule.firstCheck(now, departure, tz);
+        return t;
+    }
+
+    /** Project a second leg only if the same planner would permit a pause at the minimum. */
+    public void projectStop(int floor, float capacity, int margin, int[] owner, boolean only, TimeZone tz) {
+        if (soc >= floor || floor >= target || kwGuess || usualStart < 0) return;
+        long reached = usualStart + ms(soc, floor, capacity, kw);
+        JustInTime.Plan later = JustInTime.plan(reached, floor, target, capacity, kw, departure, margin, owner, only, tz);
+        if (later == null) return;
+        minimum = floor;
+        minimumAt = reached;
+        start = later.start;
+        end = start + ms(floor, target, capacity, kw);
+    }
     public int warmTemp = -1;              // ChargePlan coding; -1: the car's own
 
     /** a default AC speed for the picture when the place's isn't learned yet (a 32 A wall box) */
@@ -52,6 +79,29 @@ public final class Tonight {
         return t;
     }
 
+    /** Refresh only the displayed estimate. Keep the original for restoration and replanning. */
+    public Tonight forDisplay(Snapshot s) {
+        if (s == null || !s.plugged || s.fast || s.asleep || s.state == Snapshot.State.V2L
+                || s.targetAc <= 0 || s.targetAc == target || Float.isNaN(s.soc)) return this;
+        Tonight t = new Tonight();
+        t.where = where; t.departure = departure; t.holdUntil = holdUntil;
+        t.minimum = minimum; t.minimumAt = minimumAt;
+        t.jit = jit; t.warm = warm; t.warmTemp = warmTemp; t.defrost = defrost;
+        t.kw = kw; t.kwGuess = kwGuess; t.limit = limit;
+        t.soc = s.soc; t.at = s.time;
+        t.target = s.targetAc;
+        if (holdUntil > 0) return t;
+        float cap = Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+        t.usualStart = Math.max(t.at, usualStart);
+        t.usualEnd = t.usualStart + ms(t.soc, limit, cap, kw);
+        if (t.soc >= t.target) t.start = t.end = -1;
+        else {
+            t.start = Math.max(t.at, start < 0 ? t.usualStart : start);
+            t.end = t.start + ms(t.soc, t.target, cap, kw);
+        }
+        return t;
+    }
+
     /** the owner's window [start, end) holds this minute of the day (a window can run past midnight) */
     static boolean inside(int[] w, int m) {
         return w[0] < w[1] ? m >= w[0] && m < w[1] : m >= w[0] || m < w[1];
@@ -70,9 +120,9 @@ public final class Tonight {
     }
 
     public String encode() {
-        return String.format(Locale.US, "%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s",
+        return String.format(Locale.US, "%d,%d,%.1f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s",
             at, departure, soc, kw, kwGuess ? 1 : 0, limit, target, usualStart, usualEnd, start, end,
-            jit ? 1 : 0, warm ? 1 : 0, defrost ? 1 : 0, warmTemp, 0, where.replace(',', ' '));
+            jit ? 1 : 0, warm ? 1 : 0, defrost ? 1 : 0, warmTemp, minimum + ":" + minimumAt + ":" + holdUntil, where.replace(',', ' '));
     }
 
     public static Tonight decode(String s) {
@@ -87,6 +137,12 @@ public final class Tonight {
             t.start = Long.parseLong(p[9]); t.end = Long.parseLong(p[10]);
             t.jit = p[11].equals("1"); t.warm = p[12].equals("1"); t.defrost = p[13].equals("1");
             t.warmTemp = Integer.parseInt(p[14]);
+            String[] wait = p[15].split(":"); // older versions reserved this field as 0
+            if (wait.length == 3) {
+                t.minimum = Integer.parseInt(wait[0]);
+                t.minimumAt = Long.parseLong(wait[1]);
+                t.holdUntil = Long.parseLong(wait[2]);
+            }
             t.where = p[16];
             return t;
         } catch (RuntimeException e) {

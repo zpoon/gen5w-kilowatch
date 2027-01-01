@@ -145,7 +145,7 @@ final class FullChargeControl {
             public void run() {
                 try {
                     List<String> r = CarWriter.send(c, new HevSource(), ch);
-                    if (!r.isEmpty()) Monitor.notice(why + ". " + r.get(r.size() - 1));
+                    if (!r.isEmpty()) Monitor.chargingNotice(c, why + ". " + r.get(r.size() - 1));
                 } finally {
                     busy = false;
                 }

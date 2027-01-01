@@ -30,6 +30,11 @@ import com.nemesis.kilowatch.core.TimeOfUse;
 import com.nemesis.kilowatch.core.CarPower;
 import com.nemesis.kilowatch.core.Changes;
 import com.nemesis.kilowatch.core.Qr;
+import com.nemesis.kilowatch.core.Tonight;
+import com.nemesis.kilowatch.core.DepartureSchedule;
+import com.nemesis.kilowatch.core.PlanStatus;
+import com.nemesis.kilowatch.core.JustInTime;
+import com.nemesis.kilowatch.core.Habits;
 import com.nemesis.kilowatch.core.Decoder;
 import com.nemesis.kilowatch.core.Sessions;
 import com.nemesis.kilowatch.core.PackSize;
@@ -296,14 +301,17 @@ final class DashView extends View {
         final RectF r;
         final Runnable run;
         boolean repeat;   // held down, it goes on (a stepper's - and +)
+        // On extra-wide displays a settings row can also be over 1500 units wide.
+        boolean shade() { return r.width() > 1500 && r.height() > 300; }
         Hit(RectF r, Runnable run) { this.r = r; this.run = run; }
     }
 
     private final List<Hit> hits = new ArrayList<Hit>();
 
     private void hit(float l, float t, float rr, float b, Runnable run) {
-        hits.add(new Hit(new RectF(l + hx, t + hy, rr + hx, b + hy), run));
-        if (rr - l > 1500) cover(l, t, rr, b);   // a sheet's shade
+        Hit h = new Hit(new RectF(l + hx, t + hy, rr + hx, b + hy), run);
+        hits.add(h);
+        if (h.shade()) cover(l, t, rr, b);   // a sheet's shade
     }
 
     @Override
@@ -751,6 +759,7 @@ final class DashView extends View {
         if (placeSheet > 0 && edit != null && page == 1 && editing && s != null) placeSheet(ChargePlan.fromCar(s), s.fahrenheit);
         if (presetIdx >= 0 && presetEdit != null && (page == 1 && !editing || page == 0 && presetIdx == NOW) && s != null) presetSheet(ChargePlan.fromCar(s));
         if (tonightOpen) tonightSheet(s);
+        if (profileOpen) profilePicker();
         if (powerOpen) powerSheet(s);
         if (supportOpen) supportSheet();
         if (Backups.found != null) restoreSheet(Backups.found);
@@ -1025,7 +1034,7 @@ final class DashView extends View {
     void go(int tab) {
         page = tab;
         costOf = null; forgetChargers = false;
-        editing = false; placeSheet = 0; costEdit = false; remotePage = menuSub = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; tonightOpen = false; powerOpen = false; planEdit = false; sessionFromCharging = false;
+        editing = false; placeSheet = 0; costEdit = false; remotePage = menuSub = 0; session = null; drive = null; trip = null; drivesFrom = chargesFrom = 0; presetIdx = -1; profileOpen = tonightOpen = false; powerOpen = false; planEdit = false; sessionFromCharging = false;
     }
 
     private void icon(int i, float x, float y, int color) {
@@ -1159,6 +1168,8 @@ final class DashView extends View {
         // left: what it's doing, and the battery
         float l = 44, rr = 480;
         String[] t = titles(s);
+        if (!v2l && !s.fast && SmartCharge.any(ctx))
+            button("Tonight’s plan", 1060 + E/2, 64, 1360 + E/2, 138, false, true, openTonight());
         text(t[0], l, 112, 42, TEXT, medium, Paint.Align.LEFT);
         // only what the title and the numbers don't say (Nick, 2026-12-26: less text here)
         int to = Math.round(target);
@@ -1296,9 +1307,6 @@ final class DashView extends View {
             if (!at.isEmpty() && now1 == null) { item("Range at " + to + "%", at.substring(0, at.indexOf(" at ")), L, R, y, under, null); y += step; }
         }
         if (!held.isEmpty()) { item("In the battery", held, L, R, y, under, null); y += step; }
-        if (!wide && !asking && SmartCharge.tonight(ctx) != null && s.plugged) {   // while it charges the bar is there: the plan is in Settings
-            item("Smart charging", "Tonight's plan", L, R, y, under, new Runnable() { public void run() { tonightOpen = true; } }); y += step;
-        }
         Trips.Next nx = live || v2l ? null : nextTrip(s);
         if (nx != null) {   // the usual outing from here, and what would be left
             int left = nx.back(s.soc);
@@ -1771,22 +1779,29 @@ final class DashView extends View {
         if (held(s) && CarWriter.doing == CarWriter.STOPPING) return new String[] { "Stopping", "Checking that it stays stopped" };
         if (held(s) && CarWriter.doing == CarWriter.STARTING) return new String[] { "Starting", "Waiting for the car" };
         if (held(s)) return new String[] { "Charging stopped", "Plugged in, until you resume" };
+        return titles(s, SmartCharge.live(getContext(), s));
+    }
+
+    static String[] titles(Snapshot s, PlanStatus plan) {
         String done = Format.doneAt(s);
         if (heating(s) && !s.charging && s.state != Snapshot.State.V2L) {
             return new String[] { "Warming the battery", (s.battTempC == Integer.MIN_VALUE ? "" : "Battery " + Format.temp(s, s.battTempC) + " · ")
                 + "ready for fast charging when it's warm" };
         }
+        if (plan.waiting) return new String[] { "Smart Charging", plan.hold
+            ? "Hold and Wait · See tonight’s plan" : "Waiting until " + Format.clock(plan.start) };
+        if (plan.offPeakWait) return new String[] { "Waiting to charge",
+            (plan.expected == null || plan.configuredChanged ? "Off-peak only · Starts at " : "Scheduled start at ")
+                + ChargePlan.clock(plan.effective[0]) };
         switch (s.state) {
             case AC: return new String[] { "Charging", "AC · " + lim(s.targetAc) + "at " + done };
             case DC: return new String[] { "Fast charging", "DC · " + lim(s.targetDc) + "at " + done };
-            case WAITING: {
-                com.nemesis.kilowatch.core.JustInTime.Plan sp = SmartCharge.active;
-                if (sp != null) return new String[] { "Smart charging", "Starts " + com.nemesis.kilowatch.core.Habits.clock(sp.startMin)
-                    + " · ready by " + Format.clock(sp.ready) };
-                return new String[] { "Scheduled", "Plugged in, waiting to start" };
-            }
+            case WAITING:
+                return new String[] { "Waiting to charge", "Plugged in · No power flowing" };
             case DONE: return new String[] { "Charge complete", "At your limit · unplug any time" };
-            case STOPPED: return new String[] { "Charging stopped", "Stopped before your limit (code " + s.alarmCode + ")" };
+            case STOPPED:
+                return new String[] { "Charging stopped", s.alarmCode > 0
+                    ? "Stopped before your limit (code " + s.alarmCode + ")" : "The car didn’t report a reason" };
             case V2L: return new String[] { "V2L", "Powering devices" + (s.v2lStopSoc > 0 ? " · stops at " + s.v2lStopSoc + "%" : "") };
             case IDLE: if (s.utility) return new String[] { "Utility Mode", "Press the car's power button to end it" };
                 return new String[] { "Parked", "Car on · climate running" };
@@ -3148,8 +3163,90 @@ final class DashView extends View {
      * sit at your limit) above what Smart charging set (wait, charge to tomorrow's limit, ready
      * shortly before you leave, warm up), with the night shaded and the differences as figures.
      */
+    private static String carSchedule(Snapshot s, PlanStatus plan) {
+        int mode = ChargePlan.fromCar(s).offPeakMode;
+        return ChargePlan.modeName(mode) + (ChargePlan.modeOn(mode) && plan.effective != null
+            ? " · " + Changes.window(plan.effective) : "");
+    }
+
+    private void scheduleState(PlanStatus check, boolean preview) {
+        if (!SmartCharge.scheduled(getContext())) return;
+        boolean set = !preview && (check.hours == PlanStatus.Hours.SAVED || check.hours == PlanStatus.Hours.CONFIRMED);
+        boolean unknown = !preview && check.expected != null && check.hours == PlanStatus.Hours.UNKNOWN;
+        text(set ? "Schedule set" : unknown ? "Unconfirmed" : "Schedule not set",
+            340, 642, 25, set ? GREEN : AMBER, medium, Paint.Align.LEFT);
+    }
+
+    private void holdSheet(Tonight t, boolean preview, boolean unplugged, boolean charging) {
+        smartMark(370, 108, 64, true);
+        text("Hold and Wait", 418, 102, 34, TEXT, medium, Paint.Align.LEFT);
+        text(unplugged ? "Home preview" : preview ? "At Home · projected hold" : "At Home · temporary schedule",
+            418, 140, 25, CYAN, regular, Paint.Align.LEFT);
+        tile(1580, t.target + "%", "Planned limit", GREEN);
+        int[] w = DepartureSchedule.holdWindow(t.holdUntil, java.util.TimeZone.getDefault());
+        String[] labels = { "Next window", "Recheck at", "Departure" };
+        String[] times = { com.nemesis.kilowatch.core.Habits.clock(w[0]) + " – " + com.nemesis.kilowatch.core.Habits.clock(w[1]),
+            Format.day(t.holdUntil) + "  ·  " + Format.clock(t.holdUntil),
+            Format.day(t.departure) + "  ·  " + Format.clock(t.departure) };
+        String[] details = { (t.minimum > 0 ? (preview ? "First charge to " : "Minimum reached at ") + t.minimum + "%. " : "")
+                + "The car may charge for 10 minutes each day.",
+            "Kilowatch sets the next check or the final charge when awake.",
+            "The car’s departure and climate settings stay in place." };
+        for (int i = 0; i < 3; i++) {
+            int y = 186 + i * 126;
+            r.set(340, y, 1580, y + 110);
+            p.setColor(0xFF1B2C3A); c.drawRoundRect(r, 16, 16, p);
+            text(labels[i], 374, y + 65, 28, i == 2 ? GREEN : CYAN, medium, Paint.Align.LEFT);
+            text(times[i], 688, y + 44, 29, TEXT, medium, Paint.Align.LEFT);
+            text(details[i], 688, y + 84, 24, DIM, regular, Paint.Align.LEFT);
+        }
+        String warning = charging && !preview ? "Charging now. Check that it stops after the window."
+            : "The head unit must wake to replace the temporary window.";
+        text(warning,SmartCharge.scheduled(getContext()) ? 593 : 340,638,25,AMBER,regular,Paint.Align.LEFT);
+    }
+
+    private void vehicleHoursSheet(Snapshot s) {
+        final Context ctx = getContext();
+        SmartCharge.Forecast proposal = forecast(s);
+        Tonight t = proposal.picture;
+        ChargePlan car = ChargePlan.fromCar(s);
+        String current = ChargePlan.modeName(car.offPeakMode);
+        if (ChargePlan.modeOn(car.offPeakMode) && car.weekday != null) {
+            java.util.Calendar day = java.util.Calendar.getInstance();
+            day.setTimeInMillis(proposal.departure > 0 ? proposal.departure : s.time);
+            int[] w = Habits.day(day) >= 5 && !PlanStatus.empty(car.weekend) ? car.weekend : car.weekday;
+            current = Changes.window(w);
+        }
+        String next = t != null && t.holdUntil > 0 ? "Hold until " + Format.clock(t.holdUntil)
+            : t != null && t.jit ? "Starts at " + Format.clock(t.start) : proposal.reason;
+        boolean canApply = !s.asleep && !CarWriter.stopped(ctx) && CarWriter.doing == 0
+            && (t != null && (t.jit || t.holdUntil > 0) || proposal.departure == DepartureSchedule.NONE
+                && SmartCharge.fallback(ctx) != SmartCharge.HOLD && !Float.isNaN(SmartCharge.rate(ctx, SmartCharge.home(ctx))));
+        if (CarWriter.stopped(ctx)) next = "Charging stopped manually";
+        smartMark(374,110,64,true);
+        text("Tonight’s plan at Home",432,105,36,TEXT,medium,Paint.Align.LEFT);
+        text(proposal.departure > 0 ? "Departure at " + Format.clock(proposal.departure) : "Departure Schedule",
+            432,145,26,DIM,regular,Paint.Align.LEFT);
+        text("Using vehicle hours",1570,117,27,0xFFFF9138,medium,Paint.Align.RIGHT);
+        text("Off-peak hours changed after Kilowatch set the schedule.",350,218,31,TEXT,regular,Paint.Align.LEFT);
+        for (int i=0; i<2; i++) {
+            int top=256+112*i;
+            r.set(350,top,1570,top+98); wash(r,14);
+            text(i==0?"Vehicle schedule":"Smart Charging",384,top+60,30,i==0?TEXT:CYAN,medium,Paint.Align.LEFT);
+            text(fitW(i==0?current:next,585,28),760,top+60,28,TEXT,regular,Paint.Align.LEFT);
+            text(i==0?"In use":canApply?"Proposed":"Unavailable",1532,top+60,26,i==0?0xFFFF9138:DIM,regular,Paint.Align.RIGHT);
+        }
+        text("Your hours return when you unplug. Smart Charging runs at every Home plug-in.",350,532,27,DIM,regular,Paint.Align.LEFT);
+        button("Reapply Smart Charging",350,598,840,662,false,canApply,new Runnable() { public void run() {
+            forecast = null;
+            SmartCharge.reapply(ctx);
+        } });
+    }
+
     private void tonightSheet(Snapshot snap) {
-        final com.nemesis.kilowatch.core.Tonight t = SmartCharge.tonight(getContext());
+        SmartCharge.Forecast estimate = previewing(snap) ? forecast(snap) : null;
+        Tonight saved = SmartCharge.tonight(getContext());
+        final Tonight t = estimate != null ? estimate.picture : saved == null ? null : saved.forDisplay(snap);
         dim(0xC8040A0E);
         hit(-E / 2, 0, lw - E / 2, H, null);
         r.set(300, 40, 1620, 680);
@@ -3158,9 +3255,31 @@ final class DashView extends View {
         p.setColor(0xFF0F171F); c.drawRoundRect(r, 18, 18, p);
         card(300, 40, 1620, 680);
         button("Done", 1410, 598, 1580, 662, true, true, new Runnable() { public void run() { tonightOpen = false; } });
+        if (SmartCharge.vehicleHours(getContext(), snap)) { vehicleHoursSheet(snap); return; }
+        boolean unplugged = estimate != null && snap != null && !snap.plugged;
+        PlanStatus check = SmartCharge.live(getContext(), snap);
+        if (estimate == null && t != null && snap != null && snap.plugged && check.useCarSchedule()) {
+            smartMark(370, 108, 64, true);
+            text("Tonight at " + t.where,418,112,34,TEXT,medium,Paint.Align.LEFT);
+            tile(1580, t.target + "%", "AC limit", GREEN);
+            String[] state = titles(snap, check);
+            text(state[0],340,245,40,TEXT,light,Paint.Align.LEFT);
+            text(state[1],340,302,30,CYAN,regular,Paint.Align.LEFT);
+            text("Car schedule",340,412,26,DIM,regular,Paint.Align.LEFT);
+            text(carSchedule(snap, check),340,468,34,TEXT,regular,Paint.Align.LEFT);
+            if (t.departure > 0) text("Departure at " + Format.clock(t.departure),340,555,28,DIM,regular,Paint.Align.LEFT);
+            return;
+        }
+        if (t != null && t.holdUntil > 0) {
+            holdSheet(t, estimate != null, unplugged, snap != null && snap.charging);
+            scheduleState(check, estimate != null);
+            return;
+        }
         if (t == null) {
+            scheduleState(check, true);
             text("Tonight", 340, 100, 32, TEXT, light, Paint.Align.LEFT);
-            wrap("Nothing planned: the car charges as usual. " + SmartCharge.status, 340, 160, 1200, 26, DIM);
+            String info = estimate != null ? (unplugged ? "Home preview · " : "") + estimate.reason : smartStatus();
+            wrap(info.isEmpty() ? "No active plan." : info, 340, 160, 1200, 26, DIM);
             return;
         }
         final boolean f = snap != null && snap.fahrenheit;
@@ -3170,14 +3289,14 @@ final class DashView extends View {
         // heading, then the differences as figures on the right
         smartMark(370, 108, 64, true);
         text("Tonight" + (t.where.isEmpty() ? "" : " at " + t.where), 418, 100, 32, TEXT, light, Paint.Align.LEFT);
-        text((t.departure > 0 ? "You usually leave at " + Format.clock(t.departure) : t.kwGuess ? "Charging speed not learned yet" : String.format(java.util.Locale.US, "Charges at about %.1f kW", t.kw)),
+        text((t.departure > 0 ? (estimate == null ? "Departure at " : "Preview · Departure at ") + Format.clock(t.departure) : t.kwGuess ? "Charging speed not learned yet" : String.format(java.util.Locale.US, "Charges at about %.1f kW", t.kw)),
             418, 132, 24, DIM, regular, Paint.Align.LEFT);
         float tr = 1580;
         if (t.warm && t.departure > 0)
             tr = tile(tr, ChargePlan.tempOk(t.warmTemp) ? ChargePlan.temp(t.warmTemp, f) : "On", t.defrost ? "warm-up, defrost" : "warm-up", AMBER);
-        tr = tile(tr, t.start < 0 ? "None" : t.target + "%", t.start < 0 ? "charge tonight" : t.target < t.limit ? "tonight's limit (" + t.limit + "%)" : "your limit", GREEN);
+        tr = tile(tr, t.start < 0 ? "None" : t.target + "%", t.start < 0 ? "charge tonight" : t.target < t.limit ? "Planned (usual " + t.limit + "%)" : "Planned limit", GREEN);
         if (t.departure > 0 && full[0] - full[1] >= 10 * 60000L)
-            tile(tr, com.nemesis.kilowatch.core.Tonight.span(full[0] - full[1]), "less waiting", CYAN);
+            tile(tr, com.nemesis.kilowatch.core.Tonight.span(full[0] - full[1]), t.limit == t.target ? "less time at " + t.limit + "%" : "less time at limit", CYAN);
 
         // the clock: from plug-in (or the car's own start) to an hour after leaving
         long t0 = Math.min(t.at, t.usualStart > 0 ? t.usualStart : t.at);
@@ -3219,32 +3338,30 @@ final class DashView extends View {
         // the two charts
         float lo = Math.max(0, (float) Math.floor((t.soc - 15) / 10f) * 10);
         text("On its own", 340, top1 + 50, 28, TEXT, regular, Paint.Align.LEFT);
-        text(t.usualStart > t.at + 60000 ? "waits for off-peak" : "charges at plug-in", 340, top1 + 76, 24, GREY, regular, Paint.Align.LEFT);
-        levelChart(t0, t1, L, R, top1, LH, lo, t.at, t.usualStart, t.usualEnd, t.departure, t.soc, t.limit, AMBER,
+        text(t.usualStart > t.at + 60000 ? "waits for off-peak" : "at plug-in", 340, top1 + 76, 24, GREY, regular, Paint.Align.LEFT);
+        levelChart(t0, t1, L, R, top1, LH, lo, t.at, t.usualStart, t.usualEnd, t.departure, t.soc, t.limit, AMBER, null,
             "sits at " + t.limit + "%" + (full[0] > 0 ? " \u00b7 " + com.nemesis.kilowatch.core.Tonight.span(full[0]) : ""));
-        text("Smart charging", 340, top2 + 50, 28, CYAN, regular, Paint.Align.LEFT);
-        text(t.start < 0 ? "no charge tonight" : t.jit ? "charges just in time" : "charges for tomorrow",
+        text("Smart Charging", 340, top2 + 50, 28, CYAN, regular, Paint.Align.LEFT);
+        text(t.minimum > 0 ? "Stop and Wait" : t.start < 0 ? "no charge tonight" : t.jit ? "delayed start" : "for tomorrow",
             340, top2 + 76, 24, GREY, regular, Paint.Align.LEFT);
         if (t.start < 0) {
-            levelChart(t0, t1, L, R, top2, LH, lo, t.at, -1, -1, t.departure, t.soc, Level.whole(t.soc), BLUE,
-                "no charge needed \u00b7 " + Level.whole(t.soc) + "% covers tomorrow");
+            levelChart(t0, t1, L, R, top2, LH, lo, t.at, -1, -1, t.departure, t.soc, Math.round(t.soc), BLUE, null,
+                "no charge needed \u00b7 " + Math.round(t.soc) + "% covers tomorrow");
         } else {
-            levelChart(t0, t1, L, R, top2, LH, lo, t.at, t.start, t.end, t.departure, t.soc, t.target, GREEN,
+            levelChart(t0, t1, L, R, top2, LH, lo, t.at, t.start, t.end, t.departure, t.soc, t.target, GREEN, t,
                 "ready at " + t.target + "%" + (full[1] > 0 ? " \u00b7 " + com.nemesis.kilowatch.core.Tonight.span(full[1]) : ""));
         }
-        // warming before leaving: a warm glow over the last half hour, with its temperature
+        // warming before leaving: the header already shows the temperature, keep the target visible
         if (t.warm && t.departure > 0) {
             float a = tx(t.departure - 30 * 60000L, t0, t1, L, R), b2 = tx(t.departure, t0, t1, L, R);
             p.setShader(cachedV(top2, top2 + LH, tint(AMBER, 0x70), tint(AMBER, 0x08)));
             r.set(a, top2, b2, top2 + LH); c.drawRect(r, p);
             p.setShader(null);
-            heatIcon(a - 34, top2 + 24, 22, AMBER);
-            if (ChargePlan.tempOk(t.warmTemp)) text(ChargePlan.temp(t.warmTemp, f), a - 40, top2 + 30, 24, AMBER, medium, Paint.Align.RIGHT);
         }
         // leaving, and now
         if (t.departure > 0) {
             p.setColor(0xCCE8EEF2); c.drawRect(leaveX - 1, top1 - 6, leaveX + 1, top2 + LH + 6, p);
-            pill("Leave " + Format.clock(t.departure), leaveX, top2 + LH + 28, 0xFFE8EEF2, 0xFF0B1218);
+            pill("Leave " + Format.clock(t.departure), Math.min(leaveX,1480), top2 + LH + 28, 0xFFE8EEF2, 0xFF0B1218);
         }
         long now = System.currentTimeMillis();
         if (now > t0 && now < t1) {
@@ -3255,19 +3372,36 @@ final class DashView extends View {
             text("now", x, top1 - 16, 24, CYAN, medium, Paint.Align.CENTER);
         }
 
-        // in words
-        float y = 552;
+        boolean proposed = SmartCharge.scheduled(getContext()) && (estimate != null
+            || check.hours != PlanStatus.Hours.SAVED && check.hours != PlanStatus.Hours.CONFIRMED);
+        String times = t.start < 0 ? "No charge needed tonight." :
+            (proposed ? "Proposed charging from " : unplugged ? "If you plug in now at Home, charge from " : "Charging from ") + Format.clock(t.start)
+                + " to about " + Format.clock(t.end);
+        if (t.minimumAt > 0) times = "Reach " + t.minimum + "% around " + Format.clock(t.minimumAt)
+            + "  ·  Resume around " + Format.clock(t.start) + "  ·  Finish around " + Format.clock(t.end);
+        else if (t.minimum > 0) times = "Minimum reached  ·  Scheduled " + Format.clock(t.start) + " to about " + Format.clock(t.end);
+        text(times,340,552,26,TEXT,regular,Paint.Align.LEFT);
         if (t.departure > 0) {
-            text("On its own the battery waits " + com.nemesis.kilowatch.core.Tonight.span(full[0]) + " at " + t.limit + "% before you leave; "
-                + (t.start < 0 ? "tonight it doesn't charge at all." : "with Smart charging, " + com.nemesis.kilowatch.core.Tonight.span(full[1]) + " at " + t.target + "%."),
-                340, y, 24, TEXT, regular, Paint.Align.LEFT);
-            y += 30;
+            String comparison = "On its own · " + Tonight.span(full[0]) + " at " + t.limit + "%";
+            if (t.start >= 0) comparison += "     Smart Charging · " + Tonight.span(full[1]) + " at " + t.target + "%";
+            text(comparison,340,598,24,CYAN,regular,Paint.Align.LEFT);
         }
-        StringBuilder b = new StringBuilder();
-        if (t.jit && t.start > 0) b.append("Charging about ").append(Format.clock(t.start)).append("\u2013").append(Format.clock(t.end)).append(". ");
-        b.append("Your own settings go back when you unplug.");
-        if (t.kwGuess) b.append(String.format(java.util.Locale.US, " Times assume %.1f kW until %s's speed is learned.", t.kw, t.where));
-        text(b.toString(), 340, y, 24, DIM, regular, Paint.Align.LEFT);
+        String detail = unplugged ? "Unplugged · Home preview only" : "Your settings return when you unplug.";
+        if (estimate != null && t.minimumAt == 0 && SmartCharge.stopWait(getContext())
+                && t.soc < SmartCharge.floor(getContext()) && t.start >= 0 && !t.jit)
+            detail = "No pause planned. Charging follows the car’s own schedule.";
+        if (t.minimumAt > 0) detail = (unplugged ? "Home preview · " : "") + "The head unit must be awake at " + t.minimum + "% to request the pause.";
+        else if (t.minimum > 0 && snap != null && snap.charging && snap.time < t.start)
+            detail = "The car still reports charging. Check that it pauses.";
+        if (t.kwGuess) detail += " Times assume " + Format.num(t.kw,1) + " kW.";
+        if (SmartCharge.scheduled(getContext())) {
+            scheduleState(check, estimate != null);
+            if (check.configuredChanged && estimate == null) detail = "The vehicle’s hours differ from this plan.";
+            else if (estimate == null && check.hours == PlanStatus.Hours.UNKNOWN) detail = "Waiting for the vehicle’s saved charging hours.";
+            else if (unplugged && t.minimumAt == 0) detail = "Preview only · Check again after parking or plugging in.";
+            else if (!proposed && snap != null && !snap.plugged) detail = "Unplugged · Hours saved in the vehicle.";
+            text(fitW(detail,785,24),593,642,24,DIM,regular,Paint.Align.LEFT);
+        } else text(fitW(detail,1030,24),340,642,24,DIM,regular,Paint.Align.LEFT);
     }
 
     private final java.util.HashMap<String, Shader> sheetShaders = new java.util.HashMap<String, Shader>();
@@ -3405,7 +3539,7 @@ final class DashView extends View {
      * leaving; each part filled in its colour, the line on top lit, the levels marked.
      */
     private void levelChart(long t0, long t1, float l, float rr, float top, float h, float lo,
-                            long at, long start, long end, long dep, float soc, int to, int endColor, String endText) {
+                            long at, long start, long end, long dep, float soc, int to, int endColor, Tonight split, String endText) {
         float yb = top + h - 6, yt = top + 30;
         float ys = yb - (soc - lo) / (100 - lo) * (yb - yt), ye = yb - (to - lo) / (100 - lo) * (yb - yt);
         float xa = tx(at, t0, t1, l, rr), xd = tx(dep > 0 ? Math.max(dep, Math.max(end, at)) : t1, t0, t1, l, rr);
@@ -3414,7 +3548,19 @@ final class DashView extends View {
         int save = c.save();
         r.set(l, top, rr, top + h);
         c.clipRect(l, top, rr, top + h);
-        // waiting
+        // The first leg follows the owner's hours until the floor is reached.
+        boolean twoLegs = split != null && split.minimumAt > 0;
+        if (twoLegs) {
+            float first = tx(split.usualStart, t0, t1, l, rr);
+            float pause = tx(split.minimumAt, t0, t1, l, rr);
+            float floorY = yb - (split.minimum - lo) / (100 - lo) * (yb - yt);
+            if (first > xa) area(xa, first, ys, ys, yb, 0xFF6F8496, false);
+            area(first, pause, ys, floorY, yb, CYAN, true);
+            if (pause - xa > 145) text(Math.round(soc) + "%", xa + 18, ys - 16, 24, DIM, regular, Paint.Align.LEFT);
+            bolt(first, ys, 0.75f, CYAN);
+            ys = floorY;
+            xa = pause;
+        }
         if (xs - xa > 1) area(xa, xs, ys, ys, yb, 0xFF6F8496, false);
         // charging: an eased rise
         if (charge) area(xs, xe, ys, ye, yb, CYAN, true);
@@ -3422,13 +3568,15 @@ final class DashView extends View {
         if (xd - xe > 1) area(xe, xd, charge ? ye : ys, charge ? ye : ys, yb, endColor, false);
         c.restoreToCount(save);
         // marks: the plug-in level, the end level, a bolt where charging starts
-        if (charge && xs - xa < 30) text(Level.whole(soc) + "%", xa - 16, ys + (squeeze < 1 ? 20 : 5), 24, DIM, regular, Paint.Align.RIGHT);   // charging from plug-in
-        else text(Level.whole(soc) + "%", xa + 8, ys - 12, 24, DIM, regular, Paint.Align.LEFT);
+        if (twoLegs && xs - xa > 100)
+            pill(split.minimum + "%", Math.max(l + 42, xa), ys - 24, CYAN, 0xFF0B1218);
+        if (!twoLegs && endColor != AMBER && (!charge || xe - xa > 155))
+            text(Math.round(soc) + "%", xa + 20, ys - 15, 24, DIM, regular, Paint.Align.LEFT);
         if (charge) {
             p.setColor(0xFF0F171F); c.drawCircle(xs, ys, 11, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(CYAN); c.drawCircle(xs, ys, 11, p); p.setStyle(Paint.Style.FILL);
             bolt(xs, ys, 0.75f, CYAN);
-            pill(to + "%", Math.min(xe + 26, rr - 30), ye - 14, endColor, 0xFF0B1218);
+            pill(to + "%", Math.min(xe + 10, xd - 46), ye - 14, endColor, 0xFF0B1218);
         }
         // captions in each part, above its line where the line runs near the bottom
         float yw = ys > yb - 34 ? ys - 10 : yb - 12, yend = (charge ? ye : ys) > yb - 34 ? (charge ? ye : ys) - 10 : yb - 12;
@@ -3437,7 +3585,7 @@ final class DashView extends View {
         if (xd - xe > p.measureText(endText) + 20) text(endText, mid, yend, 24, TEXT, medium, Paint.Align.CENTER);
         else if (!charge) text(endText, (xa + xd) / 2, yend, 24, TEXT, medium, Paint.Align.CENTER);
         if (charge && xe - xs > 120) text("charging", (xs + xe) / 2 + 14, yb - 12, 24, TEXT, regular, Paint.Align.CENTER);
-        if (charge && xs - xa > 110) text("waiting", (xa + xs) / 2, yw, 24, TEXT, regular, Paint.Align.CENTER);
+        if (charge && xs - xa > (twoLegs ? 210 : 110)) text("waiting", (xa + xs) / 2, yw, 24, TEXT, regular, Paint.Align.CENTER);
     }
 
     /** a filled stretch under a level line, lit along the top; eased: a charge's curve */
@@ -4338,7 +4486,7 @@ final class DashView extends View {
     /** ccNC's sliding switch: one of a few, side by side under the title. It belongs to the row above, so it's set in like its text. */
     private void segments(String title, String[] names, int now, final Choice pick) {
         if (!take(164, null)) return;
-        float y = ly - 164, x = LL + 142, w = Math.min(240, (LR - x - 44) / names.length);
+        float y = ly - 164, x = LL + 142, w = Math.min(section == 1 ? 340 : 240, (LR - x - 44) / names.length);
         text(title, x, y + 46, 28, DIM, regular, Paint.Align.LEFT);
         r.set(x, y + 66, x + w * names.length, y + 140);
         wash(r, 12);
@@ -4346,7 +4494,7 @@ final class DashView extends View {
             final int k = i;
             float l = x + i * w;
             if (i == now) { r.set(l + 4, y + 70, l + w - 4, y + 136); p.setStyle(Paint.Style.FILL); inked = true; p.setColor(CYAN); inked = false; c.drawRoundRect(r, 9, 9, p); }
-            text(names[i], l + w / 2, y + 113, 28, i == now ? 0xFF06161C : TEXT, i == now ? medium : regular, Paint.Align.CENTER);
+            text(names[i], l + w / 2, y + 113, 28, i == now ? 0xFF06161C : TEXT, i == now || section == 1 ? medium : regular, Paint.Align.CENTER);
             rowHit(l, y + 66, l + w, y + 140, new Runnable() { public void run() { pick.pick(k); } });
         }
     }
@@ -4385,7 +4533,7 @@ final class DashView extends View {
 
     private void settings(Snapshot s) {
         final SharedPreferences sp = prefs();
-        LB = low(620); LR = roomy ? 1408 : 1340; GL = LR + 54;
+        LB = low(620); LR = section == 1 ? 1876 + E : roomy ? 1408 : 1340; GL = LR + 54;
         final float step = roomy ? 79 : 86;
         final Context ctx = getContext();
         if (section != 2 && section != 0) menuSub = 0;
@@ -4437,6 +4585,92 @@ final class DashView extends View {
             + "The car keeps what it was sent after you switch this off.", 108);
     }
 
+    private SmartCharge.Forecast forecast;
+    private long forecastAt, needsAt;
+    private boolean forecastPlugged;
+    float[] needs;   // preview resets after replacing the sample history
+    private String needsPlace;
+    private float forecastSoc;
+    private int forecastLimit;
+
+    private String smartStatus() {
+        if (prefs().contains("smartRelease") && !prefs().getBoolean("smartBack", false))
+            return "Hold and Wait · Checking the temporary charging window.";
+        return SmartCharge.status;
+    }
+
+    private boolean previewing(Snapshot s) {
+        if (s == null || !SmartCharge.any(getContext())) return false;
+        if (!s.plugged) {
+            Tonight saved = SmartCharge.tonight(getContext());
+            // An arrival may already have set the limit or climate, without a delayed start.
+            return saved == null || (!saved.jit && saved.holdUntil == 0 && SmartCharge.on(getContext())
+                && SmartCharge.stopWait(getContext()) && s.soc < SmartCharge.floor(getContext())
+                && SmartCharge.holdsAt(getContext(), saved.where));
+        }
+        return prefs().contains("smartBelow") && s.soc < SmartCharge.floor(getContext())
+            && !prefs().contains("smartSkip") && !prefs().contains("smartRelease");
+    }
+
+    private SmartCharge.Forecast forecast(Snapshot s) {
+        long now = SystemClock.uptimeMillis();
+        if (forecast == null || forecastPlugged != s.plugged || now - forecastAt > 15000 || forecastSoc != s.soc || forecastLimit != s.targetAc) {
+            forecast = SmartCharge.forecast(getContext(), s);
+            forecastAt = now;
+            forecastPlugged = s.plugged;
+            forecastSoc = s.soc;
+            forecastLimit = s.targetAc;
+        }
+        return forecast;
+    }
+
+    boolean profileOpen;
+
+    private Runnable openTonight() {
+        return new Runnable() { public void run() { forecast = null; tonightOpen = true; } };
+    }
+
+    private Runnable smartValue(final String key, final int value) {
+        return new Runnable() { public void run() { prefs().edit().putInt(key, value).apply(); forecast = null; } };
+    }
+
+    private void smartStep(String title, String key, int value, int min, int max, String unit) {
+        spin(title, value + unit, smartValue(key, Math.max(min, value - 5)), smartValue(key, Math.min(max, value + 5)));
+    }
+
+    private void profilePicker() {
+        Runnable cancel = wayBack = new Runnable() { public void run() { profileOpen = false; } };
+        hit(-E/2, 0, lw-E/2, H, cancel);
+        hit(400, 100, 1520, 620, null);
+        dim(0xC8040A0E);
+        r.set(400, 100, 1520, 620);
+        p.setColor(0xFF101922);
+        c.drawRoundRect(r, 22, 22, p);
+        card(400, 100, 1520, 620);
+        text("Specific Profile", 450, 171, 36, TEXT, medium, Paint.Align.LEFT);
+        text("Your settings return when you unplug.", 450, 216, 26, DIM, regular, Paint.Align.LEFT);
+        button("Cancel", 1284, 139, 1470, 207, false, true, cancel);
+        for (int i = 0; i < Plans.PRESETS; i++) {
+            final int n = i;
+            ChargePlan preset = Plans.preset(getContext(), i);
+            boolean selected = SmartCharge.fallback(getContext()) == i;
+            int x = 450 + (i % 2) * 522, y = 252 + (i / 2) * 170;
+            hit(x, y, x+498, y+146, new Runnable() { public void run() {
+                smartValue("smartFallback", n).run();
+                profileOpen = false;
+            } });
+            r.set(x, y, x+498, y+146);
+            p.setColor(selected ? CYAN : 0xFF354F64);
+            c.drawRoundRect(r, 30, 30, p);
+            int ink = selected ? 0xFF06161C : TEXT;
+            text(fitW(preset.name, 430, 32), x+249, y+63, 32, ink, medium, Paint.Align.CENTER);
+            String current = preset.current >= 0 && preset.current < ChargePlan.CURRENT.length
+                ? "  ·  " + ChargePlan.CURRENT[preset.current] + " current" : "";
+            text("AC " + preset.acLimit + "%  ·  DC " + preset.dcLimit + "%" + current,
+                x+249, y+107, 24, ink, regular, Paint.Align.CENTER);
+        }
+    }
+
     /** the car's colour: its maker's (CarPaint), all ten at once, the car itself beside them, changing as they're tapped */
     private void listColors(final SharedPreferences sp) {
         final com.nemesis.kilowatch.core.CarPaint.Paint[] list = paints();
@@ -4472,21 +4706,72 @@ final class DashView extends View {
         boolean on = SmartCharge.on(ctx), enough = SmartCharge.enough(ctx), warm = SmartCharge.warm(ctx), f = s != null && s.fahrenheit;
         smartStop(ctx, on, enough, warm);
         if (stopSay != null) { item(stopFix, stopSay, AMBER, true, true, stopGo); }
-        else if (SmartCharge.tonight(ctx) != null) opens("Tonight's plan", tonightSay(), new Runnable() { public void run() { tonightOpen = true; } });
-        check("Ready just in time", "Finishes " + SmartCharge.buffer(ctx) + " min before you usually leave " + SmartCharge.home(ctx), on, flip("smartOn", false));
+        final boolean scheduled = SmartCharge.scheduled(ctx);
+        long now = s == null ? System.currentTimeMillis() : s.time;
+        java.util.TimeZone zone = java.util.TimeZone.getDefault();
+        Tonight pic = SmartCharge.tonight(ctx);
+        SmartCharge.Forecast estimate = previewing(s) ? forecast(s) : null;
+        if (estimate != null) pic = estimate.picture;
+        else if (pic != null) pic = pic.forDisplay(s);
+        long dep = pic != null ? pic.departure : estimate != null ? estimate.departure : -1;
+        if (stopSay == null && (on || enough || warm)) {
+            String line = estimate == null ? tonightSay() : estimate.reason;
+            if (pic != null && pic.holdUntil > 0) line = "Hold and Wait · Next check " + Format.day(pic.holdUntil) + " at " + Format.clock(pic.holdUntil);
+            else if (pic != null && pic.jit) line = "Starts " + Format.clock(pic.start) + " · Departure at " + Format.clock(pic.departure);
+            if (line == null || line.isEmpty()) line = pic != null ? "Charge to " + pic.target + "%" : "No active plan";
+            if (scheduled && pic != null && pic.jit && estimate == null) line = "Smart Charging active · " + line;
+            if (SmartCharge.vehicleHours(ctx, s))
+                item("Tonight’s plan", "Using vehicle hours · Tap to review Smart Charging", 0xFFFF9138, true, true, openTonight());
+            else opens("Tonight’s plan", (estimate != null && !s.plugged ? "Home preview · " : "") + line, openTonight());
+        }
+        check("Ready just in time", scheduled ? "At Home, temporarily replace off-peak hours to match your departure" : "Learn when you usually leave Home",
+            on, new Runnable() { public void run() {
+                SmartCharge.setReady(ctx, !SmartCharge.on(ctx));
+                forecast = null; learned = null;
+            } });
         if (on) {
-            final int floor = SmartCharge.floor(ctx);
-            spin("Don't hold back below", floor + "%", new Runnable() { public void run() { sp.edit().putInt("smartFloor", Math.max(SmartCharge.FLOOR_MIN, floor - 5)).apply(); } },
-                new Runnable() { public void run() { sp.edit().putInt("smartFloor", Math.min(SmartCharge.FLOOR_MAX, floor + 5)).apply(); } });
+            smartStep("Ready margin", "readyMargin", SmartCharge.buffer(ctx), 5, 60, " min");
+            smartStep("Don’t hold back below", "smartFloor", SmartCharge.floor(ctx), SmartCharge.FLOOR_MIN, SmartCharge.FLOOR_MAX, "%");
+            segments("After Meeting Minimum", new String[] {"Continue Charge", "Stop and Wait"}, SmartCharge.stopWait(ctx) ? 1 : 0,
+                new Choice() { public void pick(int k) { smartValue("smartStopWait", k).run(); } });
+            segments("Schedule source", new String[] {"Learn", "Departure Schedule"}, scheduled ? 1 : 0,
+                new Choice() { public void pick(int k) { sp.edit().putBoolean("smartScheduled", k == 1).apply(); forecast = null; learned = null; } });
+            if (scheduled) {
+                int n = SmartCharge.fallback(ctx);
+                segments("Unscheduled days · No departure within 24 hours", new String[] {"Charge Now", "Specific Profile", "Hold and Wait"},
+                    n == -1 ? 0 : n == SmartCharge.HOLD ? 2 : 1, new Choice() { public void pick(int k) {
+                        if (k == 1) profileOpen = true;
+                        else smartValue("smartFallback", k == 0 ? -1 : SmartCharge.HOLD).run();
+                    } });
+                if (n >= 0) note(Plans.preset(ctx, n).name + " until you unplug", CYAN);
+                if (n == SmartCharge.HOLD) note("A short daily window lets the car charge for up to 10 minutes. The head unit must wake to set the next window.", DIM);
+            }
         }
-        check("Just enough for tomorrow", "What that day usually uses, plus some spare", enough, flip("smartEnough", false));
+        int extra = SmartCharge.extra(ctx);
+        String where = pic == null || pic.where.isEmpty() ? SmartCharge.home(ctx) : pic.where;
+        if (needs == null || !where.equals(needsPlace) || now < needsAt || now-needsAt > 30000) {
+            needs = Habits.dayNeed(SmartCharge.events(ctx), where, now, zone);
+            needsAt = now;
+            needsPlace = where;
+        }
+        java.util.Calendar day = java.util.Calendar.getInstance(zone);
+        day.setTimeInMillis(dep > now ? dep : now);
+        if (dep <= now) day.add(java.util.Calendar.DATE, 1);
+        float need = needs[Habits.day(day)];
+        float cap = s == null || Float.isNaN(s.capacityKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
+        String energy = Float.isNaN(need) ? "Still learning daily use" : Format.num(need * cap / 100, 1) + " kWh estimated for tomorrow";
+        check("Just enough for tomorrow", energy + " + " + extra + "% buffer", enough, flip("smartEnough", false));
         if (enough) {
-            String[] n = new String[SmartCharge.EXTRAS.length];
-            int at = -1;
-            for (int i = 0; i < n.length; i++) { n[i] = "+" + SmartCharge.EXTRAS[i] + "%"; if (SmartCharge.EXTRAS[i] == SmartCharge.extra(ctx)) at = i; }
-            segments("Spare on top of a usual day", n, at, new Choice() { public void pick(int k) { sp.edit().putInt("smartExtra", SmartCharge.EXTRAS[k]).apply(); } });
+            smartStep("Buffer", "dayBuffer", extra, 10, 90, "%");
+            int limit = pic != null ? pic.limit : s == null ? -1 : s.targetAc;
+            int target = JustInTime.enough(need,extra,limit);
+            FullCharge fc = FullChargeControl.get(ctx);
+            boolean full = fc.active() || fc.once;
+            if (full || target < 0 || dep <= now || pic != null && pic.holdUntil > 0) target = limit;
+            if (target > 0 && s != null && !Float.isNaN(s.soc)) note("Target " + target + "% · " +
+                (s.soc >= target ? "Already covered" : Format.num((target-s.soc)*cap/100,1) + " kWh needed"), CYAN);
         }
-        check("Warm the car before I leave", "On cold days, with defrost below freezing", warm, flip("smartWarm", false));
+        check("Warm the car before I leave", scheduled ? "The car controls climate at Home. Applies at other places." : "On cold days, with defrost below freezing", warm, flip("smartWarm", false));
         if (warm) {
             final int[] b = { 10, 0, SmartCharge.WARM_ALWAYS };
             String[] n = { "Below " + SmartCharge.temp(b[0], f), "Below " + SmartCharge.temp(b[1], f), "Always" };
@@ -4503,13 +4788,9 @@ final class DashView extends View {
             final float own = SmartCharge.ownKw(ctx);
             opens("Charger speed at " + SmartCharge.home(ctx), Float.isNaN(own) ? "Learned from your charges" : Format.num(own, 1) + " kW, set by you", new Runnable() { public void run() { askCharger(own); } });
         }
-        long now = System.currentTimeMillis();
         if (learned == null || now - learnedAt > 30000) { learned = learn(ctx, s, now); learnedAt = now; }
         for (String l : learned) note(l, DIM);
         endList();
-        String st = smartNow(on || enough || warm);
-        float y = guide("Kilowatch learns when you usually leave each place and plans the night around it. Your own schedule and limit go back when you unplug.", 108);
-        if (stopSay == null && SmartCharge.tonight(ctx) == null && st != null && !st.isEmpty()) guide(st, y + 24);
     }
 
     private static String tonightSay() {
@@ -4725,7 +5006,7 @@ final class DashView extends View {
         x -= layX; y -= layY;
         if (act == MotionEvent.ACTION_DOWN) {
             boolean sheet = false;
-            for (Hit h : hits) if (h.r.width() > 1500) sheet = true;
+            for (Hit h : hits) if (h.shade()) sheet = true;
             inList = page == 3 && !sheet && popupTitle == null && x > LL - 20 && x < LR + 40 && y > LT && y < LB && listMax > 0;
             boolean rolling = flingV != 0;
             dragging = false; downY = dragY = y; dragAt = t; flingV = 0;
@@ -4803,7 +5084,7 @@ final class DashView extends View {
 
     /** a setting that's on or off, turned round */
     private Runnable flip(final String key, final boolean byDefault) {
-        return new Runnable() { public void run() { prefs().edit().putBoolean(key, !prefs().getBoolean(key, byDefault)).apply(); } };
+        return new Runnable() { public void run() { prefs().edit().putBoolean(key, !prefs().getBoolean(key, byDefault)).apply(); if (key.startsWith("smart")) { forecast = null; learned = null; } } };
     }
 
     interface Choice { void pick(int k); }
@@ -4811,15 +5092,13 @@ final class DashView extends View {
     /** what Smart charging has learned, worked out at most every 30 s (it reads trips.csv and the sessions) */
     String[] learned;   // package-visible: the preview clears it
     private long learnedAt;
-    /** Home's usual departure is known */
-    private static boolean learnedHome;
 
     private void askCharger(final float own) {
         ask(SmartCharge.home(getContext()) + "'s charger, kW as shown while charging (0 or empty: learn it)", Float.isNaN(own) ? "0.0" : Format.num(own, 1),
             InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, new Answer() { public void got(String v) {
                 float kw = com.nemesis.kilowatch.core.Habits.typedKw(v);
                 if (Float.isNaN(kw)) prefs().edit().remove("smartKw").apply(); else prefs().edit().putFloat("smartKw", kw).apply();
-                learned = null;
+                learned = null; forecast = null;
             } });
     }
 
@@ -4840,19 +5119,9 @@ final class DashView extends View {
             } else if (on && !pausedAt.isEmpty()) {
                 final String pl = pausedAt.get(0);
                 stopSay = "Ready just in time " + SmartCharge.paused(ctx, pl) + ". Check the charger, then resume.";
-                stopFix = "Resume"; stopGo = new Runnable() { public void run() { SmartCharge.resume(ctx, pl); } };
+                stopFix = "Resume"; stopGo = new Runnable() { public void run() { SmartCharge.resume(ctx, pl); forecast = null; } };
             }
         }
-    }
-
-    /** what it's doing now, or that it's still learning; null or empty: nothing to say */
-    private static String smartNow(boolean any) {
-        String st = SmartCharge.active != null
-            ? "Now: starts " + com.nemesis.kilowatch.core.Habits.clock(SmartCharge.active.startMin) + ", ready by " + Format.clock(SmartCharge.active.ready)
-                + " (you usually leave at " + Format.clock(SmartCharge.active.departure) + ")"
-            : SmartCharge.status;
-        if ((st == null || st.isEmpty()) && any && !learnedHome) st = "Still learning: the car charges as usual until then.";
-        return st;
     }
 
     /** per own place: its usual departures and charging speed, or how much is still to learn; then an outing's usual use */
@@ -4865,7 +5134,11 @@ final class DashView extends View {
             com.nemesis.kilowatch.core.Habits.Departures d =
                 com.nemesis.kilowatch.core.Habits.departures(ev, name, now, java.util.TimeZone.getDefault());
             float kw = SmartCharge.rate(ctx, name);
-            if (i == 0) learnedHome = d.any();
+            if (i == 0 && SmartCharge.scheduled(ctx)) {
+                out.add(name + " · Departure Schedule · " + (Float.isNaN(kw) ? "Set a speed or complete a Home AC session"
+                    : Format.num(kw, 1) + " kW into the battery"));
+                continue;
+            }
             if (d.total == 0 && Float.isNaN(kw)) continue;
             String speed = Float.isNaN(kw) ? "charging speed still to learn"
                 : String.format(java.util.Locale.US, i == 0 && !Float.isNaN(SmartCharge.ownKw(ctx)) ? "planned at %.1f kW into the battery" : "about %.1f kW reaches the battery", kw);
@@ -5458,7 +5731,7 @@ final class DashView extends View {
         if (act == MotionEvent.ACTION_DOWN) {
             limitDrag = -1;
             if (page != 0 || pinX < 0 || s == null || popupTitle != null || Math.abs(x - pinX) > 64 || y < pinT - 28 || y > pinB + 44) return false;
-            for (Hit h : hits) if (h.r.width() > 1500) return false;   // a sheet is over it
+            for (Hit h : hits) if (h.shade()) return false;   // a sheet is over it
             limitWas = Math.round(limitNow(s)); limitDrag = limitAsk >= 0 ? limitAsk : limitWas; ask(ask == TIME ? TIME : LIMIT); grabbed = x - (pinL + pinZ * limitDrag);
             return true;
         }
@@ -5595,7 +5868,7 @@ final class DashView extends View {
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             boolean in = h.r.contains(x, y);
-            if (in && h.r.width() > 1500) { under = h; break; }   // a sheet's or card's surroundings: nothing below counts
+            if (in && h.shade()) { under = h; break; }   // a sheet's or card's surroundings: nothing below counts
             if (in && h.r.height() <= TOUCH) return h;
             if (in) { big = big == null ? h : big; continue; }   // a card: a small button right beside it goes first (Edit, not the preset under it)
             if (h.run == null) continue;
@@ -5625,7 +5898,7 @@ final class DashView extends View {
     List<float[]> targets() {
         List<float[]> o = new ArrayList<float[]>();
         for (Hit h : hits) {
-            if (h.r.width() > 1500) o.clear();
+            if (h.shade()) o.clear();
             else if (h.run != null) o.add(new float[] { h.r.left, h.r.top, h.r.right, h.r.bottom });
         }
         return o;

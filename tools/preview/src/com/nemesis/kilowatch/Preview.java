@@ -610,6 +610,7 @@ public final class Preview {
             com.nemesis.kilowatch.core.JustInTime.Plan jp = new com.nemesis.kilowatch.core.JustInTime.Plan();
             k.setTimeInMillis(System.currentTimeMillis()); k.add(java.util.Calendar.DAY_OF_MONTH, 1);
             k.set(java.util.Calendar.HOUR_OF_DAY, 7); k.set(java.util.Calendar.MINUTE, 40);
+            k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
             jp.departure = k.getTimeInMillis(); jp.ready = jp.departure - 30 * 60000L; jp.startMin = 2 * 60 + 10; jp.endMin = 9 * 60 + 40;
             SmartCharge.active = jp;
             v.learned = null;
@@ -617,7 +618,7 @@ public final class Preview {
             // tonight as a picture: plugged in 6:40 PM at 38 %, just enough 65 %, just in time, warmed to 72 °F
             k.setTimeInMillis(System.currentTimeMillis()); k.set(java.util.Calendar.HOUR_OF_DAY, 18); k.set(java.util.Calendar.MINUTE, 40);
             long plugAt = k.getTimeInMillis();
-            jp.start = jp.departure - 30 * 60000L - (long) (27 / 100f * 77.4f / 10.3f * 1.15f * 3600000L) - 10 * 60000L;
+            jp.start = jp.departure - 150 * 60000L;
             com.nemesis.kilowatch.core.Tonight tn = com.nemesis.kilowatch.core.Tonight.build("Home", plugAt, 38, 80, 65, 77.4f, 10.3f,
                 jp.departure, null, jp, java.util.TimeZone.getDefault());
             tn.warm = true; tn.warmTemp = 16;
@@ -625,6 +626,72 @@ public final class Preview {
             k.setTimeInMillis(jp.start);
             jp.startMin = (k.get(java.util.Calendar.HOUR_OF_DAY) * 60 + k.get(java.util.Calendar.MINUTE)) / 10 * 10;
             v.page = 3; v.section = 1; v.learned = null; shot(v, out, "8b3-smart-charging-tonight");
+            android.content.SharedPreferences schedulePrefs = ctx.getSharedPreferences("settings", 0);
+            schedulePrefs.edit().putBoolean("smartScheduled", true).putInt("smartFallback", SmartCharge.HOLD)
+                .putInt("smartStopWait", 1).putInt("smartFloor", 40).putInt("readyMargin", 30).apply();
+            Snapshot beforeSchedule = Monitor.latest;
+            Monitor.latest = Decoder.decode(ac().set("CHG_STS", 0).set("DISPLAY_SOC", 76).set("OBC_ACPWRDIS", 0), plugAt);
+            v.listY = 0; shot(v, out, "8s1-ready");
+            String priorPlace = Monitor.place;
+            Monitor.place = SmartCharge.home(ctx);
+            schedulePrefs.edit().putBoolean("smartHands",true).putString("smartPlace",Monitor.place).apply();
+            Car changedHours = ac().set("CHG_STS",0).set("OBC_ACPWRDIS",0).set("DISPLAY_SOC",98);
+            changedHours.g.put("getLastEconomicChargeTime",new int[]{3,0,9,0,0,0,0,0,3,0,0,0});
+            java.util.Arrays.fill(changedHours.g.get("getLastDepartTimeNClimateSet"),2,9,1);
+            Snapshot beforeEdit = Monitor.latest;
+            Monitor.latest = Decoder.decode(changedHours,plugAt);
+            SmartCharge.active = null; SmartCharge.showTonight(null);
+            shot(v,out,"8s6-vehicle-hours");
+            v.tonightOpen = true; shot(v,out,"8s7-reapply"); v.tonightOpen = false;
+            schedulePrefs.edit().remove("smartHands").remove("smartPlace").apply();
+            Monitor.place = priorPlace; Monitor.latest = beforeEdit;
+            SmartCharge.active = jp; SmartCharge.showTonight(tn);
+            v.listY = 480; shot(v, out, "8s2-schedule");
+            v.profileOpen = true; shot(v, out, "8s3-profiles"); v.profileOpen = false;
+            v.listY = 950; shot(v, out, "8s4-buffer");
+            v.listY = 1350; shot(v, out, "8s5-learned");
+            v.listY = 0; v.page = 0;
+            Monitor.latest = Decoder.decode(ac(), plugAt);
+            shot(v, out, "1s1-charging");
+            Monitor.latest = Decoder.decode(ac().set("STD_CHA", 0).set("CHG_STS", 0).set("OBC_ACPWRDIS", 0), plugAt);
+            shot(v, out, "1s2-unplugged");
+            Car parked = ac().set("STD_CHA", 0).set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("DISPLAY_SOC", 76);
+            parked.g.put("getLastEconomicChargeTime", new int[]{3,0,9,0,0,0,0,0,0,0,0,0});
+            boolean warming = tn.warm;
+            tn.warm = false;
+            v.tonightOpen = true;
+            Monitor.latest = Decoder.decode(parked, plugAt);
+            shot(v, out, "park-unset");
+            parked.g.put("getLastEconomicChargeTime", new int[]{jp.startMin/60,jp.startMin%60/10,jp.endMin/60,jp.endMin%60/10,0,0,0,0,3,0,0,0});
+            Monitor.latest = Decoder.decode(parked, plugAt);
+            shot(v, out, "park-set");
+            parked.g.remove("getLastEconomicChargeTime");
+            Monitor.latest = Decoder.decode(parked, plugAt);
+            shot(v, out, "park-unknown");
+            tn.warm = warming;
+            v.tonightOpen = false;
+            Car sample = ac().set("CHG_STS", 0).set("OBC_ACPWRDIS", 0).set("DISPLAY_SOC", 76);
+            sample.g.put("getLastEconomicChargeTime", new int[] {9,0,9,1,9,0,9,1,3,0,0,0});
+            Monitor.latest = Decoder.decode(sample, plugAt);
+            SmartCharge.active = null;
+            SmartCharge.showTonight(com.nemesis.kilowatch.core.Tonight.hold("Home", plugAt, 38, 80,
+                jp.departure + 48 * 3600000L - 40 * 60000L, java.util.TimeZone.getDefault()));
+            v.tonightOpen = true; shot(v, out, "1s3-hold");
+            sample.set("TARGET_SOC_SLOW", 130);
+            sample.g.put("getLastEconomicChargeTime", new int[] {jp.startMin/60,jp.startMin%60/10,9,4,jp.startMin/60,jp.startMin%60/10,9,4,3,0,0,0});
+            Monitor.latest = Decoder.decode(sample, plugAt);
+            SmartCharge.active = jp;
+            SmartCharge.showTonight(tn);
+            com.nemesis.kilowatch.core.Tonight split = com.nemesis.kilowatch.core.Tonight.decode(tn.encode());
+            split.warm = false;
+            split.projectStop(40, 77.4f, 30, null, false, java.util.TimeZone.getDefault());
+            SmartCharge.showTonight(split);
+            shot(v, out, "1s4-stop");
+            SmartCharge.showTonight(tn);
+            v.tonightOpen = false;
+            Monitor.latest = beforeSchedule; v.page = 3;
+            schedulePrefs.edit().remove("smartScheduled").remove("smartFallback").remove("smartStopWait")
+                .remove("smartFloor").remove("readyMargin").apply();
             // a night that ended short: paused at Home, with Resume
             ctx.getSharedPreferences("settings", 0).edit().putString("smartPaused:Home", System.currentTimeMillis() + ",58,80").apply();
             v.learned = null; shot(v, out, "8b4-smart-charging-paused");

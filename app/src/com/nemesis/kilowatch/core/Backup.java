@@ -33,7 +33,7 @@ public final class Backup {
 
     private static final Set<String> KEEP = new HashSet<String>(java.util.Arrays.asList(
         "homeRate", "publicRate", "packOwn", "careHigh", "driveLog", "chargeEndPopup", "keepConditioning", "wakeWarn", "plugReminder", "plugBelow", "openOnPlug", "openAtHome", "costAsk", "headHold", "wheelHold", "hwDraw", "ccncLook", "carColor", "energyView",
-        "smartOn", "smartEnough", "smartWarm", "smartFloor", "smartExtra", "smartWarmBelow", "smartWarmTemp", "smartKw", "smartBuffer",
+        "smartOn", "smartEnough", "smartWarm", "smartFloor", "smartExtra", "dayBuffer", "readyMargin", "smartScheduled", "smartFallback", "smartStopWait", "smartWarmBelow", "smartWarmTemp", "smartKw", "smartBuffer",
         "mqttHost", "mqttPort", "mqttUser", "mqttTopic", "mqttEvery", "racerBest"));
 
     /** may a setting go into a backup, and out of one */

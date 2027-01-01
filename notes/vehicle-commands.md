@@ -439,6 +439,28 @@ First car (#36, 2026-12-21): `requestChargeLockDoor(false)` from the button and 
   Kilowatch puts it back at the first chance (the next sample unplugged or away from the place,
   retried every minute), and the Smart charging section says when it can't.
 
+### Departure Schedule readback (2026-12-27)
+
+- At plug-in the first write left the original Off settings unchanged as AC started. If readback still shows Off, pause Ready just in time without resending the hours.
+- After a manual start, `getLastEconomicChargeTime` reported `4:2:9:0:0:0:0:0:3` for the requested 04:20–09:00 window. Both timer triples in `getRealSchedInfo` were unset (`7:31:63`). Kilowatch previously undid the saved hours four seconds after sending them.
+- For a scheduled departure, matching mode and shared hours count as saved with these unset timers. This does not confirm the car has paused or will restart. The exported session was still charging.
+
+### EV6 timer field order (2026-12-28)
+
+The EV6 index maps code-14.bin to automotive.odex, code-12.bin to automotive-service.odex and code-149.bin to HKMC_TAppEV3.odex. Three independent checks agree. HEVManager.RealSchedChgIndex names the indices, HEVService assigns the VCU scheduled charge signals to them, and RealSchedData reads them in the same order.
+
+| getRealSchedInfo | Day | Hour | Minute |
+| --- | --- | --- | --- |
+| Start | 0 | 1 | 5 |
+| End | 3 | 4 | 2 |
+
+Minutes here are ordinary minutes. The EV app initializes day, hour and minute to 7, 31 and 63 when unset. The logs are consistent with Sunday 0, Monday 1 and Tuesday 2. The full weekday numbering remains unverified and isn't needed to verify saved settings.
+
+- Dec 27, `1,4,40,1,6,50` means 04:50–06:40. The saved hours were 04:50–09:00.
+- Dec 28, `2,3,10,2,7,10` means 03:10–07:10. The saved hours were 03:10–08:40. At 08:46 Kilowatch rejected the day value and restored 03:00–09:00 while that window was open. AC charging started one second later.
+
+A projected charging session can end before the allowed window closes. For scheduled departures and temporary holds, verify the mode and saved hours through `getLastEconomicChargeTime`. A matching first window with a blank second window is accepted when both requested windows are identical. A different projection alone never triggers restoration.
+
 - Hours left unanswered (Rsslone's EV6, #81, his export of 2026-12-29): four schedules sent in the second it was plugged in, with
   off-peak off, changed nothing; the car went on showing what it had. All sent 10 s or more after a plug change were taken, charging
   or not. Three sent at a plug-in were taken too (two after 5 s unplugged, one with off-peak on already), so it isn't every time. Since then: nothing goes

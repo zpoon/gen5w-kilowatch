@@ -166,6 +166,10 @@ public final class Habits {
      * and planning divides by this speed what it needs at the size now.
      */
     public static float rateKw(List<Sessions.Session> history, String where, float capKwh) {
+        return rateKw(history, where, capKwh, false);
+    }
+
+    public static float rateKw(List<Sessions.Session> history, String where, float capKwh, boolean allowSingle) {
         List<Float> r = new ArrayList<Float>();
         for (int i = history.size() - 1; i >= 0 && r.size() < 10; i--) {
             Sessions.Session s = history.get(i);
@@ -175,7 +179,7 @@ public final class Habits {
             float kw = (s.soc1 - s.soc0) / 100f * capKwh / h;
             if (kw > 0.5f && kw < 25) r.add(kw);
         }
-        if (r.size() < 2) return Float.NaN;
+        if (r.size() < (allowSingle ? 1 : 2)) return Float.NaN;
         Collections.sort(r);
         return r.get(r.size() / 2);
     }

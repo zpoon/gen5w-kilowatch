@@ -27,7 +27,7 @@ public class SmartSim {
     }
 
     private static boolean sending() {
-        for (Thread x : Thread.getAllStackTraces().keySet()) if (x.isAlive() && (x.getName().equals("kilowatch-smart") || x.getName().equals("kilowatch-fullcharge"))) return true;
+        for (Thread x : Thread.getAllStackTraces().keySet()) if (x.isAlive() && (x.getName().equals("kilowatch-fallback") || x.getName().equals("kilowatch-smart") || x.getName().equals("kilowatch-fullcharge"))) return true;
         return false;
     }
 
@@ -638,6 +638,21 @@ public class SmartSim {
         long mon = 1796601600000L;   // Mon 2026-12-07 00:00 UTC
         StringBuilder tb = new StringBuilder();
         Monitor.FileStore fs = new Monitor.FileStore(c.getFilesDir());
+        if (a.length == 1 && "departure-loop".equals(a[0])) {
+            departureLoop(c, mon + 6 * D + 13 * H + 53 * 60000);
+            finish(fs);
+            return;
+        }
+        if (a.length == 1 && "single-window".equals(a[0])) {
+            singleWindow(c, mon + 5 * D + 12 * H);
+            finish(fs);
+            return;
+        }
+        if (a.length == 1 && "hold-loop".equals(a[0])) {
+            holdLoop(c, fs, econ0, mon + 5 * D + 18 * H); // Saturday evening
+            finish(fs);
+            return;
+        }
         for (int d = 0; d < 21; d++) {
             tb.append(new Habits.Event(mon + d * D - 5 * H - 30 * 60000, true, "Home", d % 7 == 5 ? 35 : 50).line()).append('\n');
             tb.append(new Habits.Event(mon + d * D + 7 * H + 40 * 60000, false, "Home", 80).line()).append('\n');
@@ -884,6 +899,509 @@ public class SmartSim {
         stopStart(c, sp);
         carPower(c, sp);
         offered(c, sp);
+        // The preceding remote-control tests leave both limits at 100%.
+        HevSource.f.put("TARGET_SOC_SLOW", 160);
+        HevSource.f.put("TARGET_SOC_QUICK", 160);
+        sp.edit().putInt("readyMargin", 5).putInt("dayBuffer", 10).apply();
+        check(SmartCharge.buffer(c)==5 && SmartCharge.extra(c)==10, "explicit smaller margin and reserve");
+        sp.edit().putInt("readyMargin", 60).putInt("dayBuffer", 90).apply();
+        check(SmartCharge.buffer(c)==60 && SmartCharge.extra(c)==90, "upper margin and reserve");
+        sp.edit().remove("readyMargin").remove("dayBuffer").apply();
+        // Schedule mode uses the actual slots, even when Learn has a different prediction.
+        t = mon + 35 * D - 6 * H;
+        fs.write(Habits.LOG, tb.toString());
+        SmartCharge.step(c, snap(t - H, 45, false));
+        Monitor.place = "Home";
+        sp.edit().putBoolean("smartScheduled", true).putBoolean("smartWarm", true)
+            .putBoolean("smartEnough", true).putInt("smartBuffer", 30).apply();
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        HevSource.g.put("getLastEconomicChargeTime", econ0.clone());
+        dep()[10] = 6; dep()[12] = 1; dep()[19] = 1;
+        int[] bothSlots = dep().clone();
+        ChargePlan savedHome = Plans.all(c)[0];
+        savedHome.lat = 40; savedHome.lon = -75; Plans.savePlace(c, 0, savedHome);
+        int sentBefore = HevSource.sent.size();
+        SmartCharge.Forecast forecast = SmartCharge.forecast(c, snap(t,45,false));
+        check(forecast.picture != null && forecast.picture.departure == t + 12*H
+            && SmartCharge.pending(sp) == 0 && HevSource.sent.size() == sentBefore,
+            "unplugged preview uses the earlier slot without programming the car");
+        ChargePlan slots = ChargePlan.fromCar(snap(t, 45, true));
+        check(DepartureSchedule.next(slots, t + 11 * H + H / 2, TimeZone.getDefault()) == t + 12 * H,
+            "a departure in 30 minutes beats the later slot");
+        check(DepartureSchedule.next(slots, t + 12 * H, TimeZone.getDefault()) == t + 13 * H + H / 2,
+            "after departure use the next slot");
+        check(DepartureSchedule.next(slots, t + 5 * D, TimeZone.getDefault()) == DepartureSchedule.NONE, "Friday evening without weekend plans");
+        SmartCharge.step(c, snap(t, 45, true));
+        settle();
+        check(SmartCharge.active != null && SmartCharge.active.departure == t + 12 * H && Arrays.equals(dep(), bothSlots),
+            "earlier Monday slot wins, climate untouched");
+        check(HevSource.f.get("TARGET_SOC_SLOW") < 160, "scheduled day still uses Just enough");
+        dep()[10] = 7;
+        SmartCharge.step(c, snap(t + H, 45, true));
+        settle();
+        SmartCharge.step(c, snap(t + H + 5000, 45, true));
+        settle();
+        check(SmartCharge.active != null && SmartCharge.active.departure == t + 13 * H, "edit while connected replans");
+        SmartCharge.step(c, snap(t + 2 * H, 45, false));
+        settle();
+        check(Arrays.equals(econ(), econ0) && dep()[10] == 7, "unplug restores schedule and preserves edited slot");
+        t += 5 * D;
+        econ()[8] = 3;
+        HevSource.g.remove("getLastDepartTimeNClimateSet");
+        SmartCharge.step(c, snap(t, 45, true));
+        check(econ()[8] == 3 && SmartCharge.pending(sp) == 0, "missing departure data never triggers a fallback");
+        HevSource.g.put("getLastDepartTimeNClimateSet", dep0.clone());
+        SmartCharge.step(c, snap(t + 5000, 45, true));
+        settle();
+        check(econ()[8] == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 160, "Charge Now bypasses off-peak only");
+        SmartCharge.step(c, snap(t + H, 45, false));
+        settle();
+        check(econ()[8] == 3, "Charge Now restores off-peak only");
+        sp.edit().putInt("smartFallback", 2).apply();
+        SmartCharge.step(c, snap(t + 2 * H, 45, true));
+        settle();
+        check(econ()[8] == 0 && HevSource.f.get("TARGET_SOC_SLOW") == 120 && HevSource.f.get("VCMS_CHGINCURRMODSTA") == 2,
+            "Battery care fallback applies current and limit");
+        HevSource.f.put("TARGET_SOC_SLOW", 180);
+        SmartCharge.step(c, snap(t + 3 * H, 45, false));
+        settle();
+        check(econ()[8] == 3 && HevSource.f.get("TARGET_SOC_SLOW") == 180 && HevSource.f.get("VCMS_CHGINCURRMODSTA") == 1,
+            "restore preset while preserving owner's new AC limit");
+        HevSource.g.put("getLastEconomicChargeTime", econ0.clone());
+        sp.edit().putInt("smartFallback", SmartCharge.HOLD).putInt("smartStopWait", 1)
+            .putInt("smartFloor", 40).putBoolean("smartEnough", false).apply();
+        Tonight weekend = SmartCharge.forecast(c, snap(t + 4 * H, 35, false)).picture;
+        check(weekend != null && weekend.minimum == 40 && weekend.holdUntil == t + 15 * H + H / 2
+            && weekend.start < 0 && SmartCharge.pending(sp) == 0, "preview charges to minimum before hold");
+        SmartCharge.step(c, snap(t + 4 * H, 35, true));
+        check(SmartCharge.pending(sp) == 0, "below floor no hold");
+        SmartCharge.step(c, snap(t + 5 * H, 40, true));
+        settle();
+        long release = sp.getLong("smartRelease", 0);
+        check(release == t + 15 * H + H / 2 && econ()[8] == 3
+            && Arrays.equals(Arrays.copyOf(econ(), 8), new int[] {9,3,9,4,9,3,9,4}) && SmartCharge.active == null,
+            "minimum reached on Friday, temporary schedule until Saturday 09:30");
+        Tonight saved = Tonight.decode(sp.getString("smartTonight", ""));
+        check(saved != null && saved.minimum == 40 && saved.holdUntil == release
+            && saved.departure == weekend.departure, "hold survives a restart");
+        int beforeRelease = HevSource.sent.size();
+        SmartCharge.step(c, snap(release - 1000, 42, true));
+        check(HevSource.sent.size() == beforeRelease, "no premature handoff");
+        int[] slotsAtWake = HevSource.g.remove("getLastDepartTimeNClimateSet");
+        SmartCharge.step(c, snap(release, 42, true));
+        settle();
+        check(HevSource.sent.size() == beforeRelease && sp.contains("smartRelease"), "incomplete wake sample keeps the hold");
+        HevSource.g.put("getLastDepartTimeNClimateSet", slotsAtWake);
+        SmartCharge.step(c, snap(release + 1000, 42, true));
+        settle();
+        long sunday = release + 24 * H - 600000L;
+        check(sp.getLong("smartRelease", 0) == sunday && HevSource.sent.size() == beforeRelease + 1
+            && Arrays.equals(Arrays.copyOf(econ(), 8), new int[] {9,2,9,3,9,2,9,3}), "Saturday rolls to Sunday 09:20");
+        SmartCharge.step(c, snap(release + 5000, 42, true));
+        settle();
+        beforeRelease++;
+        check(HevSource.sent.size() == beforeRelease, "no repeat within wake");
+        SmartCharge.step(c, snap(sunday, 42, true));
+        settle();
+        check(HevSource.sent.size() == beforeRelease + 1 && !sp.contains("smartRelease")
+            && SmartCharge.tonight(c).jit, "one wake replaces temporary window directly");
+        SmartCharge.step(c, snap(t + 40 * H + 5000, 42, true));
+        settle();
+        check(SmartCharge.active != null && SmartCharge.active.departure == t + 61 * H + H / 2,
+            "Sunday wake replaces hold with Monday plan");
+        SmartCharge.step(c, snap(t + 41 * H, 42, false));
+        settle();
+        check(Arrays.equals(econ(), econ0), "original window restored after hold");
+        Tonight split = SmartCharge.forecast(c, snap(t + 42 * H, 30, false)).picture;
+        check(split != null && split.minimum == 40 && split.minimumAt > split.at && split.minimumAt < split.start
+            && split.end < split.departure && split.end > split.start, "preview shows two charge legs");
+        sp.edit().putInt("smartStopWait", 0).apply();
+        check(SmartCharge.forecast(c, snap(t + 42 * H, 30, false)).picture.minimum == 0,
+            "Continue Charge preview has no pause");
+        sp.edit().putInt("smartStopWait", 1).apply();
+        SmartCharge.step(c, snap(t + 42 * H, 30, true));
+        check(SmartCharge.active == null && SmartCharge.pending(sp) == 0, "scheduled day charges below minimum");
+        SmartCharge.step(c, snap(t + 43 * H, 40, true));
+        settle();
+        check(SmartCharge.active != null && econ()[8] == 3, "Stop and Wait requests a delayed window at minimum");
+        check(SmartCharge.tonight(c).minimum == 40 && SmartCharge.tonight(c).start == SmartCharge.active.start,
+            "confirmed Stop and Wait shows actual scheduled start");
+        SmartCharge.step(c, snap(t + 44 * H, 41, false));
+        settle();
+        check(Arrays.equals(econ(), econ0), "unplug after Stop and Wait restores original window");
+        SmartCharge.step(c, snap(t + 45 * H, 30, true));
+        SmartCharge.skip(c);
+        SmartCharge.step(c, snap(t + 46 * H, 40, true));
+        check(!sp.contains("smartBelow") && SmartCharge.pending(sp) == 0 && SmartCharge.tonight(c) == null,
+            "skip while charging to minimum prevents later stop");
+        SmartCharge.step(c, snap(t + 47 * H, 40, false));
+        SmartCharge.step(c, snap(t + 48 * H, 32, true));
+        HevSource.ignoreHours = true;
+        SmartCharge.step(c, snap(t + 49 * H, 41, true));
+        settle();
+        check(SmartCharge.active == null && SmartCharge.tonight(c) == null && sp.getBoolean("smartBack", false),
+            "rejected reschedule never appears as an active wait");
+        HevSource.ignoreHours = false;
+        SmartCharge.step(c, snap(t + 50 * H, 41, false));
+        settle();
+        check(SmartCharge.pending(sp) == 0, "failed reschedule clears after restoration");
+        SmartCharge.resume(c, "Home");
+        sp.edit().putFloat("smartKw", 1f).apply();
+        SmartCharge.Forecast tooSlow = SmartCharge.forecast(c, snap(t + 7 * D, 41, false));
+        check(tooSlow.picture == null && tooSlow.reason.contains("Too little time"), "slow charger cannot afford a hold");
+        sp.edit().putFloat("smartKw", 7.2f).apply();
+        dep()[9] = 0;
+        SmartCharge.Forecast empty = SmartCharge.forecast(c, snap(t + 7 * D, 42, false));
+        check(empty.picture == null && empty.reason.contains("No enabled departure"), "no slot means no indefinite hold");
+        dep()[9] = 1;
+        SmartCharge.step(c, snap(t + 7 * D, 42, true));
+        settle();
+        check(SmartCharge.tonight(c) != null && SmartCharge.tonight(c).holdUntil > 0, "hold above minimum without first leg");
+        SmartCharge.skip(c);
+        SmartCharge.step(c, snap(t + 7 * D + H, 42, true));
+        settle();
+        check(Arrays.equals(econ(), econ0) && SmartCharge.tonight(c) == null && !sp.contains("smartRelease"),
+            "skip cancels hold and restores original window");
+        holdLoop(c, fs, econ0, t + 8 * D);
+        singleWindow(c, t + 15 * D);
+        departureLoop(c, mon + 55 * D + 13 * H + 53 * 60000);
+        finish(fs);
+    }
+
+    // Dec 27: regular Sunday plug-in for Monday, with a distinct timing report
+    // and single-sample losses of STD_CHA about every eight seconds.
+    private static void departureLoop(Context c, long t) throws Exception {
+        Monitor.place = "Home";
+        // Isolate the 6.8 kW fixture from the earlier nights' faster learned rate.
+        Sessions previous = Monitor.sessions;
+        Monitor.sessions = new Sessions(new Monitor.FileStore(new java.io.File(c.getFilesDir(), "departure-loop")));
+        SharedPreferences sp = SmartCharge.prefs(c);
+        sp.edit().putBoolean("smartOn", true).putBoolean("smartScheduled", true)
+            .putBoolean("smartEnough", false).putInt("smartFloor", 35).putInt("readyMargin", 30)
+            .putFloat("smartKw", 7.8f).putInt("smartFallback", SmartCharge.HOLD).apply();
+        HevSource.singleWindow = true;
+        int[] original = {16,0,9,0,0,0,0,0,0,0,0,0};
+        HevSource.g.put("getLastEconomicChargeTime", original.clone());
+        HevSource.g.put("getLastDepartTimeNClimateSet", new int[] {
+            7,0,1,1,1,1,1,0,0,1,9,0,0,0,0,0,0,1,0,1,1,21,1,1,0,0,0,0});
+        HevSource.f.put("TARGET_SOC_SLOW",160);
+        HevSource.scheduleReply = new int[]{1,4,40,1,6,50,123,0,1};
+        int before = HevSource.sent.size();
+        HevSource.f.put("MICOM_GEAR_P", 0);
+        SmartCharge.step(c, snap(t-90000,65,false));
+        HevSource.f.put("MICOM_GEAR_P", 1);
+        SmartCharge.step(c, snap(t-85000,65,false));
+        settle();
+        check(econ()[8] == 3, "pre-plug schedule saved");
+        Monitor.place = "";
+        HevSource.f.put("MICOM_GEAR_P", 0);
+        SmartCharge.step(c, snap(t-80000,65,false));
+        settle();
+        check(Arrays.equals(econ(),original) && SmartCharge.pending(sp)==0 && !sp.contains("smartInputs"),
+            "leaving without plugging in restores original hours");
+        Monitor.place = "Home";
+        before = HevSource.sent.size();
+        HevSource.f.put("MICOM_GEAR_P", 1);
+        SmartCharge.step(c, snap(t-20000,65,false));
+        HevSource.f.put("MICOM_GEAR_P", 0);
+        SmartCharge.step(c, snap(t-10000,65,false));
+        settle();
+        check(HevSource.sent.size() == before, "no departure write on parked startup or approach");
+        HevSource.f.put("MICOM_GEAR_P", 1);
+        Monitor.sendingPlace = true;
+        SmartCharge.step(c, snap(t-5000,65,false));
+        check(HevSource.sent.size() == before, "Park waits for place settings");
+        Monitor.sendingPlace = false;
+        SmartCharge.step(c, snap(t-4000,65,false));
+        settle();
+        check(HevSource.sent.size() == before+1 && econ()[8] == 3 && SmartCharge.active != null,
+            "shift to Park schedules while unplugged");
+        HevSource.f.remove("MICOM_GEAR_P");
+        SmartCharge.step(c, snap(t,65,true));
+        settle();
+        check(HevSource.sent.size()==before+1, "plug-in keeps the schedule set in Park without rewriting");
+        check(Arrays.equals(econ(),new int[]{4,5,9,0,0,0,0,0,3,0,0,0}), "Sunday readback saves 04:50-09:00");
+        PlanStatus status = SmartCharge.live(c,snap(t+4100,65,true));
+        check(status.waiting && status.hours == PlanStatus.Hours.SAVED && Arrays.equals(status.effective, new int[]{290,400})
+            && !sp.getBoolean("smartBack",false), "distinct timing fields are not a rejected write or a confirmed start");
+        for (int i=0;i<4;i++) {
+            long tick=t+5000+8000*i;
+            SmartCharge.step(c,snap(tick,65,false));
+            SmartCharge.step(c,snap(tick+1000,65,true));
+        }
+        settle();
+        check(HevSource.sent.size()==before+1 && SmartCharge.active!=null && !sp.contains("smartBack"),
+            "four momentary disconnects never restore or reapply the saved plan");
+        SmartCharge.step(c,snap(t+60000,65,false));
+        SmartCharge.step(c,snap(t+64000,65,false));
+        settle();
+        check(Arrays.equals(econ(),original) && HevSource.sent.size()==before+2, "real disconnect restores once");
+
+        // At 19:19 the saved window changed, with both timing fields still unset.
+        t += 5 * H + 18 * 60000;
+        sp.edit().putInt("readyMargin", 15).apply();
+        HevSource.scheduleReply = new int[]{7,31,63,7,31,63,111,0,0};
+        before = HevSource.sent.size();
+        SmartCharge.step(c, snap(t,58.5f,true));
+        settle();
+        check(HevSource.sent.size() == before + 1 && econ()[8] == 3 && SmartCharge.active != null,
+            "scheduled hours saved with a single write");
+        HevSource.f.put("CHG_STS", 1);
+        Snapshot charging = Decoder.decode(new HevSource(), t+9000);
+        check(SmartCharge.live(c,charging).earlyCharge && !SmartCharge.live(c,charging).waiting,
+            "saved hours never imply charging has actually paused");
+        SmartCharge.step(c,snap(t+180000,59,false));
+        settle();
+        check(Arrays.equals(econ(),original), "unplug after a single write restores original Off");
+
+        t += 8 * 60000;
+        int[] manual = {3,0,9,0,0,0,0,0,3,0,0,0};
+        HevSource.g.put("getLastEconomicChargeTime", manual.clone());
+        before = HevSource.sent.size();
+        SmartCharge.step(c, snap(t,59,true));
+        settle();
+        Snapshot waiting = snap(t+5000,59,true);
+        SmartCharge.step(c,waiting);
+        settle();
+        status = SmartCharge.live(c,waiting);
+        check(Arrays.equals(econ(),new int[]{4,2,9,0,0,0,0,0,3,0,0,0}) && status.waiting
+            && status.hours == PlanStatus.Hours.SAVED && !sp.contains("smartBack") && SmartCharge.paused(c,"Home")==null
+            && HevSource.sent.size()==before+1, "04:20 saved, unset timing does not roll back to 03:00");
+        SmartCharge.step(c,snap(t+180000,59,false));
+        settle();
+        check(Arrays.equals(econ(), manual), "03:00 restored only at unplug");
+        HevSource.g.put("getLastEconomicChargeTime", original.clone());
+        sp.edit().putInt("readyMargin", 30).apply();
+        t += 180000;
+
+        // Dec 27, 19:11. AC started with hours still Off. Never repeat the write.
+        HevSource.startAcInstead = true;
+        before = HevSource.sent.size();
+        SmartCharge.step(c, snap(t+1000,65,true));
+        settle();
+        SmartCharge.step(c, snap(t+12000,65,true));
+        settle();
+        SmartCharge.step(c, snap(t+20000,65,true));
+        settle();
+        check(HevSource.sent.size() == before+1 && SmartCharge.active == null
+            && SmartCharge.paused(c,"Home") != null && Arrays.equals(econ(),original),
+            "one ignored write leaves Off alone and pauses without cycling");
+        SmartCharge.step(c, snap(t+30000,65,false));
+        settle();
+        SmartCharge.resume(c,"Home");
+
+        // A genuinely conflicting readback must restore once and stay disarmed.
+        HevSource.wrongStart = true;
+        t+=120000;
+        before=HevSource.sent.size();
+        SmartCharge.step(c,snap(t,65,true));
+        settle();
+        SmartCharge.step(c,snap(t+5000,65,true));
+        settle();
+        SmartCharge.step(c,snap(t+10000,65,false));
+        SmartCharge.step(c,snap(t+11000,65,true));
+        SmartCharge.step(c,snap(t+120000,65,true));
+        settle();
+        check(SmartCharge.paused(c,"Home")!=null && SmartCharge.pending(sp)==0
+            && Arrays.equals(econ(), original) && HevSource.sent.size()==before+2,
+            "rejected schedule restored once, reconnect cannot re-arm until Resume");
+        SmartCharge.resume(c,"Home");
+        HevSource.wrongStart = false;
+        HevSource.scheduleReply=null;
+        SmartCharge.step(c,snap(t+130000,65,true));
+        settle();
+        check(SmartCharge.active!=null && HevSource.sent.size()==before+3, "Resume explicitly retries once");
+        // Monday morning, already inside the owner's 03:00–09:00 window.
+        SmartCharge.step(c,snap(t+H,65,false));
+        settle();
+        long morning = t - t % D + D + 8*H + 46*60000 + 32000;
+        ChargePlan home = Plans.all(c)[0];
+        home.lat = 40; home.lon = -75; Plans.savePlace(c,0,home);
+        HevSource.g.put("getLastEconomicChargeTime", manual.clone());
+        HevSource.scheduleReply = new int[]{2,3,10,2,7,10,91,0,0};
+        sp.edit().putInt("readyMargin",15).putString("smartPaused:Home","schedule").apply();
+        before = HevSource.sent.size();
+        Snapshot unplugged = snap(morning-60000,49,false);
+        SmartCharge.Forecast paused = SmartCharge.forecast(c,unplugged);
+        check(paused.picture == null && paused.reason.contains("paused"), "paused preview explains why there is no delay");
+        SmartCharge.resume(c,"Home");
+        Tonight preview = SmartCharge.forecast(c,unplugged).picture;
+        check(preview != null && preview.jit && HevSource.sent.size()==before, "Resume restores a read-only forecast");
+        SmartCharge.step(c,snap(morning,49,true));
+        settle();
+        Snapshot next = snap(morning+5000,49,true);
+        SmartCharge.step(c,next);
+        settle();
+        status = SmartCharge.live(c,next);
+        check(Arrays.equals(econ(),new int[]{3,1,8,4,0,0,0,0,3,0,0,0}) && status.waiting
+            && status.hours == PlanStatus.Hours.SAVED && Arrays.equals(status.effective, new int[]{190,430})
+            && HevSource.sent.size()==before+1 && SmartCharge.paused(c,"Home")==null,
+            "08:46 plug-in keeps 03:10–08:40 with timer 2:03:10 / 2:07:10");
+        SmartCharge.step(c,snap(morning+H,49,false));
+        settle();
+        check(Arrays.equals(econ(),manual), "original 03:00–09:00 returns on unplug");
+        // Enable while connected with restrictive hours, then hand off and reclaim.
+        long evening = morning + 10*H;
+        SmartCharge.setReady(c,false);
+        SmartCharge.step(c,snap(evening,49,true));
+        settle();
+        int[] restrictive = {6,0,7,0,0,0,0,0,3,0,0,0};
+        HevSource.g.put("getLastEconomicChargeTime", restrictive.clone());
+        SmartCharge.setReady(c,true);
+        SmartCharge.step(c,snap(evening+5000,49,true)); settle();
+        check(SmartCharge.active!=null && econ()[0]==3, "activation replaces restrictive hours at Home");
+        HevSource.g.put("getLastEconomicChargeTime",manual.clone());
+        SmartCharge.step(c,snap(evening+20000,49,true));
+        Snapshot handed = snap(evening+35000,49,true);
+        SmartCharge.step(c,handed);
+        before=HevSource.sent.size();
+        check(SmartCharge.vehicleHours(c,handed) && SmartCharge.forecast(c,handed).picture.jit,
+            "external edit offers a new Home plan");
+        SmartCharge.step(c,snap(evening+45000,49,true)); settle();
+        check(HevSource.sent.size()==before,"vehicle hours left alone until requested");
+        SmartCharge.reapply(c);
+        SmartCharge.step(c,snap(evening+50000,49,true)); settle();
+        check(SmartCharge.active!=null && HevSource.sent.size()==before+1 && !sp.contains("smartHands"),
+            "reapply submits once without restoring old hours first");
+        SmartCharge.step(c,snap(evening+H,49,false)); settle();
+        check(Arrays.equals(econ(),manual),"reapply restores latest vehicle hours on unplug");
+        SmartCharge.step(c,snap(evening+2*H,49,true)); settle();
+        check(SmartCharge.active!=null && econ()[0]==3 && econ()[1]==1,"next Home plug-in schedules automatically");
+        Monitor.sessions = previous;
+    }
+
+    private static void singleWindow(Context c, long h) throws Exception {
+        Monitor.place = "Home";
+        SharedPreferences sp = SmartCharge.prefs(c);
+        sp.edit().putBoolean("smartOn", true).putBoolean("smartScheduled", true)
+            .putInt("smartFallback", SmartCharge.HOLD).putFloat("smartKw", 7.2f).apply();
+        HevSource.singleWindow = true;
+        int[] original = {16,0,9,0,0,0,0,0,0,0,0,0};
+        HevSource.g.put("getLastEconomicChargeTime", original.clone());
+        dep()[1] = 0; // Monday 07:00, temporary window 09:00–09:10
+        ChargePlan want = new ChargePlan(), got = new ChargePlan();
+        want.offPeakMode = got.offPeakMode = ChargePlan.MODE_ONLY;
+        want.weekday = want.weekend = got.weekday = new int[] {550,560};
+        got.weekend = new int[] {0,0};
+        check(Changes.offPeakSaid(want, got).equals("Off-peak hours set"), "shared saved window accepted");
+        HevSource.g.put("getLastEconomicChargeTime", new int[] {9,1,9,2,0,0,0,0,0,0,0,0});
+        got.offPeakMode = 0;
+        HevSource.ignoreHours = true;
+        check(!Monitor.took(CarWriter.send(c, new HevSource(), Changes.between(got, want))),
+            "matching shared hours with mode still Off cannot confirm a hold");
+        HevSource.ignoreHours = false;
+        got.offPeakMode = ChargePlan.MODE_ONLY;
+        HevSource.g.put("getLastEconomicChargeTime", original.clone());
+        got.weekend = new int[] {550,570};
+        check(Changes.offPeakSaid(want, got).startsWith("Sent"), "conflicting weekend rejected");
+        got.weekend = new int[] {0,0};
+        want.weekend = new int[] {550,570};
+        check(Changes.offPeakSaid(want, got).startsWith("Sent"), "different requested weekend must match exactly");
+        int before = HevSource.sent.size();
+        SmartCharge.step(c, snap(h - 1000, 47, false));
+        SmartCharge.step(c, snap(h, 47, true));
+        settle();
+        check(!sp.getBoolean("smartBack", false) && SmartCharge.tonight(c) != null,
+            "effective 09:00–09:10 hold acknowledged with empty weekend fields");
+        SmartCharge.step(c, snap(h + 5000, 47, true));
+        settle();
+        SmartCharge.step(c, snap(h + 30000, 47, true));
+        check(HevSource.sent.size() == before + 1 && econ()[8] == 3 && sp.contains("smartRelease"),
+            "no rollback or new hold during steady plug-in");
+        SmartCharge.step(c, snap(h + 22 * H, 47, true));
+        settle();
+        check(SmartCharge.active != null && SmartCharge.tonight(c).jit && !sp.contains("smartRelease"),
+            "single window handoff to real charge");
+        SmartCharge.skip(c);
+        SmartCharge.step(c, snap(h + 22 * H + 5000, 47, true));
+        settle();
+        check(Arrays.equals(econ(), original) && SmartCharge.pending(sp) == 0,
+            "single window restores original hours");
+        SmartCharge.step(c, snap(h + 23*H, 47, false));
+        SmartCharge.step(c, snap(h + 24*H, 47, true));
+        settle();
+        Snapshot live = snap(h + 24*H + 5000, 47, true);
+        PlanStatus state = SmartCharge.live(c, live);
+        check(state.waiting && DashView.titles(live, state)[0].equals("Smart Charging") && DashView.titles(live, state)[1].contains("Waiting until"),
+            "live confirmed start shown on Charging");
+        Monitor.chargeNotice("old limit",live,true);
+        HevSource.f.put("TARGET_SOC_SLOW", 120);
+        Snapshot changed = snap(h + 24*H + 10000, 47, true);
+        Monitor.expireChargeNotice(changed,true);
+        check(Monitor.notice == null && SmartCharge.live(c, changed).limitChanged,
+            "changed limit clears old banner and flags mismatch");
+        Monitor.notice("other notice");
+        Monitor.expireChargeNotice(changed,false);
+        check("other notice".equals(Monitor.notice), "unrelated notice survives");
+        int sent = HevSource.sent.size();
+        int[] manual = {22,0,6,0,0,0,0,0,3,0,0,0};
+        HevSource.g.put("getLastEconomicChargeTime", manual.clone());
+        SmartCharge.step(c, snap(h + 25*H, 47, true));
+        SmartCharge.step(c, snap(h + 26*H, 47, false));
+        settle();
+        check(Arrays.equals(econ(),manual) && HevSource.sent.size() == sent && SmartCharge.pending(sp) == 0,
+            "manual hours survive polling and unplug without corrective writes");
+    }
+
+    private static void holdLoop(Context c, Monitor.FileStore fs, int[] econ0, long h) throws Exception {
+        // The car can drop its AC indication while changing schedules.
+        SharedPreferences sp = c.getSharedPreferences("settings", 0);
+        Monitor.place = "Home";
+        sp.edit().putBoolean("smartOn", true).putBoolean("smartScheduled", true)
+            .putInt("smartFallback", SmartCharge.HOLD).putFloat("smartKw", 7.2f).apply();
+        SmartCharge.step(c, snap(h - H, 42, false));
+        SmartCharge.step(c, snap(h, 42, true));
+        settle();
+        check(sp.contains("smartRelease") && econ()[8] == 3, "temporary hold armed before signal loss");
+        int writes = HevSource.sent.size();
+        String history = fs.read(Habits.LOG);
+        for (int i = 1; i <= 3; i++) {
+            SmartCharge.step(c, snap(h + i * 10000 - 5000, 42, false));
+            settle();
+            SmartCharge.step(c, snap(h + i * 10000, 42, true));
+            settle();
+        }
+        check(HevSource.sent.size() == writes && sp.contains("smartRelease"),
+            "AC signal flicker during hold sends no new writes, got " + (HevSource.sent.size() - writes));
+        check(history.equals(fs.read(Habits.LOG)), "AC flicker never trains false plug events");
+        Snapshot missing = snap(h + 35000, 42, false);
+        missing.raw.remove("STD_CHA");
+        SmartCharge.step(c, missing);
+        SmartCharge.step(c, snap(h + 40000, 42, false));
+        SmartCharge.step(c, snap(h + 90000, 42, false)); // sleep gap
+        SmartCharge.step(c, snap(h + 91000, 42, false));
+        SmartCharge.step(c, snap(h + 92000, 42, false));
+        check(sp.getBoolean("evPlugged", false) && !sp.contains("smartBack") && HevSource.sent.size() == writes,
+            "missing plug flag and sleep gap never confirm unplug");
+        SmartCharge.step(c, snap(h + 93000, 42, false));
+        settle();
+        check(!sp.getBoolean("evPlugged", true) && !sp.contains("smartRelease")
+            && Arrays.equals(econ(), econ0) && HevSource.sent.size() == writes + 1, "sustained unplug restores once");
+        SmartCharge.step(c, snap(h + 115000, 42, true));
+        settle();
+        check(HevSource.sent.size() == writes + 2 && sp.contains("smartRelease") && SmartCharge.paused(c, "Home") == null,
+            "one quick reconnect after a clean unplug immediately reapplies hold");
+        SmartCharge.step(c, snap(h + 120000, 42, false));
+        SmartCharge.step(c, snap(h + 125000, 42, false));
+        settle();
+        SmartCharge.step(c, snap(h + 130000, 42, true));
+        settle();
+        writes += 2;
+        check(HevSource.sent.size() == writes + 1 && SmartCharge.paused(c, "Home") != null,
+            "a second rapid re-arm breaks the cycle");
+        SmartCharge.step(c, snap(h + H, 42, true));
+        check(HevSource.sent.size() == writes + 1 && SmartCharge.pending(sp) == 0, "pause stays latched");
+        SmartCharge.resume(c, "Home");
+        SmartCharge.step(c, snap(h + H + 5000, 42, true));
+        settle();
+        check(sp.contains("smartRelease") && HevSource.sent.size() == writes + 2, "Resume explicitly allows the hold");
+        SmartCharge.skip(c);
+        SmartCharge.step(c, snap(h + H + 10000, 42, false));
+        settle();
+        check(Arrays.equals(econ(), econ0) && !sp.contains("smartRelease"), "Skip works during uncertain unplug");
+    }
+
+    private static void finish(Monitor.FileStore fs) {
         if (fails > 0) System.out.println("\ncommands.log:\n" + fs.read("commands.log"));
         System.out.println(fails == 0 ? "all passed" : fails + " failed");
         System.exit(fails == 0 ? 0 : 1);

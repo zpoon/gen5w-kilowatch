@@ -154,6 +154,19 @@ public final class ChargePlan {
         return hour >= 0 && hour <= 23 && step >= 0 && step <= 5 ? hour * 60 + step * 10 : -1;
     }
 
+    /** Projected charging session, not the configured off-peak hours.
+     * HEVManager.RealSchedChgIndex stores start at 0/1/5 and end at 3/4/2.
+     * Day 7, hour 31 and minute 63 are unset in the factory EV app. */
+    public static int[] sessionTimes(int[] real) {
+        if (real == null || real.length < 6) return null;
+        for (int i = 0; i <= 3; i += 3) {
+            if (real[i] < 0 || real[i] > 6 || real[i+1] < 0 || real[i+1] > 23
+                    || real[i+2] < 0 || real[i+2] > 59) return null;
+        }
+        int start = real[1] * 60 + real[5], end = real[4] * 60 + real[2];
+        return start == end ? null : new int[] {start, end};
+    }
+
     public boolean hasOffPeak() { return econRaw != null; }
     public boolean hasDepartures() { return departRaw != null; }
 
