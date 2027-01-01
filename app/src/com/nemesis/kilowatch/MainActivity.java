@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        Monitor.byItself = false;
         if (!kept) keepOn(true);
     }
 
@@ -67,6 +68,10 @@ public final class MainActivity extends Activity {
     private static boolean byItself(Intent i) { return i != null && i.getBooleanExtra("onPlug", false); }
 
     private boolean kept;
+    /** opened by itself, untouched, and the car is out of Park: back to what was on the screen before, e.g. navigation */
+    private final Runnable back = new Runnable() { public void run() {
+        runOnUiThread(new Runnable() { public void run() { if (front) moveTaskToBack(true); } });
+    } };
 
     private void keepOn(boolean on) {
         kept = on;
@@ -79,6 +84,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         Monitor.fast = true;
         front = true;
+        Monitor.back = back;
         view.removeCallbacks(again);
         again.run();
         frame();
@@ -89,6 +95,8 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         Monitor.fast = false;
         front = false;
+        if (Monitor.back == back) Monitor.back = null;
+        Monitor.byItself = false;
         view.removeCallbacks(again);
         media.listen(false);
         super.onPause();

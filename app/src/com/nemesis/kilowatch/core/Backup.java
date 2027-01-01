@@ -42,6 +42,16 @@ public final class Backup {
         return prefs.equals("settings") && KEEP.contains(key);
     }
 
+    private static final Set<String> WHOLE = new HashSet<String>(java.util.Arrays.asList("careHigh", "plugBelow", "headHold", "wheelHold", "energyView", "smartFloor", "smartExtra",
+        "smartWarmBelow", "smartWarmTemp", "smartBuffer", "mqttPort", "mqttEvery")), PARTS = new HashSet<String>(java.util.Arrays.asList("homeRate", "publicRate", "packOwn", "smartKw", "racerBest")),
+        WORDS = new HashSet<String>(java.util.Arrays.asList("carColor", "mqttHost", "mqttUser", "mqttTopic"));
+
+    /** what kind of value a setting has: Android throws when one is read as another, at every start (HMG-API's review of 0.2.3) */
+    static boolean fits(String prefs, String key, Object v) {
+        if (prefs.equals("plans")) return key.equals("placeCount") ? v instanceof Integer : v instanceof String;
+        return WHOLE.contains(key) ? v instanceof Integer : PARTS.contains(key) ? v instanceof Float : WORDS.contains(key) ? v instanceof String : v instanceof Boolean;
+    }
+
     private static boolean samples(String name) { return name.matches("samples-\\d{1,15}\\.csv"); }
 
     public long made;                     // when
@@ -52,7 +62,7 @@ public final class Backup {
     public final Map<String, Map<String, Object>> settings = new TreeMap<String, Map<String, Object>>();
 
     public void set(String prefs, String key, Object v) {
-        if (v == null || !keeps(prefs, key)) return;
+        if (v == null || !keeps(prefs, key) || !fits(prefs, key, v)) return;
         Map<String, Object> m = settings.get(prefs);
         if (m == null) settings.put(prefs, m = new TreeMap<String, Object>());
         m.put(key, v);

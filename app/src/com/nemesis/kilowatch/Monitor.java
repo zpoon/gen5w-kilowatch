@@ -161,6 +161,9 @@ public final class Monitor extends Service {
             int n = sessions.dropFromZero();
             if (n > 0) CarWriter.log(this, "history: " + n + " charge from 0% taken out (the car was asleep and read 0)");
         }
+        calm = quiet.step(s.carOn, s.raw.get("MICOM_GEAR_P"), android.os.SystemClock.elapsedRealtime());
+        sayLater();
+        if (byItself && fast && Integer.valueOf(0).equals(s.raw.get("MICOM_GEAR_P"))) { byItself = false; Runnable b = back; if (b != null) b.run(); }
         if (clock) wakes(s);   // before the return below: a head unit woken in a sleeping car reads nothing
         if (s.asleep) {   // no readings: nothing is logged, compared or sent to the car on zeros
             Awake.tick(this, s);
@@ -327,7 +330,7 @@ public final class Monitor extends Service {
         plugReminder(p, s, places[k].name, k == places.length - 1);
         final ChargePlan want = FullChargeControl.keep(this, places[k]);
         final String here = k == places.length - 1 ? "Away from your places" : "At " + want.name;
-        if (!CarWriter.allowed(this)) {
+        if (!CarWriter.allowed(this) || SmartCharge.offPending(this)) {
             notice(here + ": not sent (changing settings is off)");
             return;
         }
@@ -371,8 +374,24 @@ public final class Monitor extends Service {
         boolean tell = wakes.step(s.time, s.carOn, s.asleep ? Float.NaN : s.soc);
         if (wakes.open && !was) CarWriter.log(this, "the head unit was woken " + wakes.count + " times in 24 hours while parked");
         saveWakes(this);
-        if (tell) StarKey.say(this, com.nemesis.kilowatch.core.Say.NOTICE, "Kilowatch: Something keeps waking your car while it's parked. Open Kilowatch to see more.", 2);
+        if (tell) later.put("wakes", "Kilowatch: Something keeps waking your car while it's parked. Open Kilowatch to see more.");
     }
+
+    private final com.nemesis.kilowatch.core.Calm quiet = new com.nemesis.kilowatch.core.Calm();
+    private boolean calm;
+    /** messages that wait until nobody is setting off or backing out (core/Calm), by what they're about */
+    private final Map<String, String> later = new java.util.LinkedHashMap<String, String>();
+
+    private void sayLater() {
+        if (!calm || later.isEmpty()) return;
+        for (String m : later.values()) StarKey.say(this, com.nemesis.kilowatch.core.Say.NOTICE, m, 2);
+        later.clear();
+    }
+
+    /** Kilowatch came up by itself and nobody has touched it: driving off, what was there before comes back */
+    static volatile boolean byItself;
+    /** set by the screen while it's in front */
+    static volatile Runnable back;
 
     static void saveWakes(Context c) {
         String v = wakes == null ? null : wakes.save();
@@ -386,16 +405,19 @@ public final class Monitor extends Service {
     private void keepConditioning(Snapshot s) {
         final SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
         if (!CarWriter.allowed(this)) { keep = null; return; }
+        if (SmartCharge.offPending(this)) return;   // changes are going off: nothing new goes out
         boolean on = p.getBoolean("keepConditioning", false);
         if (keep == null) keep = new com.nemesis.kilowatch.core.KeepConditioning(p.getBoolean("keepWanted", on));
         ChargePlan now = ChargePlan.fromCar(s), want = new ChargePlan();
         int what = keep.step(now.conditioning, s.carOn, s.carOn || screenOn(this), s.park, on, android.os.SystemClock.elapsedRealtime());
         saveKeep(this);
+        if (now.conditioning == 1) later.remove("conditioning");
         if (what == com.nemesis.kilowatch.core.KeepConditioning.ASK) {
+            later.remove("conditioning");
             CarWriter.log(this, "battery conditioning went off with nobody at the screen: asking");
             try { if (!fast && screenOn(this)) StarKey.open(this, true); } catch (Throwable t) { CarWriter.log(this, "asking about conditioning: " + HevSource.root(t)); }
         } else if (what == com.nemesis.kilowatch.core.KeepConditioning.TELL)
-            StarKey.say(this, com.nemesis.kilowatch.core.Say.NOTICE, "Kilowatch: The Battery Conditioning setting was turned off. You can turn it back on when you park.", 2);
+            later.put("conditioning", "Kilowatch: The Battery Conditioning setting was turned off. You can turn it back on when you park.");
         if (what != com.nemesis.kilowatch.core.KeepConditioning.SEND) return;
         want.conditioning = 1;
         final Changes ch = Changes.between(now, want);
@@ -533,7 +555,7 @@ public final class Monitor extends Service {
     }
 
     private long unpluggedSince;
-    private boolean resumeTried;
+    private long resumeAt = -1;   // when they were last sent; -1: not yet since it was unplugged
 
     /**
      * A stop lowered the limit of the charger in use; once the car is unplugged, the limits go
@@ -541,14 +563,15 @@ public final class Monitor extends Service {
      * unplugged while the head unit was off (no plug-out seen). Only on 20 s of readings that
      * say unplugged, with the plug signal read: just after a start the readings aren't all in
      * yet, and a missing one reads as unplugged, which would end a stop the owner still wants.
-     * Once per unplugging; only with "allow changes" still on (CarWriter.resume checks it).
+     * Again a minute later until the car shows them; only with "allow changes" still on (CarWriter.resume checks it).
      */
     private void resumeAfterStop(Snapshot s) {
-        if (s.plugged) { unpluggedSince = 0; resumeTried = false; return; }
+        if (s.plugged) { unpluggedSince = 0; resumeAt = -1; return; }
         if (s.raw.get("STD_CHA") == null || !(s.soc > 0)) { unpluggedSince = 0; return; }
         if (unpluggedSince == 0) unpluggedSince = s.time;
-        if (s.time - unpluggedSince < 20000 || resumeTried || !CarWriter.stopped(this)) return;
-        resumeTried = true;
+        if (s.time - unpluggedSince < 20000 || !CarWriter.stopped(this)) return;
+        if (resumeAt >= 0 && (!CarWriter.allowed(this) || Math.abs(s.time - resumeAt) < 60000)) return;   // again only if the car didn't take them
+        resumeAt = s.time;
         final Context ctx = this;
         new Thread(new Runnable() {
             public void run() { CarWriter.resume(ctx, "unplugging after a stop", true); }
