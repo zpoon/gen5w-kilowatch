@@ -12,6 +12,9 @@ license held by the maintainer (Nicholas Torkos), on the same terms as above.
 `car_top_ioniq6.png`: the Hyundai Ioniq 6, prepared the same way and shown on Ioniq 6 head
 units. Used under a license held by the maintainer (Nicholas Torkos), on the same terms.
 
+`car_top_plain.png`: a car of no make, for cars without a picture of their own. Drawn for Kilowatch by
+`tools/plain_car.py`, under the AGPL like the code.
+
 `paint.png`, `paint_ev6.png`, `paint_ioniq6.png`: where the paint is on each picture, for the
 *Car color* setting. Made from the pictures above by `tools/car_masks.py`, on the same terms.
 

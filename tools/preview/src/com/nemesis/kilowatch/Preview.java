@@ -1011,7 +1011,7 @@ public final class Preview {
     /** a screen in ccNC's look (CcncLook): its bars, themes, a made-up wallpaper and a wide font standing in for its own; then back */
     /** the same screen as the owner of an EV6 or an Ioniq 6 sees it */
     static void cars(DashView v, File dir, String name) {
-        for (String[] m : new String[][] { { "CVEV", "ev6" }, { "CEEV", "ioniq6" } }) {
+        for (String[] m : new String[][] { { "CVEV", "ev6" }, { "CEEV", "ioniq6" }, { "SG2EV.USA", "niro" }, { "XX", "plain" } }) {
             DashView.carShown = m[0]; v.carImg = null; v.carTried = false;
             shot(v, dir, "25-" + m[1] + "-" + name);
         }

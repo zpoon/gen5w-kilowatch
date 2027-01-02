@@ -92,6 +92,7 @@ public final class Precondition {
      */
     public boolean offered(Snapshot s) {
         if (phase != Phase.OFF) return true;
+        if (s != null && Integer.valueOf(255).equals(s.raw.get("EV_BATTERYCONDITIONING")) && s.raw.containsKey("HEV_CANDB_GEN") && CarKind.older(s.raw.get("HEV_CANDB_GEN"))) return false;   // it doesn't have it
         if (s == null || !s.charging) return true;
         return s.carOn && !s.fast;
     }

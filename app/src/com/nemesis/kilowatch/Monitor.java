@@ -85,6 +85,7 @@ public final class Monitor extends Service {
     public void onCreate() {
         super.onCreate();
         app = getApplicationContext();
+        com.nemesis.kilowatch.core.CarKind.product = PrecondControl.product();   // before the first reading
         sessions(this);
         Remote.apply(this);
         HomeAssistant.apply(this);
@@ -172,12 +173,12 @@ public final class Monitor extends Service {
             return;
         }
         if (!odoChecked) fixOdometer(s);   // before anything new is logged
-        if (Float.isNaN(s.powerKw)) {   // DC: estimated from how fast the level rises
+        if (Float.isNaN(s.powerKw)) {   // DC, and AC on a car that doesn't say: estimated from how fast the level rises
             float cap = Float.isNaN(s.capacityKwh) ? com.nemesis.kilowatch.core.Decoder.DEFAULT_CAPACITY_KWH : s.capacityKwh;
-            s.powerKw = dcRate.kw(s, cap);
+            s.powerKw = s.fast ? dcRate.kw(s, cap) : acRate.kw(s, cap);
             s.powerEstimated = !Float.isNaN(s.powerKw);
         } else {
-            dcRate.kw(s, 0);   // forgets
+            dcRate.kw(s, 0); acRate.kw(s, 0);   // both forget
         }
         Sessions.Session a = null;
         if (clock) {
@@ -631,5 +632,6 @@ public final class Monitor extends Service {
         }
         p.edit().putBoolean("odoKm", true).apply();
     }
+    private final com.nemesis.kilowatch.core.AcRate acRate = new com.nemesis.kilowatch.core.AcRate();
     private final com.nemesis.kilowatch.core.DcRate dcRate = new com.nemesis.kilowatch.core.DcRate();
 }

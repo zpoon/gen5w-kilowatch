@@ -34,6 +34,8 @@ public final class Signals {
         // where the energy goes
         "EV_BATTERYCONDITIONING", "XEV_BATHEATPWRMONCON_W", "XEV_BATHEATPWRSUM_WH", "XEV_BATPWRSUM_KWH",
         "MCU_MG1PWRAVNKWVAL", "MCU_MG2PWRAVNKWVAL", "PWR_OTHER_ECU", "HEV_CANDB_GEN",
+        // the same on cars of an older data generation (CarKind), as the car's EV app reads them there
+        "MOTER_PWR_AVN", "PWR_E_COMPRESSOR",
         "MCU_MG1MOTPOWER_WH", "MCU_MG2MOTPOWER_WH", "MCU_MG1GENPOWER_WH", "MCU_MG2GENPOWER_WH", "DATC_BATTERYPOWSUM_WH",
         "DATC_CLMTPWRCNSMPTN_W", "DATC_CLMTPWRSUM_W", "LDC_LOADPWRSUMVAL", "CF_LDC_12VCHARGE",
         // battery conditioning: the EV service's failure flag and cooling power, then three values
@@ -64,6 +66,7 @@ public final class Signals {
     public static final String[] GROUPS = {
         "getLastOBCCurrentInfo", "getLastEconomicChargeTime", "getLastDepartTimeNClimateSet",
         "getRealSchedInfo", "getChargingInfoGen4",
+        "getDrivingHistory", "getCO2Rdc",   // energy totals and battery care on older cars (CarKind)
     };
 
     /**

@@ -64,6 +64,7 @@ public final class CarPaint {
 
     /** the choices for a picture (DashView.carFile) */
     public static Paint[] list(String carFile) {
+        if (carFile.endsWith("plain.png")) return new Paint[] { GRAY };   // nobody's car: nobody's paints
         return carFile.endsWith("ev6.png") ? EV6 : carFile.endsWith("ioniq6.png") ? IONIQ6 : IONIQ5;
     }
 
