@@ -1651,16 +1651,16 @@ final class DashView extends View {
     boolean carTried;
     static final float CAR_L = 612, CAR_T = 222;
     private float portX = 1290, portY = 263;
-    private boolean portFront;   // in the nose
+    private boolean portFront;
 
     /**
-     * The owner's own model, from the head unit's product: an EV6 (CVEV), an Ioniq 6 (CEEV), an Ioniq 5, else a plain car of our own (tools/plain_car.py). Every picture is
+     * The owner's own model, from the head unit's product: an EV6 (CVEV), an Ioniq 6 (CEEV), a Niro EV, an Ioniq 5, else a plain car of our own (tools/plain_car.py). Every picture is
      * 760 x 391 with the body in the same place, so the cells fit each one; the charge port is where that car has it.
      */
     static String carFile() {
         String car = carShown != null ? carShown : PrecondControl.product();
         return com.nemesis.kilowatch.core.CarKind.ev6(car) ? "car_top_ev6.png" : com.nemesis.kilowatch.core.CarKind.ioniq6(car) ? "car_top_ioniq6.png"
-            : car.isEmpty() || com.nemesis.kilowatch.core.CarKind.ioniq5(car) ? "car_top.png" : "car_top_plain.png";
+            : com.nemesis.kilowatch.core.CarKind.niro(car) ? "car_top_niro.png" : car.isEmpty() || com.nemesis.kilowatch.core.CarKind.ioniq5(car) ? "car_top.png" : "car_top_plain.png";
     }
 
     static String carShown;   // the preview's choice
@@ -1676,8 +1676,8 @@ final class DashView extends View {
             String file = carFile();
             boolean six = file.endsWith("ioniq6.png");   // its port sits further forward
             portX = six ? 1230 : 1290; portY = six ? 267 : 263;
-            portFront = com.nemesis.kilowatch.core.CarKind.niro(carShown != null ? carShown : PrecondControl.product());
-            if (portFront) { portX = 622; portY = 395; }
+            portFront = file.endsWith("niro.png");
+            if (portFront) { portX = 635; portY = 458; }   // the flap in the grille
             try {
                 java.io.InputStream in = getContext().getAssets().open(file);
                 try { carImg = android.graphics.BitmapFactory.decodeStream(in); } finally { in.close(); }
@@ -1752,7 +1752,7 @@ final class DashView extends View {
         // cable to the charge port (rear right: top edge near the back), pulses while energy flows
         if (s.plugged || v2l) {
             path.reset();
-            if (portFront) { path.moveTo(514, 262); path.cubicTo(560, 262, 560, 395, portX, portY); }
+            if (portFront) { path.moveTo(514, 290); path.cubicTo(560, 290, 566, 430, portX, portY); }
             else { path.moveTo(1432, 196); path.cubicTo(1400, 196, 1360, 226, portX, portY); }
             p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeWidth(12); p.setColor(tint(A, live || v2l ? 0x44 : 0x18)); c.drawPath(path, p);

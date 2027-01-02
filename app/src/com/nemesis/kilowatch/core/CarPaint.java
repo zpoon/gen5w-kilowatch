@@ -49,6 +49,17 @@ public final class CarPaint {
         new Paint("yacht-blue", "Yacht Blue", 0x1F6391, SHINY),
         new Paint("runway-red", "Runway Red", 0xA31F28, SHINY) };
 
+    // the Niro EV's of 2020 to 2025 together: Graphite Gray is Interstellar Gray in America. The same ids as the EV6's where it's the same paint
+    private static final Paint[] NIRO = { GRAY,
+        new Paint("snow-white", "Snow White Pearl", 0xEEEEEB, SHINY),
+        new Paint("steel-gray", "Steel Gray", 0x8E959B, SHINY),
+        new Paint("interstellar-gray", "Graphite Gray", 0x44484C, SHINY),
+        new Paint("aurora-black", "Aurora Black Pearl", 0x121317, SHINY),
+        new Paint("gravity-blue", "Gravity Blue", 0x1E3252, SHINY),
+        new Paint("mineral-blue", "Mineral Blue", 0x2C5A85, SHINY),
+        new Paint("cityscape-green", "Cityscape Green", 0x46584F, SHINY),
+        new Paint("runway-red", "Runway Red", 0xA31F28, SHINY) };
+
     // 2023 to 2025: the American cars' seven, and the two most sold elsewhere. Owners: Digital Green looks black but in the sun, Transmission Blue is
     // close to Nardo Gray, Biophilic Blue is taken for black
     private static final Paint[] IONIQ6 = { GRAY,
@@ -65,6 +76,7 @@ public final class CarPaint {
     /** the choices for a picture (DashView.carFile) */
     public static Paint[] list(String carFile) {
         if (carFile.endsWith("plain.png")) return new Paint[] { GRAY };   // nobody's car: nobody's paints
+        if (carFile.endsWith("niro.png")) return NIRO;
         return carFile.endsWith("ev6.png") ? EV6 : carFile.endsWith("ioniq6.png") ? IONIQ6 : IONIQ5;
     }
 

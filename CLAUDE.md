@@ -489,7 +489,7 @@ Adding something is also the time to look for what it makes unnecessary. A reque
 - Kia Niro EV (branch `niro-ev`; Nick, 2027-01-01; an owner's log, the changes not yet on a car; `core/CarKind`). Same EV, body and telematics services as an Ioniq 5 on 260903 (code compared), limits set and read back there. But its data is of an
   older generation (`HEV_CANDB_GEN` 0): no battery size (the maker's, 64.8 or 64 kWh), no range (worked out from the one at the limit), no AC power (255; `core/AcRate`, from the steps of the level), and motors, climate and totals where the car's EV app
   reads them for generations under 2 (`Decoder.olderEnergy`: `MOTER_PWR_AVN`, `PWR_E_COMPRESSOR`, number 10 of `getLastEconomicChargeTime`, `getDrivingHistory`, `getCO2Rdc`; TO CHECK with its next log). Never for an E-GMP car. AC current: unread there; the car's app sends it
-  another way (`setOBCCurrent`), which needs its own review. Charge port: asked twice, no door status; whether it opened isn't known. A car without a picture of its own gets a plain one (`car_top_plain.png`, `tools/plain_car.py`), no paints; a Niro's cable goes to the nose. Tests: `CoreTest.olderCar`; preview `25-niro-*`, `25-plain-*`.
+  another way (`setOBCCurrent`), which needs its own review. Charge port: asked twice, no door status; whether it opened isn't known. A car without a picture of its own gets a plain one (`car_top_plain.png`, `tools/plain_car.py`), no paints. The Niro has Nick's licensed one since 2027-01-01 (`car_top_niro.png`, roof made dark as the EV6's; it's the 2019 to 2022 shape, shown for all), its cable to the flap in the grille. Tests: `CoreTest.olderCar`; preview `25-niro-*`, `25-plain-*`.
 
 ## Open
 
