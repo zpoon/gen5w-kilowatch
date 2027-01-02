@@ -4664,11 +4664,13 @@ final class DashView extends View {
         final float own = sp.getFloat("packOwn", Float.NaN);
         final boolean mine = PackSize.valid(own);
         final float whenNew = s == null || Float.isNaN(s.capacityNewKwh) ? Decoder.DEFAULT_CAPACITY_KWH : s.capacityNewKwh, size = mine ? own : PackSize.usable(whenNew);
-        opens("Usable size", String.format(java.util.Locale.US, "%.1f kWh", size) + (mine ? ", set by you" : ", from the car"), new Runnable() { public void run() { askSize(size); } });
+        final int from = PackSize.from(s);
+        if (!mine && from == PackSize.ASSUMED) note(String.format(java.util.Locale.US, "Battery size not reported, using %.1f kWh. If yours is different, set it here.", size), AMBER);
+        opens("Usable size", String.format(java.util.Locale.US, "%.1f kWh", size) + (mine ? ", set by you" : from == PackSize.READ ? ", from the car" : ""), new Runnable() { public void run() { askSize(size); } });
         com.nemesis.kilowatch.core.PackMeasure pm = Monitor.pack;
         float got = pm == null ? Float.NaN : pm.kwh();
         item("By your drives", !Float.isNaN(got) ? "About " + Math.round(got) + " kWh" : "Learning: " + (pm == null ? 0 : (int) pm.driven()) + " of " + (int) com.nemesis.kilowatch.core.PackMeasure.NEEDED + "% driven", DIM, false, true, null);
-        item("When new", String.format(java.util.Locale.US, "%.1f kWh", whenNew), DIM, false, true, null);
+        item("When new", String.format(java.util.Locale.US, "%.1f kWh", whenNew) + (from == PackSize.MAKER ? ", the maker's figure" : from == PackSize.ASSUMED ? ", assumed" : ""), DIM, false, true, null);
         item("Battery health", PackSize.health > 0 ? PackSize.health + "%" : "This car hasn't given it", DIM, false, true, null);
         endList();
         float y = guide("AC charges are priced on what came from the wall. A place can have its own rate, and free or cheap hours (Plan, Edit, then the place).", 108);

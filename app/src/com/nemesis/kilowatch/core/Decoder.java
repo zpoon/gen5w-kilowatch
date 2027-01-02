@@ -51,7 +51,8 @@ public final class Decoder {
         s.capacityKwh = sane(cap, 30, 130) ? cap : sane(cap, 300, 1300) ? cap / 10f
             : sane(cap, 15000, 65000) ? cap / 500f : Float.NaN;
         // that's the size when new: 77.4 on an EV6 whose OBD app says about 65 (owner report, 2026-12-22)
-        if (Float.isNaN(s.capacityKwh)) s.capacityKwh = CarKind.newKwh();   // a Niro EV gives 0
+        s.capacityRead = !Float.isNaN(s.capacityKwh);
+        if (!s.capacityRead) s.capacityKwh = CarKind.newKwh();   // a Niro EV gives 0
         s.capacityNewKwh = s.capacityKwh;
         PackSize.seen(get(s, "HS_BMS_SOH"));
         s.capacityKwh = PackSize.usable(s.capacityNewKwh);

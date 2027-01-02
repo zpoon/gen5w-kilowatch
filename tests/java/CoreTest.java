@@ -2578,6 +2578,14 @@ public class CoreTest {
         CarKind.product = "SG2EV.USA.S5W_M.V016.010.260903";
         Snapshot s = Decoder.decode(niro(), 1000);
         check(s.capacityKwh == 64.8f && s.soc == 87 && s.targetAc == 90 && s.charging && s.state == Snapshot.State.AC, "niro: the battery's size, level, limits, charging");
+        check(PackSize.from(s) == PackSize.MAKER, "niro: the size is the maker's figure, not the car's");
+        check(PackSize.from(null) == PackSize.WAITING && PackSize.from(Decoder.decode(driving(), 0)) == PackSize.READ
+            && PackSize.from(Decoder.decode(niro().set("DISPLAY_SOC", 0).set("ODOMETER", 0), 0)) == PackSize.WAITING, "battery size: read from the car, or nothing said while it sleeps");
+        CarKind.product = "NEEV.USA.S5W_M.V016.010.260903";
+        check(PackSize.from(Decoder.decode(driving().set("BMS_EVENERGYCAPA", 0), 0)) == PackSize.ASSUMED, "an Ioniq 5 that gives no size: assumed, and said");
+        s = Decoder.decode(driving().set("BMS_EVENERGYCAPA", 29000), 0);
+        check(s.capacityNewKwh == 58 && PackSize.from(s) == PackSize.READ, "a 58 kWh Ioniq 5 isn't taken for 77.4");
+        CarKind.product = "SG2EV.USA.S5W_M.V016.010.260903"; s = Decoder.decode(niro(), 1000);
         check(Float.isNaN(s.powerKw), "niro: 255 is no charging power, not 25.5 kW");
         check(Math.abs(s.rangeKm - 391.5f) < 0.1f, "niro: range from the one at the limit: " + s.rangeKm);
         check(!new Precondition().offered(s), "niro: no Precondition button without the setting");

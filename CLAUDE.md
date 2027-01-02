@@ -194,6 +194,7 @@ Adding something is also the time to look for what it makes unnecessary. A reque
   service's `getXEV_Bms_GDS_SOH`, whole %, only while on, the last kept in `packHealth`; 0 on a 2022 EV6, Battery
   Watchdog #31), else new. Logged sessions keep their kWh; Smart charging's learned speed is worked out from the
   level's rise at the size now, so a new size doesn't make it start late.
+  A car that gives no size: the maker's (`CarKind`), else 77.4 kWh, and then Settings > Rates and battery says so in amber (`PackSize.from`; Nick, 2027-01-01). Every real log so far with a size says 77.4; a 58 kWh car should read 29000: wanted, one owner's log.
 - Battery size by the owner's drives (`core/PackMeasure`, 0.2.3; Nick, 2026-12-28, after an owner's 76 kWh here and 69.5 in Car Scanner): the car's own energy total over the level's drop, from one step of the total
   (whole kWh) to a later one, only between 80 and 20 % (each percent holds more near the top: owners' logs gave 84-86 kWh from 98 and 90 % down to 77 and 80, 73-76 from 77 to 50, 70 +-3.5 from 44 to 34 on a car at 95 % health), stretches of
   4 % or more, a figure from 30 % driven, looking back over 150 %. Settings > Rates and battery, "By your drives": only shown, nothing uses it. `pack.csv` (exported): from and to %, kWh, battery temperature, health; no time or place, keep it so.
