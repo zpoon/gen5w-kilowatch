@@ -39,6 +39,14 @@ public final class PackSize {
         return (Float.isNaN(whenNew) ? Decoder.DEFAULT_CAPACITY_KWH : whenNew) * health / 100f;
     }
 
+    public static final int WAITING = 0, READ = 1, MAKER = 2, ASSUMED = 3;
+
+    /** where the size when new comes from; WAITING while the car hasn't said anything yet, or sleeps */
+    public static int from(Snapshot s) {
+        if (s == null || s.asleep || Float.isNaN(s.soc)) return WAITING;
+        return s.capacityRead ? READ : Float.isNaN(s.capacityNewKwh) ? ASSUMED : MAKER;
+    }
+
     public static boolean valid(float kwh) { return kwh >= MIN && kwh <= MAX; }
 
     /** what was typed: a size, NaN for "use the car's" (empty or 0), null when it isn't one */

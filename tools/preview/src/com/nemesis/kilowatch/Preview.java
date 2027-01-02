@@ -566,6 +566,8 @@ public final class Preview {
         tapOn(v, "Open at Home");
         say("parking launch switches back off", !ctx.getSharedPreferences("settings", 0).getBoolean("openAtHome", false));
         com.nemesis.kilowatch.core.PackSize.health = 93; v.section = 3; Monitor.latest = Decoder.decode(ac(), now); shot(v, out, "8d1-battery-health");
+        com.nemesis.kilowatch.core.PackSize.health = 0; Monitor.latest = Decoder.decode(ac().set("BMS_EVENERGYCAPA", 0), now); draw(v); v.listY = v.listMax; shot(v, out, "8d4-battery-not-reported");
+        com.nemesis.kilowatch.core.PackSize.health = 93; v.listY = 0; Monitor.latest = Decoder.decode(ac(), now);
         ctx.getSharedPreferences("settings", 0).edit().putFloat("packOwn", 65f).apply(); shot(v, out, "8d2-battery-own-size");
         { Monitor.FileStore ps = new Monitor.FileStore(ctx.getFilesDir()); ps.write("pack.csv", "80.0,51.0,22,18,98\n66.5,48.0,14,9,98\n"); Monitor.pack = new com.nemesis.kilowatch.core.PackMeasure(ps); shot(v, out, "8d3-battery-by-drives"); Monitor.pack = null; ps.delete("pack.csv"); }
         ctx.getSharedPreferences("settings", 0).edit().remove("packOwn").apply(); com.nemesis.kilowatch.core.PackSize.health = 0;
@@ -1011,17 +1013,17 @@ public final class Preview {
     /** a screen in ccNC's look (CcncLook): its bars, themes, a made-up wallpaper and a wide font standing in for its own; then back */
     /** the same screen as the owner of an EV6 or an Ioniq 6 sees it */
     static void cars(DashView v, File dir, String name) {
-        for (String[] m : new String[][] { { "CVEV", "ev6" }, { "CEEV", "ioniq6" } }) {
+        for (String[] m : new String[][] { { "CVEV", "ev6" }, { "CEEV", "ioniq6" }, { "SG2EV.USA", "niro" }, { "XX", "plain" } }) {
             DashView.carShown = m[0]; v.carImg = null; v.carTried = false;
             shot(v, dir, "25-" + m[1] + "-" + name);
         }
         DashView.carShown = null; v.carImg = null; v.carTried = false;
         // the owner's colour, on the page and where it's picked
         android.content.SharedPreferences sp = v.getContext().getSharedPreferences("settings", 0);
-        for (String[] one : new String[][] { { null, "car_top.png" }, { "CVEV", "car_top_ev6.png" }, { "CEEV", "car_top_ioniq6.png" } }) {
+        for (String[] one : new String[][] { { null, "car_top.png" }, { "CVEV", "car_top_ev6.png" }, { "CEEV", "car_top_ioniq6.png" }, { "SG2EV.USA", "car_top_niro.png" } }) {
             DashView.carShown = one[0]; v.carImg = null; v.carTried = false;
-            for (com.nemesis.kilowatch.core.CarPaint.Paint x : com.nemesis.kilowatch.core.CarPaint.list(one[1])) { sp.edit().putString("carColor", x.id).apply(); shot(v, dir, "26-" + (one[0] == null ? "" : one[0].equals("CVEV") ? "ev6-" : "ioniq6-") + x.id + "-" + name); }
-            int was = v.page, sec = v.section; v.page = 3; v.section = 0; v.menuSub = 1; shot(v, dir, "26-colors" + (one[0] == null ? "" : one[0].equals("CVEV") ? "-ev6" : "-ioniq6")); v.page = was; v.section = sec; v.menuSub = 0;
+            for (com.nemesis.kilowatch.core.CarPaint.Paint x : com.nemesis.kilowatch.core.CarPaint.list(one[1])) { sp.edit().putString("carColor", x.id).apply(); shot(v, dir, "26-" + (one[0] == null ? "" : one[0].equals("CVEV") ? "ev6-" : one[0].equals("CEEV") ? "ioniq6-" : "niro-") + x.id + "-" + name); }
+            int was = v.page, sec = v.section; v.page = 3; v.section = 0; v.menuSub = 1; shot(v, dir, "26-colors" + (one[0] == null ? "" : one[0].equals("CVEV") ? "-ev6" : one[0].equals("CEEV") ? "-ioniq6" : "-niro")); v.page = was; v.section = sec; v.menuSub = 0;
         }
         DashView.carShown = null; v.carImg = null; v.carTried = false;
         int was = v.page, sec = v.section; v.page = 3; v.section = 0; v.menuSub = 1; shot(v, dir, "26-colors");

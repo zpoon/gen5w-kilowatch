@@ -51,6 +51,8 @@ public final class Decoder {
         s.capacityKwh = sane(cap, 30, 130) ? cap : sane(cap, 300, 1300) ? cap / 10f
             : sane(cap, 15000, 65000) ? cap / 500f : Float.NaN;
         // that's the size when new: 77.4 on an EV6 whose OBD app says about 65 (owner report, 2026-12-22)
+        s.capacityRead = !Float.isNaN(s.capacityKwh);
+        if (!s.capacityRead) s.capacityKwh = CarKind.newKwh();   // a Niro EV gives 0
         s.capacityNewKwh = s.capacityKwh;
         PackSize.seen(get(s, "HS_BMS_SOH"));
         s.capacityKwh = PackSize.usable(s.capacityNewKwh);
@@ -61,8 +63,8 @@ public final class Decoder {
         // so they say nothing about the plug.
         s.fast = get(s, "FAST_CHARGING") > 0;                 // TO CHECK on a DC charger
         s.plugged = get(s, "STD_CHA") > 0 || get(s, "STD_CHA_120V") > 0 || s.fast;
-        int acPower = get(s, "OBC_ACPWRDIS");                 // 0.1 kW: 66 = 6.6 kW on a 6.6 kW wallbox
-        s.charging = get(s, "CHG_STS") > 0 || (s.plugged && sane(acPower, 1, 300));
+        int acPower = get(s, "OBC_ACPWRDIS");                 // 255 no value (a Niro EV read as 25.5 kW all through); 0.1 kW: 66 = 6.6 kW on a 6.6 kW wallbox
+        s.charging = get(s, "CHG_STS") > 0 || (s.plugged && sane(acPower, 1, 254));
         if (s.charging) s.plugged = true;
         s.carOn = get(s, "EV_RDY") > 0;                       // 1 driving, 0 once charging; VCU_RDY stayed 1
 
@@ -75,7 +77,7 @@ public final class Decoder {
 
         // DC: no live power reading in the EV service (VCRM_QCKCHRGPWR_CUSTOM didn't follow a real
         // fast charge, 2026-12-21; still logged). Monitor fills it in from the level's rise (DcRate).
-        if (!s.fast && s.charging && sane(acPower, 0, 300)) {
+        if (!s.fast && s.charging && sane(acPower, 0, 254)) {
             s.powerKw = acPower / 10f;
         }
         // DC: the charger's power from the telematics CAN service, as the car's telematics app
@@ -100,6 +102,14 @@ public final class Decoder {
         if (s.rangeKm == 0 && !(s.soc < 5)) s.rangeKm = Float.NaN;
         // 460 at 100 % while ELECTRIC_DTE said 270 mi at 97 %: km whatever the unit. TO CHECK
         s.rangeAtTargetKm = range(get(s, s.fast ? "DTE_QUICK_CHARGER_SOC" : "DTE_SLOW_CHARGER_SOC"), false);
+
+        boolean older = s.raw.containsKey("HEV_CANDB_GEN") && CarKind.older(get(s, "HEV_CANDB_GEN"));
+        // No range of its own there (65535), only at the limits: 450 km at 100 %, 404 at 90 %, so the same for each percent
+        if (older && get(s, "ELECTRIC_DTE") == 65535 && !Float.isNaN(s.soc)) {
+            int at = s.targetDc > 0 ? get(s, "DTE_QUICK_CHARGER_SOC") : -1, limit = s.targetDc;
+            if (!sane(at, 1, 1022)) { at = s.targetAc > 0 ? get(s, "DTE_SLOW_CHARGER_SOC") : -1; limit = s.targetAc; }
+            if (sane(at, 1, 1022)) s.rangeKm = at * s.soc / limit;
+        }
 
         // VCMS_V2LMODE was 1 the whole time (driving and charging), so it isn't "V2L on".
         // Nor are its estimates of time and range: an Ioniq 6 gives them with V2L off (#71). The car's own EV app
@@ -136,6 +146,7 @@ public final class Decoder {
         if (s.driveWh != null) { s.motorWh = new int[] { w1, w2 }; s.motorW = new float[] { motor(m1) * 1000f, motor(m2) * 1000f }; }
         int g1 = get(s, "MCU_MG1GENPOWER_WH"), g2 = get(s, "MCU_MG2GENPOWER_WH");
         if (gen2 && (sane(g1, 0, 65534) || sane(g2, 0, 65534))) s.regenWh = (sane(g1, 0, 65534) ? g1 : 0) + (sane(g2, 0, 65534) ? g2 : 0);
+        if (older) olderEnergy(s);
         s.conditioning = get(s, "EV_BATTERYCONDITIONING") == 2; // HMG-API: 1 off, 2 on (the setting)
         s.utilityState = Math.max(0, get(s, "VCU_UTILMODUSMSTA"));
         s.utilityWarn = Math.max(0, get(s, "VCU_UTILMODWRNMSGSTA"));
@@ -208,6 +219,27 @@ public final class Decoder {
     static float odometer(int raw) {
         if (!sane(raw, 1, 20000000)) return Float.NaN;
         return raw / 10f;
+    }
+
+    /**
+     * Where the energy goes on a car of an older data generation, as the car's own Electricity use screen has it (HKMC_TAppEV3, the
+     * method that fills ElectricPowerData, its branch for generations under 2). Cooling the battery stays in climate, which the car counts it in:
+     * taken out, as that screen does, climate could go down by itself, and Drives takes that for a new drive. TO CHECK on a car.
+     */
+    private static void olderEnergy(Snapshot s) {
+        int[] e = s.groups.get("getLastEconomicChargeTime"), h = s.groups.get("getDrivingHistory"), c = s.groups.get("getCO2Rdc");
+        int drive = s.raw.containsKey("MOTER_PWR_AVN") ? get(s, "MOTER_PWR_AVN") : -1, ac = s.raw.containsKey("PWR_E_COMPRESSOR") ? get(s, "PWR_E_COMPRESSOR") : -1;
+        int heat = e != null && e.length > 10 ? e[10] : -1, other = get(s, "PWR_OTHER_ECU");   // in with the off-peak hours: tens of W
+        if (sane(drive, 0, 1023) && sane(ac, 0, 1000) && sane(heat, 0, 1000) && sane(other, 0, 1000)) {
+            s.driveW = motor(drive) * 1000f;
+            s.climateW = (ac + heat) * 10f;
+            s.electronicsW = other * 10f;
+            s.heaterW = c != null && c.length > 2 && sane(c[2], 0, 1000) ? c[2] * 10f : 0;
+        }
+        if (h == null || h.length < 4) return;
+        for (int i = 0; i < 4; i++) if (!sane(h[i], 0, 65534)) return;
+        s.driveWh = new float[] { h[0] - h[1], h[2], h[3] * 10f, c != null && c.length > 3 && sane(c[3], 0, 6000) ? c[3] * 10f : 0, 0 };
+        s.regenWh = h[1];
     }
 
     static float range(int raw, boolean miles) {

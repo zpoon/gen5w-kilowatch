@@ -98,7 +98,7 @@ The pictures are drawn off-car with made-up data.
 
 ## Supported cars
 
-Any **Hyundai Ioniq 5**, **Hyundai Ioniq 6** or **Kia EV6** with built-in navigation (the Gen5W head unit), on any firmware. Owners have confirmed it running on all three. Other cars show as not compatible.
+Any **Hyundai Ioniq 5**, **Hyundai Ioniq 6** or **Kia EV6** with built-in navigation (the Gen5W head unit), on any firmware. Owners have confirmed it running on all three. The **Kia Niro EV** (2020 and newer) is in testing. Other cars show as not compatible.
 
 DC charging and V2L readings are still being checked. The Energy page and drive log stay empty on some older cars.
 

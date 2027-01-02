@@ -12,7 +12,8 @@ public class CoreTest {
         final List<String> asked = new ArrayList<String>();
         Fake set(String k, int v) { f.put(k, v); return this; }
         public Integer flag(String n) { asked.add(n); return f.get(n); }
-        public int[] group(String g) { asked.add(g); return null; }
+        final Map<String, int[]> groups = new HashMap<String, int[]>();
+        public int[] group(String g) { asked.add(g); return groups.get(g); }
     }
     static class Mem implements Sessions.Store {
         final Map<String, String> m = new HashMap<String, String>();
@@ -2563,7 +2564,61 @@ public class CoreTest {
         check(t.cheapest(0.2f) == null, "cheapest hours: the same price all day, nothing to pick");
     }
 
+    /** what a Niro EV gave (an owner's log, 2027-01-01): an older data generation, and no battery size, range, charging power or motors where an Ioniq 5 has them */
+    static Fake niro() {
+        return new Fake().set("DISPLAY_SOC", 174).set("TARGET_SOC_SLOW", 180).set("TARGET_SOC_QUICK", 200).set("BMS_EVENERGYCAPA", 0).set("STD_CHA", 1).set("CHG_STS", 1)
+            .set("OBC_ACPWRDIS", 255).set("ELECTRIC_DTE", 65535).set("DTE_SLOW_CHARGER_SOC", 404).set("DTE_QUICK_CHARGER_SOC", 450).set("TRIP_UNIT", 2).set("ODOMETER", 1015268)
+            .set("EV_RDY", 0).set("HEV_CANDB_GEN", 0).set("PWR_OTHER_ECU", 8).set("EV_BATTERYCONDITIONING", 255).set("MCU_MG1PWRAVNKWVAL", 0).set("MCU_MG2PWRAVNKWVAL", 0)
+            .set("DATC_CLMTPWRCNSMPTN_W", 65535).set("XEV_BATPWRSUM_KWH", 65535).set("HS_BMS_SOH", 0);
+    }
+
+    static void olderCar() {
+        String was = CarKind.product; int health = PackSize.health; float own = PackSize.own;
+        PackSize.health = 0; PackSize.own = Float.NaN;
+        CarKind.product = "SG2EV.USA.S5W_M.V016.010.260903";
+        Snapshot s = Decoder.decode(niro(), 1000);
+        check(s.capacityKwh == 64.8f && s.soc == 87 && s.targetAc == 90 && s.charging && s.state == Snapshot.State.AC, "niro: the battery's size, level, limits, charging");
+        check(PackSize.from(s) == PackSize.MAKER, "niro: the size is the maker's figure, not the car's");
+        check(PackSize.from(null) == PackSize.WAITING && PackSize.from(Decoder.decode(driving(), 0)) == PackSize.READ
+            && PackSize.from(Decoder.decode(niro().set("DISPLAY_SOC", 0).set("ODOMETER", 0), 0)) == PackSize.WAITING, "battery size: read from the car, or nothing said while it sleeps");
+        CarKind.product = "NEEV.USA.S5W_M.V016.010.260903";
+        check(PackSize.from(Decoder.decode(driving().set("BMS_EVENERGYCAPA", 0), 0)) == PackSize.ASSUMED, "an Ioniq 5 that gives no size: assumed, and said");
+        s = Decoder.decode(driving().set("BMS_EVENERGYCAPA", 29000), 0);
+        check(s.capacityNewKwh == 58 && PackSize.from(s) == PackSize.READ, "a 58 kWh Ioniq 5 isn't taken for 77.4");
+        CarKind.product = "SG2EV.USA.S5W_M.V016.010.260903"; s = Decoder.decode(niro(), 1000);
+        check(Float.isNaN(s.powerKw), "niro: 255 is no charging power, not 25.5 kW");
+        check(Math.abs(s.rangeKm - 391.5f) < 0.1f, "niro: range from the one at the limit: " + s.rangeKm);
+        check(!new Precondition().offered(s), "niro: no Precondition button without the setting");
+        check(!Decoder.decode(niro().set("CHG_STS", 0), 1000).charging, "niro: plugged in and waiting isn't charging");
+        Fake f = niro().set("STD_CHA", 0).set("CHG_STS", 0).set("EV_RDY", 1).set("MOTER_PWR_AVN", 1024 - 12).set("PWR_E_COMPRESSOR", 30).set("PWR_OTHER_ECU", 41);
+        f.groups.put("getLastEconomicChargeTime", new int[] { 21, 0, 17, 0, 0, 0, 0, 0, 3, 0, 32, 0 });
+        f.groups.put("getDrivingHistory", new int[] { 9000, 1500, 640, 45 });
+        f.groups.put("getCO2Rdc", new int[] { 0, 0, 5, 12 });
+        s = Decoder.decode(f, 1000);
+        check(s.driveW == -12000 && s.climateW == 620 && s.electronicsW == 410 && s.batteryCareW() == 50, "niro: power now, from where its own EV app has it");
+        check(s.driveWh[0] == 7500 && s.driveWh[1] == 640 && s.driveWh[2] == 450 && s.driveWh[3] == 120 && s.regenWh == 1500 && Float.isNaN(s.batteryWh), "niro: this drive's energy");
+        f.groups.put("getDrivingHistory", new int[] { 65535, 65535, 640, 45 });
+        check(Decoder.decode(f, 1000).driveWh == null, "niro: no totals, no drive");
+        // charging at 8 % an hour: half a percent each 225 s, a reading every 5 s; then it slows to half
+        AcRate r = new AcRate(); float kw = Float.NaN, slow = Float.NaN; long first = 0;
+        for (int i = 0; i < 1500; i++) {
+            long at = i * 5000L; double pct = i < 900 ? i * 5 / 450.0 : 10 + (i - 900) * 5 / 900.0;
+            s = Decoder.decode(niro().set("DISPLAY_SOC", 100 + (int) Math.floor(pct * 2 + 1e-6)), at);
+            float k = r.kw(s, s.capacityKwh);
+            if (!Float.isNaN(k) && first == 0) first = at;
+            if (i == 899) kw = k; if (i == 1499) slow = k;
+        }
+        check(Math.abs(kw - 5.18f) < 0.1f && first > 400000 && first < 720000 && slow < 4 && slow > 2.5f, "niro: charging power from the level: " + kw + " kW after " + first / 60000 + " min, slower " + slow);
+        s.time += 600000; check(Float.isNaN(r.kw(s, 64.8f)), "niro: begun again after a gap");
+        CarKind.product = "DE20EV.USA.S5W_M.V016.010.260903"; check(Decoder.decode(niro(), 1000).capacityKwh == 64, "niro of 2020 to 2022: 64 kWh");
+        CarKind.product = "SG2HEV.USA.S5W_M.V016.010.260903"; check(Float.isNaN(CarKind.newKwh()), "the hybrid isn't one");
+        CarKind.product = "NEEV23.USA.S5W_M.V016.010.260903"; s = Decoder.decode(f, 1000);
+        check(s.driveWh == null && Float.isNaN(s.driveW) && Float.isNaN(s.rangeKm), "an Ioniq 5 never goes by the older readings, whatever it reads at the start");
+        CarKind.product = was; PackSize.health = health; PackSize.own = own;
+    }
+
     public static void main(String[] a) {
+        olderCar();
         cheapest();
         lighter();
         seasons();

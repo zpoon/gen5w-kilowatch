@@ -28,7 +28,8 @@ public final class Snapshot {
     public boolean fahrenheit;             // the car shows °F (Decoder: its own setting, else region, else miles)
     public String tempUnitFrom = "";       // "car", "region" or "distance"
     public float capacityKwh = Float.NaN;  // usable pack size now (PackSize)
-    public float capacityNewKwh = Float.NaN;   // when new, if the car says
+    public float capacityNewKwh = Float.NaN;   // when new: the car's own figure, else the maker's (CarKind), else not known
+    public boolean capacityRead;           // it's the car's own figure
     public int v2lStopSoc = -1;
     public int v2lMinutesLeft = -1;
     public float climateW = Float.NaN, heaterW = Float.NaN;
